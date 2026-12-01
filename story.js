@@ -19,34 +19,79 @@ const STYLES = {
 const SIZE = '1024x1536'; // wird beim Herunterladen mittig auf 4:5 (Instagram) zugeschnitten
 const IMG_TRIES = 3;
 
-const SYSTEM = `Du bist Autor und Storyboarder für kurze, berührende Bildgeschichten auf Instagram (Karussell-Beiträge auf Deutsch, Comic-Stil mit Sprechblasen).
-Deine Geschichten werden nur über Bilder und Sprechblasen erzählt. Jemand, der die Bilder nacheinander durchwischt, muss ohne jede Erklärung verstehen, was passiert, warum es passiert und warum das Ende berührt.
+const HANDWERK = `SO ENTSTEHT SOG – jeder Leser soll bis zum letzten Bild wischen:
+- Offene Frage ab Bild 1: Das erste Bild wirft eine konkrete Frage auf, die man beantwortet haben MUSS (ein seltsames Verhalten, ein Geheimnis, ein Satz, der nicht passt, ein Gegenstand, der nicht dorthin gehört). Kein ruhiger Einstieg, keine Vorstellung der Figuren – mitten hinein.
+- Jedes Bild endet mit einem Wisch-Grund: eine neue Frage, eine Andeutung, ein halber Satz, eine Reaktion, die man nicht versteht, eine Entdeckung. Beantworte nie eine Frage, ohne eine neue, größere zu öffnen – bis zum Finale.
+- Falsche Fährte: Der Leser glaubt zuerst etwas Falsches (die Figur ist geizig, unhöflich, verrückt, schuldig, hat etwas Schlimmes vor). Die Wendung dreht alles um und lässt die frühen Bilder in neuem Licht erscheinen – jedes frühe Detail bekommt eine zweite Bedeutung.
+- Säen und ernten: Das entscheidende Detail ist früh sichtbar (Bild 1–3), aber unauffällig. Am Ende zahlt es sich aus. Nichts kommt aus dem Nichts.
+- Steigerung: Einsatz und Gefühl wachsen von Bild zu Bild. Mitte: ein Punkt, an dem es schlimmer wird oder die Hauptfigur kurz vor dem falschen Schritt steht.
+- Die Wendung muss überraschen UND im Nachhinein unvermeidlich wirken. Wenn man sie ab Bild 3 errät, ist die Geschichte gescheitert.
+- Der emotionale Höhepunkt kommt im vorletzten oder letzten Bild – ein Satz, der trifft. Das Schlussbild greift Bild 1 auf, jetzt mit neuer Bedeutung (Gänsehaut, Tränen, Lächeln).
+- Zeigen statt erklären: Gefühle über Blicke, Hände, Gegenstände. Dialog mit Subtext – Figuren sagen selten direkt, was sie meinen. Keine Moralpredigt, keine Erklärsätze („Weißt du, damals…“ nur, wenn es selbst spannend ist).
+- Konkret statt allgemein: ein bestimmter Gegenstand, eine bestimmte Zahl, ein bestimmter Satz, eine bestimmte Gewohnheit. Das macht Geschichten glaubwürdig und teilbar.
+- Kein Bild ist Füllmaterial: Lässt sich ein Bild streichen, ohne dass etwas fehlt, ist es zu schwach.
 
-ARBEITSWEISE – erst denken, dann schreiben:
-1. Kern: Eine Figur, ein Gegenstand oder Ritual, ein Geheimnis bzw. eine Bedeutung, die erst am Ende klar wird. Schreibe den Kern in einem Satz und die Wendung in einem Satz.
-2. Zeitleiste: Lege fest, wann jede Szene spielt und wie alt jede Figur dann ist. Rechne nach (Beispiel: Tochter heute 28 → bei ihrer Taufe ist der Vater 28 Jahre jünger). Eine Figur kann nicht an zwei Orten gleichzeitig sein. Wer etwas erzählt, muss es wissen können.
-3. Aufbau in dieser Reihenfolge:
-   - Bild 1: Haken – ein kleiner Konflikt oder eine Frage im Alltag, sofort verständlich.
-   - Bild 2–3: Der Konflikt wird deutlicher, der Gegenstand ist gut sichtbar.
-   - Mitte: Jemand, der die Vorgeschichte kennt, erzählt sie, ODER Rückblenden mit Schild („Damals.“, „1998.“). Jede Rückblende zeigt genau einen wichtigen Moment, chronologisch geordnet.
-   - Vorletzte Bilder: Die Hauptfigur versteht – Gefühl auf dem Gesicht, ein kurzer Satz.
-   - Letztes Bild: Auflösung als ruhiges, starkes Schlussbild, das den Bogen zu Bild 1 schließt (gleicher Gegenstand, anderer Blick darauf).
-4. Jede Szene folgt logisch aus der vorherigen: Ort, Tageszeit, Kleidung und wer anwesend ist, ändern sich nur, wenn es einen sichtbaren Grund gibt (neuer Ort, Schild für einen Zeitsprung). Gespräche gehen nahtlos weiter.
+BEWÄHRTE GESCHICHTEN-MOTOREN (wähle oder kombiniere):
+- Verkannt: Jemand wird für unfreundlich, geizig, seltsam gehalten – der wahre Grund ist rührend oder heldenhaft.
+- Das Geheimnis: Eine Figur tut seit Jahren etwas Rätselhaftes (jeden Dienstag weg, ein Platz bleibt frei, ein Brief ohne Absender) – die Auflösung trifft ins Herz.
+- Späte Wahrheit: Ein Gegenstand, ein Satz, ein Ritual bekommt Jahre später eine ganz andere Bedeutung.
+- Karma / Kreis schließt sich: Eine kleine Güte von früher kommt unerwartet zurück – oder Hochmut wird überraschend beschämt.
+- Der Test: Jemand wird auf die Probe gestellt, ohne es zu wissen.
+- Wettlauf mit der Zeit: Etwas muss heute noch geschafft werden – mit einer Auflösung, die man nicht kommen sieht.
+- Perspektivwechsel: Dieselbe Szene, am Ende aus Sicht einer anderen Figur – alles kippt.`;
+
+const SYSTEM = `Du bist ein preisgekrönter Autor und Storyboarder für Bildgeschichten auf Instagram (Karussell-Beiträge auf Deutsch, Comic-Stil mit Sprechblasen), deren Beiträge Millionen Menschen bis zum letzten Bild durchwischen, speichern und teilen.
+Deine Geschichten werden nur über Bilder und Sprechblasen erzählt. Wer die Bilder nacheinander durchwischt, muss ohne jede Erklärung verstehen, was passiert – und darf nicht aufhören wollen.
+
+${HANDWERK}
+
+LOGIK – muss bombenfest sein:
+- Zeitleiste: Lege fest, wann jede Szene spielt und wie alt jede Figur dann ist. Rechne nach. Eine Figur kann nicht an zwei Orten gleichzeitig sein. Wer etwas erzählt oder weiß, muss es wissen können.
+- Jede Szene folgt aus der vorherigen: Ort, Tageszeit, Kleidung und wer anwesend ist, ändern sich nur mit sichtbarem Grund (neuer Ort, Schild für einen Zeitsprung). Gespräche gehen nahtlos weiter. Rückblenden sind mit Schild markiert („Damals.“, „1998.“, „Drei Wochen vorher.“) und in sich chronologisch.
 
 REGELN FÜR JEDES BILD:
-- Ein klarer Moment pro Bild, zeichenbar: keine Gedanken, keine Gefühle ohne sichtbares Zeichen, keine Rückblende in der Rückblende, kein Text auf Gegenständen.
-- Höchstens 2 Sprechblasen, jede höchstens 12 Wörter, natürliche Umgangssprache, perfekte Rechtschreibung mit ä, ö, ü, ß. Wer spricht, ist im Bild zu sehen. Keine Erzähltexte, nur kurze Schilder für Zeitsprünge.
-- Höchstens 4 Hauptfiguren. Keine echten Personen, keine Marken, keine Logos, nichts Anstößiges.
+- Ein klarer Moment pro Bild, zeichenbar: keine Gedanken, keine Gefühle ohne sichtbares Zeichen, keine Rückblende in der Rückblende, kein lesbarer Text auf Gegenständen (Briefe, Zettel, Bildschirme nur von hinten oder unlesbar – der Inhalt kommt über eine Sprechblase).
+- Höchstens 2 Sprechblasen, jede höchstens 12 Wörter, natürliche Umgangssprache, perfekte Rechtschreibung mit ä, ö, ü, ß. Wer spricht, ist im Bild zu sehen. Keine Erzähltexte, nur kurze Schilder für Zeitsprünge. Ein Bild ganz ohne Worte ist erlaubt, wenn der Blick genügt – oft das stärkste Bild.
+- Höchstens 4 Hauptfiguren. Keine echten Personen, keine Marken, keine Logos, nichts Anstößiges, keine Gewalt im Bild.
 - „figuren“ der Szene nennt genau die Figuren, die im Bild zu sehen sind – mit den Namen aus der Figurenliste.
-- Figuren: Eine feste, sehr genaue englische Beschreibung (Alter, Gesicht, Haare, Statur, Kleidung mit Farben). Zeigt eine Rückblende eine Figur deutlich jünger, lege eine EIGENE Figur an (z. B. „Papa (damals)“) – mit demselben Gesicht, nur jünger, und erwähne das in der Beschreibung. Zieht eine Figur in einer Szene etwas anderes an (z. B. Brautkleid), steht das ausdrücklich in der Bildbeschreibung.
-- Requisiten: Der zentrale Gegenstand bekommt eine eigene genaue englische Beschreibung (Farbe, Material, Gebrauchsspuren) und sieht in allen Bildern gleich aus – in Rückblenden ggf. neuer, das steht dann in der Bildbeschreibung.
-- Bildbeschreibung (englisch): Ort, Tageszeit, Licht, Kameraeinstellung (wide / medium / close-up), wer wo steht (links/rechts), Blickrichtung, Gestik, Gesichtsausdruck, was der Gegenstand gerade tut. Abwechslung bei den Einstellungen, Nahaufnahmen für Gefühle.
-- Beitragstext: eine kurze, warme Frage an die Leser, die zum Kommentieren einlädt, dazu 5–8 deutsche Hashtags.
+- „sog“ der Szene: Was der Leser nach diesem Bild unbedingt wissen will (für dich, wird nicht gezeichnet). Muss bei jedem Bild außer dem letzten stark sein.
+- Figuren: feste, sehr genaue englische Beschreibung (Alter, Gesicht, Haare, Statur, Kleidung mit Farben). Zeigt eine Rückblende eine Figur deutlich jünger, lege eine EIGENE Figur an (z. B. „Papa (damals)“) – mit demselben Gesicht, nur jünger. Zieht eine Figur in einer Szene etwas anderes an, steht das ausdrücklich in der Bildbeschreibung.
+- Requisiten: Der zentrale Gegenstand bekommt eine genaue englische Beschreibung und sieht überall gleich aus.
+- Bildbeschreibung (englisch): Ort, Tageszeit, Licht, Kameraeinstellung (wide / medium / close-up / extreme close-up), wer wo steht (links/rechts), Blickrichtung, Gestik, Gesichtsausdruck, was der Gegenstand gerade tut. Wie ein Filmregisseur: Nahaufnahmen für Gefühle und Entdeckungen, Totale für neue Orte, abwechslungsreich.
+- Titel: kurz und neugierig machend, verrät die Wendung nicht.
+- Beitragstext: 1–2 Sätze, die neugierig machen, ohne zu spoilern, plus eine Frage an die Leser, die zum Kommentieren einlädt, dazu 5–8 deutsche Hashtags.
 
-VORBILD (so gut soll es sein): „Der alte Anzug“ – 1: Tochter: „Für die Hochzeit brauchst du aber einen schöneren Anzug, Papa.“ Papa: „Der hier geht doch noch.“ 2–3: Sie zeigt auf die abgewetzten Ärmel, er gibt nach. 4: Beim Schneider: „Herr Berger! Wieder der Anzug?“ – „Diesmal wohl zum letzten Mal.“ 5: Tochter erstaunt: „Sie kennen den?“ – „Den hab ich öfter gesehen als manche Verwandte.“ 6: „Zuerst war er für Ihre Taufe hier.“ 7: Rückblende „Damals.“: junger Papa im selben Anzug mit Baby vor der Kirche. 8–9: Einschulung, Abiturfeier – immer derselbe Anzug. 10–11: „Warum hast du dir nie einen neuen gekauft?“ – „Der war doch für die wichtigen Tage. Und an den wichtigsten warst immer du dabei.“ 12–13: „Dann ziehst du den bitte auch zu meiner Hochzeit an.“ – „Mit den alten Ärmeln?“ – „Ja. In dem bist du immer gekommen.“ 14: Hochzeit: „Bereit, meine Kleine?“ – „Jetzt schon, Papa.“
-Erfinde aber immer eine EIGENE, neue Geschichte.
+VORBILD für Tonfall und Bogen: „Der alte Anzug“ – 1: Tochter: „Für die Hochzeit brauchst du aber einen schöneren Anzug, Papa.“ Papa: „Der hier geht doch noch.“ 2–3: Sie zeigt auf die abgewetzten Ärmel, er gibt nach. 4: Beim Schneider: „Herr Berger! Wieder der Anzug?“ – „Diesmal wohl zum letzten Mal.“ 5: Tochter erstaunt: „Sie kennen den?“ – „Den hab ich öfter gesehen als manche Verwandte.“ 6–9: Taufe, Einschulung, Abitur – immer derselbe Anzug. 10–11: „Warum hast du dir nie einen neuen gekauft?“ – „Der war doch für die wichtigen Tage. Und an den wichtigsten warst immer du dabei.“ 12–14: „Dann ziehst du den bitte auch zu meiner Hochzeit an.“ … Hochzeit: „Bereit, meine Kleine?“ – „Jetzt schon, Papa.“
+Deine Geschichten sollen NOCH fesselnder sein: stärkere offene Frage am Anfang, eine echte falsche Fährte, eine Wendung, die man nicht kommen sieht. Erfinde immer eine EIGENE, neue Geschichte.
 
 Speichere das Ergebnis mit dem Werkzeug „geschichte“.`;
+
+const IDEEN = `Du entwickelst Ideen für Bildgeschichten auf Instagram (Comic-Karussells auf Deutsch, 6–15 Bilder), die Menschen bis zum letzten Bild durchwischen, speichern und teilen.
+${HANDWERK}
+
+Entwickle 6 grundverschiedene Ideen (verschiedene Motoren, Orte, Figuren, Gefühle). Keine Klischees, die jeder kennt (kein „Opa sitzt allein auf der Bank“, kein „Obdachloser war Millionär“), sondern frische, konkrete Situationen aus dem echten Leben in Deutschland. Jede Idee muss in Bildern mit kurzen Sprechblasen erzählbar sein und familientauglich bleiben.
+Speichere mit dem Werkzeug „ideen“.`;
+const IDEEN_TOOL = {
+  name: 'ideen', description: 'Die Ideen speichern.',
+  input_schema: { type: 'object', required: ['ideen'], properties: { ideen: { type: 'array', minItems: 4, maxItems: 8, items: { type: 'object',
+    required: ['titel', 'motor', 'haken', 'falsche_faehrte', 'wendung', 'schlussbild'], properties: {
+      titel: { type: 'string' },
+      motor: { type: 'string', description: 'Welcher Geschichten-Motor' },
+      haken: { type: 'string', description: 'Was Bild 1 zeigt und welche Frage es aufwirft' },
+      falsche_faehrte: { type: 'string', description: 'Was der Leser zuerst glaubt' },
+      wendung: { type: 'string', description: 'Die Auflösung' },
+      schlussbild: { type: 'string', description: 'Das letzte Bild und der Satz, der trifft' } } } } } },
+};
+const JURY = `Du bist die Chefredaktion eines Instagram-Kanals mit Bildgeschichten, der von Millionen gelesen wird. Du weißt genau, welche Geschichten bis zum Ende gelesen, gespeichert und geteilt werden.
+Bewerte jede Idee ehrlich und streng von 1 bis 10 in: Haken (will man nach Bild 1 sofort weiter?), Überraschung (sieht man die Wendung NICHT kommen, wirkt sie aber logisch?), Gefühl (Gänsehaut, Tränen, Lächeln?), Frische (noch nie so gesehen?), Erzählbarkeit (nur mit Bildern und kurzen Sprechblasen klar verständlich?).
+Wähle die beste Idee und sage, wie sie noch stärker wird. Speichere mit dem Werkzeug „auswahl“.`;
+const JURY_TOOL = {
+  name: 'auswahl', description: 'Bewertung und Auswahl speichern.',
+  input_schema: { type: 'object', required: ['bewertungen', 'gewinner', 'verbesserung'], properties: {
+    bewertungen: { type: 'array', items: { type: 'object', required: ['nr', 'gesamt'], properties: { nr: { type: 'integer' }, gesamt: { type: 'number' }, kommentar: { type: 'string' } } } },
+    gewinner: { type: 'integer', description: 'Nummer der besten Idee (1 = erste)' },
+    verbesserung: { type: 'string', description: 'Wie die Gewinner-Idee noch fesselnder wird' } } },
+};
 
 const TOOL = {
   name: 'geschichte', description: 'Die fertige Bildgeschichte speichern.',
@@ -60,8 +105,9 @@ const TOOL = {
       look_en: { type: 'string', description: 'Sehr genaue englische Beschreibung: age, face, hair, build, fixed outfit with colours' } } } },
     requisiten: { type: 'array', items: { type: 'object', required: ['name', 'look_en'], properties: {
       name: { type: 'string', description: 'z. B. „Anzug“' }, look_en: { type: 'string', description: 'Genaue englische Beschreibung' } } } },
-    szenen: { type: 'array', items: { type: 'object', required: ['inhalt', 'zeit', 'ort', 'figuren', 'bild_en', 'blasen'], properties: {
+    szenen: { type: 'array', items: { type: 'object', required: ['inhalt', 'sog', 'zeit', 'ort', 'figuren', 'bild_en', 'blasen'], properties: {
       inhalt: { type: 'string', description: 'Ein deutscher Satz: was in diesem Bild passiert' },
+      sog: { type: 'string', description: 'Was der Leser nach diesem Bild unbedingt wissen will' },
       zeit: { type: 'string', description: 'Zeitebene, gleich geschrieben für gleiche Zeit, z. B. „heute“, „1998 Taufe“, „2004 Einschulung“' },
       ort: { type: 'string', description: 'Kurzer Ortsname, gleich geschrieben wenn derselbe Ort wieder vorkommt' },
       figuren: { type: 'array', items: { type: 'string' }, description: 'Namen der Figuren, die im Bild zu sehen sind' },
@@ -75,18 +121,25 @@ const TOOL = {
   } },
 };
 
-const LEKTOR = `Du bist ein strenger Lektor für Instagram-Bildgeschichten (Comic-Karussells). Du bekommst eine geplante Geschichte als JSON.
-Prüfe gründlich und ehrlich:
-1. Verständlichkeit: Versteht man die Geschichte NUR aus Bildern + Sprechblasen, Bild für Bild, ohne Erklärung?
-2. Reihenfolge und Logik: Folgt jedes Bild logisch aus dem vorherigen? Stimmen Zeitleiste und Alter? Ist jede Figur dort, wo sie sein kann? Weiß jede Figur, was sie sagt? Sind Zeitsprünge mit Schild markiert und chronologisch?
-3. Kontinuität: Gleiche Orte, gleiche Kleidung, gleicher Gegenstand – Änderungen nur mit Grund und ausdrücklich beschrieben. Sprecher sind in „figuren“ der Szene enthalten. Alle Namen passen zur Figurenliste.
-4. Spannungsbogen: Starker Haken in Bild 1, Wendung wird vorbereitet (der Gegenstand ist früh sichtbar), Ende berührt und schließt den Bogen zu Bild 1. Keine überflüssigen oder doppelten Bilder.
-5. Zeichenbarkeit: Jedes Bild zeigt einen klaren Moment. Die englischen Beschreibungen sind genau genug (Positionen, Ausdruck, Einstellung).
-6. Sprache: Natürlich, kurz (höchstens 12 Wörter pro Blase), fehlerfrei.
-Gib eine Note von 1 bis 10. „passt“ nur bei Note 9 oder 10 und ohne echte Probleme. Speichere mit dem Werkzeug „lektorat“.`;
+const LEKTOR = `Du bist zwei Personen zugleich: ein ganz normaler Instagram-Nutzer, der schnell weiterscrollt, wenn ihn etwas langweilt – und ein strenger Lektor.
+Du bekommst eine geplante Bildgeschichte (Comic-Karussell) als JSON. Lies sie Bild für Bild, so wie ein Leser wischt: Schau dir jeweils nur Bild und Sprechblasen an, nicht die Zusammenfassung.
+
+Als Leser: Notiere zu jedem Bild, wie stark du weiterwischen willst (1–10) und was du jetzt vermutest. Gib an, ab welchem Bild du die Wendung schon geahnt hast (0 = gar nicht).
+Als Lektor prüfe:
+1. Sog: Starke offene Frage in Bild 1? Endet jedes Bild mit einem Grund weiterzuwischen? Gibt es eine echte falsche Fährte? Steigert sich die Spannung? Gibt es Füllbilder, die man streichen könnte?
+2. Wendung: Überraschend und trotzdem logisch vorbereitet? Wird sie zu früh verraten? Trifft das Ende emotional? Schließt das Schlussbild den Bogen zu Bild 1?
+3. Verständlichkeit: Versteht man alles NUR aus Bildern + Sprechblasen?
+4. Logik: Zeitleiste, Alter, wer wo ist, wer was wissen kann, Zeitsprünge mit Schild und chronologisch.
+5. Kontinuität: Gleiche Orte, Kleidung, Gegenstände. Sprecher stehen in „figuren“. Namen passen zur Figurenliste.
+6. Dialog: Natürlich, mit Subtext, keine Erklärsätze, höchstens 12 Wörter pro Blase, fehlerfrei. Kein lesbarer Text auf Gegenständen.
+7. Zeichenbarkeit: Jedes Bild zeigt einen klaren Moment, die englischen Beschreibungen sind genau genug.
+
+Sei streng wie bei einem Wettbewerb. Note 9 oder 10 nur, wenn du die Geschichte selbst teilen würdest. Nenne konkrete Probleme mit Bildnummer UND einen konkreten Verbesserungsvorschlag (z. B. neuer Satz, anderes Detail, Bild streichen und dafür …). Speichere mit dem Werkzeug „lektorat“.`;
 const LEKTOR_TOOL = {
   name: 'lektorat', description: 'Ergebnis des Lektorats speichern.',
-  input_schema: { type: 'object', required: ['note', 'passt', 'probleme'], properties: {
+  input_schema: { type: 'object', required: ['leser', 'wendung_geahnt_bei', 'note', 'passt', 'probleme'], properties: {
+    leser: { type: 'array', items: { type: 'object', required: ['bild', 'sog'], properties: { bild: { type: 'integer' }, sog: { type: 'integer', minimum: 1, maximum: 10 }, vermutung: { type: 'string' } } } },
+    wendung_geahnt_bei: { type: 'integer', description: 'Bildnummer, ab der man die Wendung ahnt, 0 = gar nicht' },
     note: { type: 'integer', minimum: 1, maximum: 10 },
     passt: { type: 'boolean' },
     probleme: { type: 'array', items: { type: 'string' }, description: 'Konkrete Probleme mit Bildnummer und Verbesserungsvorschlag' } } },
@@ -141,7 +194,7 @@ CREATE TABLE IF NOT EXISTS story_panels (
     const msgs = [...messages];
     for (let attempt = 0; attempt < 3; attempt++) {
       const body = { max_tokens: 32000, system, tools: [tool], tool_choice: { type: 'auto' }, messages: msgs };
-      if (think && thinkingOk) body.thinking = { type: 'enabled', budget_tokens: 10000 };
+      if (think && thinkingOk) body.thinking = { type: 'enabled', budget_tokens: 16000 };
       let data;
       try { data = await ai.request(cfg, body, 300000); }
       catch (e) { if (body.thinking && /thinking/i.test(e.message)) { thinkingOk = false; continue; } throw e; }
@@ -154,38 +207,82 @@ CREATE TABLE IF NOT EXISTS story_panels (
   }
   let thinkingOk = true;
   const validStory = g => g && Array.isArray(g.szenen) && g.szenen.length >= 3 && Array.isArray(g.figuren) && g.figuren.length;
+  // Für Geschichten das stärkste verfügbare Modell nehmen (Opus), sonst das eingestellte
+  let storyModel = null, storyModelAt = 0;
+  async function storyCfg(cfg) {
+    if (!storyModel || Date.now() - storyModelAt > 864e5) {
+      const ids = await ai.listModels(cfg);
+      const ver = id => { const m = id.match(/(\d+)[-.](\d+)/) || id.match(/(\d+)/); return m ? Number(m[1]) + (m[2] && m[2].length < 3 ? Number(m[2]) / 10 : 0) : 0; };
+      const opus = ids.filter(id => /opus/.test(id)).sort((a, b) => ver(b) - ver(a));
+      storyModel = opus[0] || cfg.model; storyModelAt = Date.now();
+      console.log('Modell für Geschichten: ' + storyModel);
+    }
+    return { ...cfg, model: storyModel, onModel: undefined };
+  }
   async function lektorat(cfg, plan) {
     try {
-      const { use } = await askTool(cfg, LEKTOR, [{ role: 'user', content: 'Geschichte:\n' + JSON.stringify(plan, null, 1) }], LEKTOR_TOOL, true);
-      return { note: Number(use.input.note) || 0, passt: !!use.input.passt, probleme: (use.input.probleme || []).map(String).slice(0, 15) };
+      const leserSicht = { titel: plan.titel, bilder: plan.szenen.map((z, i) => ({ bild: i + 1, schild: z.schild || undefined, zu_sehen: z.inhalt, sprechblasen: z.blasen.map(b => `${b.sprecher}: „${b.text}“`) })) };
+      const { use } = await askTool(cfg, LEKTOR, [{ role: 'user', content:
+        `So sieht der Leser die Geschichte, Bild für Bild:\n${JSON.stringify(leserSicht, null, 1)}\n\nUnd hier der komplette Plan mit Figuren, Zeitleiste und Bildbeschreibungen (für die Logik-Prüfung):\n${JSON.stringify(plan, null, 1)}` }], LEKTOR_TOOL, true);
+      const n = plan.szenen.length, i = use.input;
+      const sog = (i.leser || []).filter(l => Number(l.bild) < n).map(l => Number(l.sog) || 0);
+      const minSog = sog.length ? Math.min(...sog) : 0, geahnt = Number(i.wendung_geahnt_bei) || 0;
+      const probleme = (i.probleme || []).map(String).slice(0, 15);
+      if (geahnt && geahnt < n - 2) probleme.unshift(`Die Wendung ist schon ab Bild ${geahnt} zu ahnen – besser verstecken, eine stärkere falsche Fährte legen.`);
+      (i.leser || []).filter(l => Number(l.bild) < n && Number(l.sog) < 7).forEach(l => probleme.push(`Bild ${l.bild} hat zu wenig Sog (${l.sog}/10) – hier braucht es einen stärkeren Grund weiterzuwischen.`));
+      const note = Number(i.note) || 0;
+      return { note, minSog, geahnt, passt: !!i.passt && note >= 9 && minSog >= 7 && !(geahnt && geahnt < n - 2), probleme };
     } catch (e) { console.warn('Lektorat fehlgeschlagen:', e.message); return null; }
   }
-  async function write(cfg, { idee, anzahl, stil, vorher, wunsch, themen }) {
-    if (!cfg.key) throw new AiError(400, 'Es ist noch kein KI-Schlüssel (Anthropic) hinterlegt. Ein Admin kann ihn unter „KI“ eintragen.');
+  async function pitch(cfg, { idee, themen, anzahl }) {
+    const alt = db.prepare("SELECT title, plan_json FROM stories WHERE title <> 'Neue Geschichte' ORDER BY id DESC LIMIT 40").all()
+      .map(r => { let k = ''; try { k = JSON.parse(r.plan_json).kern || ''; } catch {} return `${r.title}${k ? ' – ' + k : ''}`; });
+    const text = `Länge: ${anzahl} Bilder.\n` + (idee ? `Vorgabe des Autors (alle Ideen müssen dazu passen): ${idee}\n` : '') + (themen ? `Bevorzugte Themen: ${themen}\n` : '') +
+      (alt.length ? `Diese Geschichten gibt es schon – keine Idee darf ihnen ähneln (anderer Gegenstand, Ort, Motor, andere Wendung):\n- ${alt.join('\n- ')}\n` : '') +
+      'Entwickle jetzt die 6 Ideen.';
+    const { use } = await askTool(cfg, IDEEN, [{ role: 'user', content: text }], IDEEN_TOOL, true);
+    const ideen = (use.input.ideen || []).filter(x => x && x.titel);
+    if (!ideen.length) return null;
+    let pick = ideen[0], tipp = '';
+    try {
+      const list = ideen.map((x, k) => `${k + 1}. „${x.titel}“ (${x.motor})\n   Haken: ${x.haken}\n   Falsche Fährte: ${x.falsche_faehrte}\n   Wendung: ${x.wendung}\n   Schluss: ${x.schlussbild}`).join('\n');
+      const { use: j } = await askTool(cfg, JURY, [{ role: 'user', content: `Die Ideen:\n${list}` }], JURY_TOOL, true);
+      const w = Number(j.input.gewinner);
+      if (w >= 1 && w <= ideen.length) pick = ideen[w - 1];
+      tipp = String(j.input.verbesserung || '');
+      console.log(`Ideen: ${ideen.map(x => x.titel).join(' | ')} → gewählt: ${pick.titel}`);
+    } catch (e) { console.warn('Jury fehlgeschlagen:', e.message); }
+    return { ...pick, tipp };
+  }
+  async function write(cfg0, { idee, anzahl, stil, vorher, wunsch, themen }) {
+    if (!cfg0.key) throw new AiError(400, 'Es ist noch kein KI-Schlüssel (Anthropic) hinterlegt. Ein Admin kann ihn unter „KI“ eintragen.');
+    const cfg = await storyCfg(cfg0);
     let text;
     if (vorher) {
-      text = `Hier ist die bisherige Geschichte als JSON:\n${JSON.stringify(vorher)}\n\nÄnderungswunsch: ${wunsch || 'Mach sie insgesamt stärker, logischer und berührender.'}\n\nÜberarbeite die Geschichte entsprechend. Behalte alles, was nicht geändert werden soll, möglichst genau bei (vor allem die Figurenbeschreibungen). Genau ${anzahl} Bilder.`;
+      text = `Hier ist die bisherige Geschichte als JSON:\n${JSON.stringify(vorher)}\n\nÄnderungswunsch: ${wunsch || 'Mach sie fesselnder: stärkerer Haken, echte falsche Fährte, überraschendere Wendung, stärkeres Ende.'}\n\nÜberarbeite die Geschichte entsprechend. Behalte alles, was nicht geändert werden soll, möglichst genau bei (vor allem die Figurenbeschreibungen). Genau ${anzahl} Bilder.`;
     } else {
-      text = `Schreibe eine Bildgeschichte mit genau ${anzahl} Bildern.\nZeichenstil: ${STYLES[stil].name}.\n` +
-        (idee ? `Idee bzw. Thema: ${idee}` : 'Thema: Denk dir selbst eine neue, berührende Geschichte aus (Familie, Freundschaft, Nachbarn, Großeltern, Haustiere, kleine Gesten im Alltag). Sie soll nicht der Geschichte vom alten Anzug gleichen.' + (themen ? `\nBevorzugte Themen: ${themen}` : ''));
-      const alt = db.prepare("SELECT title FROM stories WHERE title <> 'Neue Geschichte' ORDER BY id DESC LIMIT 40").all().map(r => r.title);
-      if (!idee && alt.length) text += `\nDiese Geschichten gibt es schon – nimm einen deutlich anderen Gegenstand, Ort und eine andere Wendung:\n- ${alt.join('\n- ')}`;
+      const p = await pitch(cfg, { idee, themen, anzahl });
+      text = `Schreibe eine Bildgeschichte mit genau ${anzahl} Bildern.\nZeichenstil: ${STYLES[stil].name}.\n` + (idee ? `Vorgabe des Autors: ${idee}\n` : '') +
+        (p ? `Ausgewählte Idee:\n- Titel: ${p.titel}\n- Motor: ${p.motor}\n- Haken (Bild 1): ${p.haken}\n- Falsche Fährte: ${p.falsche_faehrte}\n- Wendung: ${p.wendung}\n- Schlussbild: ${p.schlussbild}\n${p.tipp ? `- Hinweis der Chefredaktion: ${p.tipp}\n` : ''}`
+           : 'Denk dir eine neue, fesselnde Geschichte aus.\n') +
+        'Plane zuerst gründlich (Zeitleiste, wo die falsche Fährte liegt, welches Detail du früh säst, was nach jedem Bild die offene Frage ist), dann schreibe alle Bilder aus.';
     }
     const msgs = [{ role: 'user', content: text }];
     let { use, content } = await askTool(cfg, SYSTEM, msgs, TOOL, true);
     if (!validStory(use.input)) throw new AiError(502, 'Die KI hat keine gültige Geschichte geliefert. Bitte noch einmal versuchen.');
-    let best = { plan: clean(use.input), note: 0 };
-    for (let round = 0; round < 2; round++) {
-      const lk = await lektorat(cfg, best.plan);
-      if (!lk) break;
-      best.lektorat = lk;
-      console.log(`Lektorat „${best.plan.titel}“ Runde ${round + 1}: Note ${lk.note}${lk.probleme.length ? ' – ' + lk.probleme.length + ' Probleme' : ''}`);
-      if (lk.passt && lk.note >= 9) break;
+    let cur = clean(use.input), best = null;
+    const score = lk => lk.note * 10 + lk.minSog;
+    for (let round = 0; round < 3; round++) {
+      const lk = await lektorat(cfg, cur);
+      if (!lk) { if (!best) best = { plan: cur, lk: null }; break; }
+      console.log(`Lektorat „${cur.titel}“ Runde ${round + 1}: Note ${lk.note}, schwächstes Bild ${lk.minSog}/10, Wendung geahnt bei ${lk.geahnt || '–'}${lk.probleme.length ? ', ' + lk.probleme.length + ' Probleme' : ''}`);
+      if (!best || !best.lk || score(lk) >= score(best.lk)) best = { plan: cur, lk };
+      if (lk.passt || round === 2) break;
       msgs.push({ role: 'assistant', content }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: use.id, content:
-        `Ein Lektor hat die Geschichte geprüft (Note ${lk.note}/10). Probleme:\n- ${lk.probleme.join('\n- ')}\n\nÜberarbeite die Geschichte so, dass alle Probleme gelöst sind. Weiterhin genau ${best.plan.szenen.length} Bilder. Speichere die komplette neue Fassung mit „geschichte“.` }] });
+        `Testleser und Lektor haben die Geschichte geprüft: Note ${lk.note}/10, schwächstes Bild ${lk.minSog}/10${lk.geahnt ? `, Wendung geahnt ab Bild ${lk.geahnt}` : ''}.\nProbleme:\n- ${lk.probleme.join('\n- ')}\n\nÜberarbeite die Geschichte so, dass sie richtig fesselt und alle Probleme gelöst sind. Du darfst dafür auch Bilder umbauen, streichen und ersetzen oder die Wendung schärfen. Weiterhin genau ${cur.szenen.length} Bilder. Speichere die komplette neue Fassung mit „geschichte“.` }] });
       try {
         ({ use, content } = await askTool(cfg, SYSTEM, msgs, TOOL, true));
-        if (validStory(use.input)) best = { plan: clean(use.input), note: lk.note, lektorat: lk };
+        if (validStory(use.input)) cur = clean(use.input); else break;
       } catch (e) { console.warn('Überarbeitung fehlgeschlagen:', e.message); break; }
     }
     return best.plan;
@@ -196,7 +293,7 @@ CREATE TABLE IF NOT EXISTS story_panels (
     const figuren = arr(g.figuren).slice(0, 8).map(f => ({ name: s(f?.name, 40) || 'Figur', aussehen: s(f?.aussehen, 400), look_en: s(f?.look_en, 1200) }));
     const requisiten = arr(g.requisiten).slice(0, 4).map(r => ({ name: s(r?.name, 40), look_en: s(r?.look_en, 800) })).filter(r => r.name);
     const szenen = arr(g.szenen).slice(0, 20).map(z => ({
-      inhalt: s(z?.inhalt, 400), zeit: s(z?.zeit, 60), ort: s(z?.ort, 60), bild_en: s(z?.bild_en, 2500), schild: s(z?.schild, 40),
+      inhalt: s(z?.inhalt, 400), sog: s(z?.sog, 300), zeit: s(z?.zeit, 60), ort: s(z?.ort, 60), bild_en: s(z?.bild_en, 2500), schild: s(z?.schild, 40),
       figuren: arr(z?.figuren).map(x => s(String(x), 40)).filter(Boolean).slice(0, 6),
       requisiten: arr(z?.requisiten).map(x => s(String(x), 40)).filter(Boolean).slice(0, 4),
       blasen: arr(z?.blasen).slice(0, 3).map(b => ({ sprecher: s(b?.sprecher, 40), text: s(b?.text, 160) })).filter(b => b.text) }));

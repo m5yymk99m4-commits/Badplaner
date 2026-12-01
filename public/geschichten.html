@@ -314,8 +314,8 @@ function renderWriting(){
   shell(`<a class="back" href="#/">‹ Alle Geschichten</a><h1>${esc(s.plan.titel||s.title)}</h1>
   <div class="card">${failed?`<p class="err" style="margin-top:0">${esc(s.phase_note||'Das Schreiben hat nicht geklappt.')}</p><div class="acts"><button class="btn" id="retry">Noch einmal versuchen</button><button class="btn warn" id="del">Löschen</button></div>`:
   `<div class="busy"><span class="spin"></span><span>Die KI schreibt die Geschichte</span></div>
-   <ol class="steps2"><li>Idee, Zeitleiste und Aufbau planen</li><li>Ein Lektor prüft Logik, Reihenfolge und Spannung</li><li>Überarbeiten, bis alles stimmt</li>${s.auto?'<li>Danach werden die Bilder automatisch gezeichnet</li>':''}</ol>
-   <p class="hint">Dauert etwa 2–5 Minuten und läuft auf dem Server weiter, auch wenn du die App schließt.</p>`}</div>`);
+   <ol class="steps2"><li>6 Ideen entwickeln – die Chefredaktion wählt die fesselndste</li><li>Geschichte mit Zeitleiste, falscher Fährte und Wendung schreiben</li><li>Ein Testleser liest Bild für Bild: Will man weiterwischen? Ahnt man die Wendung?</li><li>Überarbeiten, bis sie richtig fesselt (bis zu 3 Runden)</li>${s.auto?'<li>Danach werden die Bilder automatisch gezeichnet</li>':''}</ol>
+   <p class="hint">Dauert etwa 5–10 Minuten und läuft auf dem Server weiter, auch wenn du die App schließt.</p>`}</div>`);
   const r=document.getElementById('retry');if(r)r.onclick=async()=>{try{cur=await api('/api/stories/'+cur.id+'/retry','POST');render();poll()}catch(x){alert(x.message)}};
   const d=document.getElementById('del');if(d)d.onclick=async()=>{await api('/api/stories/'+cur.id,'DELETE');location.hash='#/'}}
 /* Fortschritt abfragen */
