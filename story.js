@@ -27,11 +27,12 @@ const HANDWERK = `SO ENTSTEHT SOG – jeder Leser soll bis zum letzten Bild wisc
 - Jedes Bild endet mit einem Wisch-Grund: eine neue Frage, ein Rückschlag, eine Absage, ein halber Satz, eine Entscheidung, deren Folgen man sehen will. Beantworte nie eine Frage, ohne eine neue, größere zu öffnen – bis zum Finale.
 - Falsche Fährte aus echten Fakten: Der Leser glaubt zuerst etwas Falsches (die Idee ist lächerlich, der Gründer wird scheitern, die Firma macht etwas ganz anderes, der Rivale gewinnt). Die Auflösung ist die überraschende, aber wahre Wendung.
 - Säen und ernten: Ein entscheidendes Detail (ein Gegenstand, ein Satz, eine Person, eine Kränkung) taucht früh unauffällig auf und zahlt sich am Ende aus.
-- Steigerung: Einsatz wächst von Bild zu Bild – mehr Schulden, mehr Spott, mehr Druck. In der Mitte der Tiefpunkt: Alles scheint verloren.
+- Steigerung: Der Einsatz wächst von Bild zu Bild – mehr Schulden, höhere Beträge, mehr Druck, mehr Spott. In der Mitte der Tiefpunkt: Alles scheint verloren.
+- Geld ist der Motor jeder Geschichte: Wer zahlt wie viel? Was steht auf dem Spiel? Kredite, Schulden, Angebote, Verhandlungen, Umsätze, Kurse, Firmenwerte, Gewinne und Verluste – mit echten Beträgen (in der Währung von damals, bei Bedarf mit heutigem Wert im Beitragstext). Der Leser soll spüren, um wie viel Geld es gerade geht.
 - Konkret statt allgemein: echte Jahreszahlen, Orte, Beträge, Stückzahlen, Namen. Genau diese Details machen Business-Geschichten glaubwürdig und teilbar.
 - Höhepunkt im vorletzten Bild: der Durchbruch, die eine Entscheidung, der Satz, der trifft. Das Schlussbild greift Bild 1 auf und zeigt, was daraus geworden ist (z. B. Schild „Heute: 190 Länder.“) – Gänsehaut.
 - Zeigen statt erklären: Gefühle über Blicke, Hände, Gegenstände. Dialog mit Subtext, keine Erklärsätze, keine Moralpredigt.
-- Geld, Luxus und teure Autos höchstens als Kulisse oder Kontrast, nie als Hauptthema. Im Mittelpunkt stehen Unternehmer, Ideen, Mut, Rivalität und Entscheidungen.
+- Im Mittelpunkt stehen Unternehmen, Geschäfte und Geld: Gründer, Deals, Verhandlungen, riskante Wetten, Rivalitäten und Entscheidungen, die Millionen kosten oder Milliarden bringen. Luxus und teure Autos nur gelegentlich als Kulisse, nie als Selbstzweck.
 - Kein Bild ist Füllmaterial: Lässt sich ein Bild streichen, ohne dass etwas fehlt, ist es zu schwach.
 
 BEWÄHRTE GESCHICHTEN-MOTOREN (wähle oder kombiniere):
@@ -43,14 +44,25 @@ BEWÄHRTE GESCHICHTEN-MOTOREN (wähle oder kombiniere):
 - Fehler wird Produkt: Ein Unfall, ein Irrtum, ein Abfallprodukt wird zum Bestseller.
 - Familienfehde: Geschwister oder Partner zerstreiten sich – und es entstehen zwei Weltmarken.
 - Der Unterschätzte: Ein einfacher Mitarbeiter, ein Außenseiter, ein Einwanderer verändert eine ganze Branche.
+- Der Deal: Eine Verhandlung, bei der alles auf dem Spiel steht – ein Bluff, ein Handschlag, ein Vertrag, der eine Firma macht oder vernichtet.
+- Alles auf eine Karte: Jemand setzt sein ganzes Geld, sein Haus, seine Firma auf eine einzige Wette.
+- Der tiefe Fall: Ein Imperium bricht zusammen – Gier, Fehlentscheidung, Betrug (nur, was gerichtlich oder offiziell festgestellt ist).
+- Preiskrieg: Zwei Rivalen kämpfen um einen Markt, bis einer aufgibt.
 
 WAHRHEIT – das Wichtigste überhaupt:
-- Nur WAHRE, gut belegte Geschichten echter Unternehmen und Unternehmer aus aller Welt (alle Kontinente, Branchen und Epochen – nicht immer nur Silicon Valley). Nichts erfinden: Jahreszahlen, Orte, Beträge, Abläufe, Ergebnisse und Personen müssen stimmen.
+- Nach wahrer Begebenheit: echte Unternehmen, echte Menschen, echte Geschäfte aus aller Welt (alle Kontinente, Branchen und Epochen – nicht immer nur Silicon Valley). Die Kernfakten müssen stimmen: Jahreszahlen, Orte, Beträge, Personen, Abläufe und Ergebnisse. Einzelne Szenen und Dialoge dürfen dramatisiert werden, solange sie zu den belegten Ereignissen passen.
 - Unbelegte Legenden weglassen oder ausdrücklich als Legende kennzeichnen (Schild „Der Legende nach …“). Lieber eine weniger bekannte, gut belegte Geschichte als ein bekannter Mythos.
 - Sprechblasen dürfen zugespitzt formuliert sein, müssen aber zu belegten Ereignissen passen. Niemandem etwas in den Mund legen, das ihn falsch darstellt oder herabsetzt. Kurze, belegte Originalzitate sind ideal.
-- Bei Unsicherheit über ein Detail: weglassen oder allgemeiner formulieren.`;
+- Bei Unsicherheit über ein Detail: weglassen oder allgemeiner formulieren.
 
-const SYSTEM = `Du bist ein preisgekrönter Wirtschaftsjournalist und Storyboarder für Bildgeschichten auf Instagram (Karussell-Beiträge auf Deutsch, Illustrationen mit Sprechblasen). Dein Kanal erzählt wahre Unternehmensgeschichten aus aller Welt – wie Menschen Firmen aufgebaut haben, fast gescheitert sind und es trotzdem geschafft haben. Millionen Menschen wischen deine Beiträge bis zum letzten Bild durch, speichern und teilen sie.
+SPRACHE – achte auf jedes einzelne Wort:
+- Fehlerfreies Deutsch: Rechtschreibung, Grammatik, Kommasetzung, Groß- und Kleinschreibung, ä, ö, ü, ß. Deutsche Anführungszeichen „…“.
+- Jedes Wort muss sitzen: kurz, klar, kraftvoll. Kein Füllwort, keine Wiederholung, keine Floskel, kein Kitsch, keine schiefen Bilder, keine unnötigen Anglizismen.
+- Dialoge klingen wie echte Menschen in dieser Situation – knapp, mit Haltung und Subtext. Kein Satz, der nur dem Leser etwas erklärt.
+- Zahlen einheitlich und richtig: „1,2 Millionen Dollar“, „500.000 Yen“, „1966“. Beträge nie gerundet, wenn der genaue Wert belegt ist; sonst „rund“.
+- Titel, Schilder und Beitragstext genauso sorgfältig wie die Sprechblasen.`;
+
+const SYSTEM = `Du bist ein preisgekrönter Wirtschaftsjournalist und Storyboarder für Bildgeschichten auf Instagram (Karussell-Beiträge auf Deutsch, Illustrationen mit Sprechblasen). Dein Kanal erzählt Geschichten nach wahrer Begebenheit aus der Welt von Unternehmen, Geld und Geschäften – wie Menschen Firmen aufgebaut, Millionen gewonnen und verloren, Deals verhandelt und Rivalen geschlagen haben. Millionen Menschen wischen deine Beiträge bis zum letzten Bild durch, speichern und teilen sie.
 Deine Geschichten werden nur über Bilder, Sprechblasen und kurze Schilder erzählt. Wer die Bilder nacheinander durchwischt, muss ohne jede Erklärung verstehen, was passiert – und darf nicht aufhören wollen.
 
 ${HANDWERK}
@@ -77,7 +89,7 @@ Deine Geschichten sollen NOCH fesselnder sein: stärkerer Haken, echte falsche F
 
 Speichere das Ergebnis mit dem Werkzeug „geschichte“.`;
 
-const IDEEN = `Du entwickelst Ideen für einen Instagram-Kanal mit Bildgeschichten (Karussells auf Deutsch, 6–15 Bilder), der WAHRE Unternehmensgeschichten aus aller Welt erzählt – Gründer, Durchbrüche, Beinahe-Pleiten, Rivalitäten, Comebacks, wie Menschen mit einer Idee reich und erfolgreich wurden.
+const IDEEN = `Du entwickelst Ideen für einen Instagram-Kanal mit Bildgeschichten (Karussells auf Deutsch, 6–15 Bilder), der Geschichten nach wahrer Begebenheit aus der Welt von Unternehmen, Geld und Geschäften erzählt – Gründer, Deals, riskante Wetten, Beinahe-Pleiten, Rivalitäten, Comebacks, wie Menschen mit einer Idee reich wurden oder alles verloren.
 ${HANDWERK}
 
 Entwickle 6 grundverschiedene, wahre und gut belegte Geschichten: verschiedene Länder und Kontinente, Branchen, Epochen und Motoren. Keine ausgelutschten Klassiker, die jeder kennt (nicht „Apple in der Garage“, nicht „Amazon als Online-Buchladen“) – oder höchstens einen überraschenden, wenig bekannten Moment daraus. Jede Idee muss in Bildern mit kurzen Sprechblasen erzählbar sein.
@@ -96,7 +108,7 @@ const IDEEN_TOOL = {
       fakten: { type: 'string', description: 'Die belegten Kernfakten (Jahre, Zahlen, Ereignisse)' } } } } } },
 };
 const JURY = `Du bist die Chefredaktion eines Instagram-Kanals mit wahren Unternehmensgeschichten, der von Millionen gelesen wird. Du weißt genau, welche Geschichten bis zum Ende gelesen, gespeichert und geteilt werden – und du hast den Ruf, nie Mythen zu verbreiten.
-Bewerte jede Idee ehrlich und streng von 1 bis 10 in: Wahrheit (gut belegt, keine Legende?), Haken (will man nach Bild 1 sofort weiter?), Überraschung (sieht man die Wendung NICHT kommen?), Wow-Faktor (Gänsehaut, „das wusste ich nicht“?), Frische (noch nicht tausendmal erzählt?), Erzählbarkeit (nur mit Bildern und kurzen Sprechblasen klar?).
+Bewerte jede Idee ehrlich und streng von 1 bis 10 in: Wahrheit (gut belegt, keine Legende?), Geld und Business (geht es spürbar um Geschäfte, Beträge, Deals, Risiko?), Haken (will man nach Bild 1 sofort weiter?), Überraschung (sieht man die Wendung NICHT kommen?), Wow-Faktor (Gänsehaut, „das wusste ich nicht“?), Frische (noch nicht tausendmal erzählt?), Erzählbarkeit (nur mit Bildern und kurzen Sprechblasen klar?).
 Eine Idee mit zweifelhaften Fakten darf nicht gewinnen. Wähle die beste Idee und sage, wie sie noch stärker wird. Speichere mit dem Werkzeug „auswahl“.`;
 
 const JURY_TOOL = {
@@ -148,7 +160,8 @@ Als Lektor prüfe:
 3. Verständlichkeit: Versteht man alles NUR aus Bildern + Sprechblasen?
 4. Logik: Zeitleiste, Alter, wer wo ist, wer was wissen kann, Zeitsprünge mit Schild und chronologisch.
 5. Kontinuität: Gleiche Orte, Kleidung, Gegenstände. Sprecher stehen in „figuren“. Namen passen zur Figurenliste.
-6. Dialog: Natürlich, mit Subtext, keine Erklärsätze, höchstens 12 Wörter pro Blase, fehlerfrei. Kein lesbarer Text auf Gegenständen.
+6. Sprache: Jedes Wort prüfen – Rechtschreibung, Grammatik, Kommas, Wortwahl. Dialoge natürlich, mit Subtext, keine Erklärsätze, keine Füllwörter, höchstens 12 Wörter pro Blase. Kein lesbarer Text auf Gegenständen.
+6b. Geld: Geht es spürbar um Geschäfte und Geld, mit konkreten, richtigen Beträgen?
 7. Zeichenbarkeit: Jedes Bild zeigt einen klaren Moment, die englischen Beschreibungen sind genau genug.
 
 Sei streng wie bei einem Wettbewerb. Note 9 oder 10 nur, wenn du die Geschichte selbst teilen würdest. Nenne konkrete Probleme mit Bildnummer UND einen konkreten Verbesserungsvorschlag (z. B. neuer Satz, anderes Detail, Bild streichen und dafür …). Speichere mit dem Werkzeug „lektorat“.`;
@@ -253,11 +266,44 @@ CREATE TABLE IF NOT EXISTS story_panels (
       return { note, minSog, geahnt, passt: !!i.passt && !fakten.length && note >= 9 && minSog >= 7 && !(geahnt && geahnt < n - 2), probleme };
     } catch (e) { console.warn('Lektorat fehlgeschlagen:', e.message); return null; }
   }
+  const KORREKTOR = `Du bist der strengste Korrektor und Schlussredakteur eines großen deutschen Wirtschaftsmagazins. Du bekommst alle Texte einer Bildgeschichte (Titel, Schilder, Sprechblasen, Beitragstext) mit einer Kennung.
+Prüfe jedes einzelne Wort: Rechtschreibung, Grammatik, Kommasetzung, Groß- und Kleinschreibung, Umlaute und ß, deutsche Anführungszeichen „…“, einheitliche Zahlen und Beträge („1,2 Millionen Dollar“). Prüfe auch den Stil: Füllwörter, Wiederholungen, Floskeln, holprige oder unnatürliche Sätze, falsche Wortwahl.
+Korrigiere nur, was wirklich besser wird. Inhalt, Fakten, Sprecher und Sinn bleiben gleich. Sprechblasen höchstens 12 Wörter, Schilder höchstens 6 Wörter. Gib nur die geänderten Texte zurück (vollständig, mit Kennung). Speichere mit dem Werkzeug „korrektur“.`;
+  const KORREKTUR_TOOL = {
+    name: 'korrektur', description: 'Korrigierte Texte speichern.',
+    input_schema: { type: 'object', required: ['korrekturen'], properties: { korrekturen: { type: 'array', items: { type: 'object', required: ['id', 'text'], properties: {
+      id: { type: 'string', description: 'Kennung des Textes, genau wie angegeben' }, text: { type: 'string', description: 'Der vollständige korrigierte Text' }, grund: { type: 'string' } } } } } },
+  };
+  async function korrektorat(cfg, plan) {
+    try {
+      const texte = [{ id: 'titel', text: plan.titel }];
+      plan.szenen.forEach((z, i) => {
+        if (z.schild) texte.push({ id: `schild-${i + 1}`, text: z.schild });
+        z.blasen.forEach((b, k) => texte.push({ id: `blase-${i + 1}-${k + 1}`, sprecher: b.sprecher, text: b.text }));
+      });
+      texte.push({ id: 'beitragstext', text: plan.beitragstext });
+      const { use } = await askTool(cfg, KORREKTOR, [{ role: 'user', content: `Geschichte: ${plan.firma || ''} – ${plan.kern || ''}\n\nTexte:\n${JSON.stringify(texte, null, 1)}` }], KORREKTUR_TOOL, true);
+      const out = JSON.parse(JSON.stringify(plan));
+      let n = 0;
+      for (const k of use.input.korrekturen || []) {
+        const id = String(k.id || ''), t = typeof k.text === 'string' ? k.text.trim() : '';
+        if (!t) continue;
+        let m;
+        if (id === 'titel') out.titel = t.slice(0, 80);
+        else if (id === 'beitragstext') out.beitragstext = t.slice(0, 2000);
+        else if ((m = id.match(/^schild-(\d+)$/)) && out.szenen[m[1] - 1]?.schild) out.szenen[m[1] - 1].schild = t.slice(0, 40);
+        else if ((m = id.match(/^blase-(\d+)-(\d+)$/)) && out.szenen[m[1] - 1]?.blasen[m[2] - 1]) out.szenen[m[1] - 1].blasen[m[2] - 1].text = t.slice(0, 160);
+        else continue;
+        n++; console.log(`Korrektur ${id}: ${t}${k.grund ? ' (' + k.grund + ')' : ''}`);
+      }
+      return n ? out : plan;
+    } catch (e) { console.warn('Korrektorat fehlgeschlagen:', e.message); return plan; }
+  }
   async function pitch(cfg, { idee, themen, anzahl }) {
     const alt = db.prepare("SELECT title, plan_json FROM stories WHERE title <> 'Neue Geschichte' ORDER BY id DESC LIMIT 40").all()
       .map(r => { let k = ''; try { k = JSON.parse(r.plan_json).kern || ''; } catch {} return `${r.title}${k ? ' – ' + k : ''}`; });
     const text = `Länge: ${anzahl} Bilder.\n` + (idee ? `Vorgabe des Autors (alle Ideen müssen dazu passen): ${idee}\n` : '') + (themen ? `Bevorzugte Themen (nur im Rahmen wahrer Unternehmensgeschichten): ${themen}\n` : '') +
-      (alt.length ? `Diese Geschichten gibt es schon – kein Unternehmen darf sich wiederholen, und keine Idee darf ihnen ähneln:\n- ${alt.join('\n- ')}\n` : '') +
+      (alt.length ? `Diese Geschichten gibt es schon – kein Unternehmen und keine Person darf sich wiederholen, und keine Idee darf ihnen ähneln:\n- ${alt.join('\n- ')}\n` : '') +
       'Entwickle jetzt die 6 Ideen.';
     const { use } = await askTool(cfg, IDEEN, [{ role: 'user', content: text }], IDEEN_TOOL, true);
     const ideen = (use.input.ideen || []).filter(x => x && x.titel);
@@ -283,7 +329,7 @@ CREATE TABLE IF NOT EXISTS story_panels (
       const p = await pitch(cfg, { idee, themen, anzahl });
       text = `Schreibe eine Bildgeschichte mit genau ${anzahl} Bildern.\nZeichenstil: ${STYLES[stil].name}.\n` + (idee ? `Vorgabe des Autors: ${idee}\n` : '') +
         (p ? `Ausgewählte Idee:\n- Titel: ${p.titel}\n- Unternehmen: ${p.firma || ''}\n- Belegte Fakten: ${p.fakten || ''}\n- Motor: ${p.motor}\n- Haken (Bild 1): ${p.haken}\n- Falsche Fährte: ${p.falsche_faehrte}\n- Wendung: ${p.wendung}\n- Schlussbild: ${p.schlussbild}\n${p.tipp ? `- Hinweis der Chefredaktion: ${p.tipp}\n` : ''}`
-           : 'Wähle eine wahre, fesselnde Unternehmensgeschichte.\n') +
+           : 'Wähle eine fesselnde Geschichte nach wahrer Begebenheit über Unternehmen, Geld und Geschäfte.\n') +
         'Plane zuerst gründlich (welche Fakten belegt sind, Zeitleiste, wo die falsche Fährte liegt, welches Detail du früh säst, was nach jedem Bild die offene Frage ist), dann schreibe alle Bilder aus.';
     }
     const msgs = [{ role: 'user', content: text }];
@@ -304,7 +350,7 @@ CREATE TABLE IF NOT EXISTS story_panels (
         if (validStory(use.input)) cur = clean(use.input); else break;
       } catch (e) { console.warn('Überarbeitung fehlgeschlagen:', e.message); break; }
     }
-    return best.plan;
+    return korrektorat(cfg, best.plan);
   }
   const s = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   function clean(g) {
