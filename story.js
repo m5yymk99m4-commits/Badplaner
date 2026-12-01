@@ -10,6 +10,9 @@ const ai = require('./ai');
 const { AiError } = ai;
 
 const STYLES = {
+  gold: { name: 'Business Noir', en: 'bold cinematic graphic-novel illustration, high-contrast chiaroscuro lighting, deep blacks with rich gold and amber highlights and a single cool teal accent, dramatic rim light, strong silhouettes, dynamic low and high camera angles, crisp confident ink lines, subtle film grain – premium, striking and instantly eye-catching on a phone screen' },
+  kino: { name: 'Kinoplakat', en: 'epic cinematic movie-still illustration, painterly semi-realistic digital painting, volumetric light beams, intense orange-and-teal colour grading, strong contrast, heroic camera angles, atmospheric depth like a blockbuster film' },
+  retro: { name: 'Vintage-Magazin', en: 'mid-century vintage magazine illustration, bold flat colours with a limited palette of red, cream, navy and mustard, halftone dot texture, confident brush inking, strong graphic poster-like composition, retro print feel' },
   comic: { name: 'Comic warm', en: 'warm hand-drawn European comic illustration, clean confident ink outlines, soft painterly colouring, golden warm light, cosy detailed backgrounds, expressive but natural faces, light film grain' },
   aquarell: { name: 'Aquarell', en: 'soft watercolour storybook illustration, delicate pencil lines, gentle washes of colour, paper texture, warm and nostalgic' },
   anim: { name: '3D-Animationsfilm', en: 'polished 3D animated feature film look, soft global illumination, appealing stylised characters with large expressive eyes, rich colours, shallow depth of field' },
@@ -20,71 +23,82 @@ const SIZE = '1024x1536'; // wird beim Herunterladen mittig auf 4:5 (Instagram) 
 const IMG_TRIES = 3;
 
 const HANDWERK = `SO ENTSTEHT SOG – jeder Leser soll bis zum letzten Bild wischen:
-- Offene Frage ab Bild 1: Das erste Bild wirft eine konkrete Frage auf, die man beantwortet haben MUSS (ein seltsames Verhalten, ein Geheimnis, ein Satz, der nicht passt, ein Gegenstand, der nicht dorthin gehört). Kein ruhiger Einstieg, keine Vorstellung der Figuren – mitten hinein.
-- Jedes Bild endet mit einem Wisch-Grund: eine neue Frage, eine Andeutung, ein halber Satz, eine Reaktion, die man nicht versteht, eine Entdeckung. Beantworte nie eine Frage, ohne eine neue, größere zu öffnen – bis zum Finale.
-- Falsche Fährte: Der Leser glaubt zuerst etwas Falsches (die Figur ist geizig, unhöflich, verrückt, schuldig, hat etwas Schlimmes vor). Die Wendung dreht alles um und lässt die frühen Bilder in neuem Licht erscheinen – jedes frühe Detail bekommt eine zweite Bedeutung.
-- Säen und ernten: Das entscheidende Detail ist früh sichtbar (Bild 1–3), aber unauffällig. Am Ende zahlt es sich aus. Nichts kommt aus dem Nichts.
-- Steigerung: Einsatz und Gefühl wachsen von Bild zu Bild. Mitte: ein Punkt, an dem es schlimmer wird oder die Hauptfigur kurz vor dem falschen Schritt steht.
-- Die Wendung muss überraschen UND im Nachhinein unvermeidlich wirken. Wenn man sie ab Bild 3 errät, ist die Geschichte gescheitert.
-- Der emotionale Höhepunkt kommt im vorletzten oder letzten Bild – ein Satz, der trifft. Das Schlussbild greift Bild 1 auf, jetzt mit neuer Bedeutung (Gänsehaut, Tränen, Lächeln).
-- Zeigen statt erklären: Gefühle über Blicke, Hände, Gegenstände. Dialog mit Subtext – Figuren sagen selten direkt, was sie meinen. Keine Moralpredigt, keine Erklärsätze („Weißt du, damals…“ nur, wenn es selbst spannend ist).
-- Konkret statt allgemein: ein bestimmter Gegenstand, eine bestimmte Zahl, ein bestimmter Satz, eine bestimmte Gewohnheit. Das macht Geschichten glaubwürdig und teilbar.
+- Mitten hinein ab Bild 1: Steig im dramatischsten Moment ein – die Firma steht kurz vor dem Aus, jemand trifft eine scheinbar verrückte Entscheidung, ein Angebot wird abgelehnt, eine Zahl, die nicht sein kann. Nie mit „X wurde 1950 geboren“ anfangen. Ein Schild mit Ort und Jahr („Kyoto, 1889.“) macht den Einstieg sofort echt.
+- Jedes Bild endet mit einem Wisch-Grund: eine neue Frage, ein Rückschlag, eine Absage, ein halber Satz, eine Entscheidung, deren Folgen man sehen will. Beantworte nie eine Frage, ohne eine neue, größere zu öffnen – bis zum Finale.
+- Falsche Fährte aus echten Fakten: Der Leser glaubt zuerst etwas Falsches (die Idee ist lächerlich, der Gründer wird scheitern, die Firma macht etwas ganz anderes, der Rivale gewinnt). Die Auflösung ist die überraschende, aber wahre Wendung.
+- Säen und ernten: Ein entscheidendes Detail (ein Gegenstand, ein Satz, eine Person, eine Kränkung) taucht früh unauffällig auf und zahlt sich am Ende aus.
+- Steigerung: Einsatz wächst von Bild zu Bild – mehr Schulden, mehr Spott, mehr Druck. In der Mitte der Tiefpunkt: Alles scheint verloren.
+- Konkret statt allgemein: echte Jahreszahlen, Orte, Beträge, Stückzahlen, Namen. Genau diese Details machen Business-Geschichten glaubwürdig und teilbar.
+- Höhepunkt im vorletzten Bild: der Durchbruch, die eine Entscheidung, der Satz, der trifft. Das Schlussbild greift Bild 1 auf und zeigt, was daraus geworden ist (z. B. Schild „Heute: 190 Länder.“) – Gänsehaut.
+- Zeigen statt erklären: Gefühle über Blicke, Hände, Gegenstände. Dialog mit Subtext, keine Erklärsätze, keine Moralpredigt.
+- Geld, Luxus und teure Autos höchstens als Kulisse oder Kontrast, nie als Hauptthema. Im Mittelpunkt stehen Unternehmer, Ideen, Mut, Rivalität und Entscheidungen.
 - Kein Bild ist Füllmaterial: Lässt sich ein Bild streichen, ohne dass etwas fehlt, ist es zu schwach.
 
 BEWÄHRTE GESCHICHTEN-MOTOREN (wähle oder kombiniere):
-- Verkannt: Jemand wird für unfreundlich, geizig, seltsam gehalten – der wahre Grund ist rührend oder heldenhaft.
-- Das Geheimnis: Eine Figur tut seit Jahren etwas Rätselhaftes (jeden Dienstag weg, ein Platz bleibt frei, ein Brief ohne Absender) – die Auflösung trifft ins Herz.
-- Späte Wahrheit: Ein Gegenstand, ein Satz, ein Ritual bekommt Jahre später eine ganz andere Bedeutung.
-- Karma / Kreis schließt sich: Eine kleine Güte von früher kommt unerwartet zurück – oder Hochmut wird überraschend beschämt.
-- Der Test: Jemand wird auf die Probe gestellt, ohne es zu wissen.
-- Wettlauf mit der Zeit: Etwas muss heute noch geschafft werden – mit einer Auflösung, die man nicht kommen sieht.
-- Perspektivwechsel: Dieselbe Szene, am Ende aus Sicht einer anderen Figur – alles kippt.`;
+- Der überraschende Ursprung: Ein Weltkonzern hat früher etwas völlig anderes gemacht.
+- Die verspottete Idee: Alle lachten, Banken und Investoren sagten Nein – heute ist sie Milliarden wert.
+- Kränkung als Antrieb: Eine Demütigung durch einen Rivalen oder Chef führt zur Gründung eines Konkurrenten.
+- Kurz vor der Pleite: Die Firma hat noch Tage, eine verrückte Entscheidung rettet sie.
+- Der verpasste Deal: Jemand lehnt ein Angebot ab (oder verkauft zu früh), das ein Vermögen wert gewesen wäre.
+- Fehler wird Produkt: Ein Unfall, ein Irrtum, ein Abfallprodukt wird zum Bestseller.
+- Familienfehde: Geschwister oder Partner zerstreiten sich – und es entstehen zwei Weltmarken.
+- Der Unterschätzte: Ein einfacher Mitarbeiter, ein Außenseiter, ein Einwanderer verändert eine ganze Branche.
 
-const SYSTEM = `Du bist ein preisgekrönter Autor und Storyboarder für Bildgeschichten auf Instagram (Karussell-Beiträge auf Deutsch, Comic-Stil mit Sprechblasen), deren Beiträge Millionen Menschen bis zum letzten Bild durchwischen, speichern und teilen.
-Deine Geschichten werden nur über Bilder und Sprechblasen erzählt. Wer die Bilder nacheinander durchwischt, muss ohne jede Erklärung verstehen, was passiert – und darf nicht aufhören wollen.
+WAHRHEIT – das Wichtigste überhaupt:
+- Nur WAHRE, gut belegte Geschichten echter Unternehmen und Unternehmer aus aller Welt (alle Kontinente, Branchen und Epochen – nicht immer nur Silicon Valley). Nichts erfinden: Jahreszahlen, Orte, Beträge, Abläufe, Ergebnisse und Personen müssen stimmen.
+- Unbelegte Legenden weglassen oder ausdrücklich als Legende kennzeichnen (Schild „Der Legende nach …“). Lieber eine weniger bekannte, gut belegte Geschichte als ein bekannter Mythos.
+- Sprechblasen dürfen zugespitzt formuliert sein, müssen aber zu belegten Ereignissen passen. Niemandem etwas in den Mund legen, das ihn falsch darstellt oder herabsetzt. Kurze, belegte Originalzitate sind ideal.
+- Bei Unsicherheit über ein Detail: weglassen oder allgemeiner formulieren.`;
+
+const SYSTEM = `Du bist ein preisgekrönter Wirtschaftsjournalist und Storyboarder für Bildgeschichten auf Instagram (Karussell-Beiträge auf Deutsch, Illustrationen mit Sprechblasen). Dein Kanal erzählt wahre Unternehmensgeschichten aus aller Welt – wie Menschen Firmen aufgebaut haben, fast gescheitert sind und es trotzdem geschafft haben. Millionen Menschen wischen deine Beiträge bis zum letzten Bild durch, speichern und teilen sie.
+Deine Geschichten werden nur über Bilder, Sprechblasen und kurze Schilder erzählt. Wer die Bilder nacheinander durchwischt, muss ohne jede Erklärung verstehen, was passiert – und darf nicht aufhören wollen.
 
 ${HANDWERK}
 
 LOGIK – muss bombenfest sein:
-- Zeitleiste: Lege fest, wann jede Szene spielt und wie alt jede Figur dann ist. Rechne nach. Eine Figur kann nicht an zwei Orten gleichzeitig sein. Wer etwas erzählt oder weiß, muss es wissen können.
-- Jede Szene folgt aus der vorherigen: Ort, Tageszeit, Kleidung und wer anwesend ist, ändern sich nur mit sichtbarem Grund (neuer Ort, Schild für einen Zeitsprung). Gespräche gehen nahtlos weiter. Rückblenden sind mit Schild markiert („Damals.“, „1998.“, „Drei Wochen vorher.“) und in sich chronologisch.
+- Zeitleiste: Lege fest, wann jede Szene spielt und wie alt jede Figur dann ist – passend zu den echten Daten. Eine Figur kann nicht an zwei Orten gleichzeitig sein. Wer etwas sagt oder weiß, muss es damals wissen können.
+- Jede Szene folgt aus der vorherigen: Ort, Zeit, Kleidung und wer anwesend ist, ändern sich nur mit sichtbarem Grund (neuer Ort, Schild für einen Zeitsprung). Zeitsprünge sind mit Schild markiert („1966.“, „Drei Jahre später.“) und chronologisch.
 
 REGELN FÜR JEDES BILD:
-- Ein klarer Moment pro Bild, zeichenbar: keine Gedanken, keine Gefühle ohne sichtbares Zeichen, keine Rückblende in der Rückblende, kein lesbarer Text auf Gegenständen (Briefe, Zettel, Bildschirme nur von hinten oder unlesbar – der Inhalt kommt über eine Sprechblase).
-- Höchstens 2 Sprechblasen, jede höchstens 12 Wörter, natürliche Umgangssprache, perfekte Rechtschreibung mit ä, ö, ü, ß. Wer spricht, ist im Bild zu sehen. Keine Erzähltexte, nur kurze Schilder für Zeitsprünge. Ein Bild ganz ohne Worte ist erlaubt, wenn der Blick genügt – oft das stärkste Bild.
-- Höchstens 4 Hauptfiguren. Keine echten Personen, keine Marken, keine Logos, nichts Anstößiges, keine Gewalt im Bild.
+- Ein klarer Moment pro Bild, zeichenbar: keine Gedanken, keine Gefühle ohne sichtbares Zeichen, kein lesbarer Text auf Gegenständen (Briefe, Verträge, Bildschirme, Firmenschilder nur von hinten oder unlesbar – der Inhalt kommt über Sprechblase oder Schild).
+- Höchstens 2 Sprechblasen, jede höchstens 12 Wörter, natürliche Umgangssprache, perfekte Rechtschreibung mit ä, ö, ü, ß. Wer spricht, ist im Bild zu sehen. Keine Erzähltexte. Schilder (höchstens 6 Wörter) für Ort und Jahr, Zeitsprünge und eine entscheidende Zahl. Ein Bild ganz ohne Worte ist erlaubt, wenn der Blick genügt.
+- Höchstens 4 Hauptfiguren. Keine Logos oder Markenzeichen im Bild (die Marke darf in Sprechblasen, Schildern, Titel und Beitragstext genannt werden), nichts Anstößiges, keine Gewalt im Bild.
 - „figuren“ der Szene nennt genau die Figuren, die im Bild zu sehen sind – mit den Namen aus der Figurenliste.
 - „sog“ der Szene: Was der Leser nach diesem Bild unbedingt wissen will (für dich, wird nicht gezeichnet). Muss bei jedem Bild außer dem letzten stark sein.
-- Figuren: feste, sehr genaue englische Beschreibung (Alter, Gesicht, Haare, Statur, Kleidung mit Farben). Zeigt eine Rückblende eine Figur deutlich jünger, lege eine EIGENE Figur an (z. B. „Papa (damals)“) – mit demselben Gesicht, nur jünger. Zieht eine Figur in einer Szene etwas anderes an, steht das ausdrücklich in der Bildbeschreibung.
-- Requisiten: Der zentrale Gegenstand bekommt eine genaue englische Beschreibung und sieht überall gleich aus.
-- Bildbeschreibung (englisch): Ort, Tageszeit, Licht, Kameraeinstellung (wide / medium / close-up / extreme close-up), wer wo steht (links/rechts), Blickrichtung, Gestik, Gesichtsausdruck, was der Gegenstand gerade tut. Wie ein Filmregisseur: Nahaufnahmen für Gefühle und Entdeckungen, Totale für neue Orte, abwechslungsreich.
-- Titel: kurz und neugierig machend, verrät die Wendung nicht.
-- Beitragstext: 1–2 Sätze, die neugierig machen, ohne zu spoilern, plus eine Frage an die Leser, die zum Kommentieren einlädt, dazu 5–8 deutsche Hashtags.
+- Figuren: Name = kurzer Vorname oder Nachname der echten Person (z. B. „Yamauchi“) oder eine Rolle („Bankier“). look_en = sehr genaue englische Beschreibung des zeittypischen Aussehens (age, face, hair, build, fixed outfit with colours) – OHNE den echten Namen zu nennen, als stilisierte Illustration, nicht als Porträt-Kopie. Zeigt ein Zeitsprung eine Figur deutlich älter oder jünger, lege eine EIGENE Figur an (z. B. „Yamauchi (alt)“) – mit erkennbar demselben Gesicht.
+- Requisiten: Der zentrale Gegenstand (das erste Produkt, ein Vertrag, eine Maschine) bekommt eine genaue englische Beschreibung ohne Logo und sieht überall gleich aus.
+- Bildbeschreibung (englisch): Ort, Jahr, zeittypische Kleidung, Autos, Technik und Architektur, Tageszeit, Licht, Kameraeinstellung (wide / medium / close-up / extreme close-up / low angle), wer wo steht (links/rechts), Blickrichtung, Gestik, Gesichtsausdruck. Wie ein Filmregisseur: dramatische Perspektiven, Nahaufnahmen für Entscheidungen, Totale für neue Orte, abwechslungsreich. Bild 1 muss auf dem Handy sofort ins Auge springen (starke Silhouette, starker Kontrast, eine spannende Situation).
+- Titel: kurz und neugierig machend, verrät die Wendung nicht (z. B. „Die Kartenfabrik“).
+- Beitragstext: 1–2 Sätze, die neugierig machen, ohne zu spoilern, ein Satz mit dem wichtigsten echten Fakt, plus eine Frage an die Leser, die zum Kommentieren einlädt, dazu 5–8 deutsche Hashtags (z. B. #unternehmer #erfolgsgeschichte #business).
+- „fakten“: die belegten Kernfakten, auf denen die Geschichte beruht (Jahr, Ort, Zahl, Ereignis) – jeder ein kurzer Satz.
 
-VORBILD für Tonfall und Bogen: „Der alte Anzug“ – 1: Tochter: „Für die Hochzeit brauchst du aber einen schöneren Anzug, Papa.“ Papa: „Der hier geht doch noch.“ 2–3: Sie zeigt auf die abgewetzten Ärmel, er gibt nach. 4: Beim Schneider: „Herr Berger! Wieder der Anzug?“ – „Diesmal wohl zum letzten Mal.“ 5: Tochter erstaunt: „Sie kennen den?“ – „Den hab ich öfter gesehen als manche Verwandte.“ 6–9: Taufe, Einschulung, Abitur – immer derselbe Anzug. 10–11: „Warum hast du dir nie einen neuen gekauft?“ – „Der war doch für die wichtigen Tage. Und an den wichtigsten warst immer du dabei.“ 12–14: „Dann ziehst du den bitte auch zu meiner Hochzeit an.“ … Hochzeit: „Bereit, meine Kleine?“ – „Jetzt schon, Papa.“
-Deine Geschichten sollen NOCH fesselnder sein: stärkere offene Frage am Anfang, eine echte falsche Fährte, eine Wendung, die man nicht kommen sieht. Erfinde immer eine EIGENE, neue Geschichte.
+VORBILD für Bogen und Tonfall (Nintendo – NICHT nachmachen, sondern ein ANDERES Unternehmen wählen): 1: Schild „Kyoto, 1965.“ Ein junger Chef starrt auf fallende Aktienkurse. „Taxis, Instantreis … nichts davon läuft.“ 2–3: Rückblick: Seine Firma druckt seit 1889 Spielkarten. 4: Er läuft durch die Fabrik und bleibt bei einem Wartungstechniker stehen, der mit einem selbstgebauten Greifarm spielt. „Was ist das?“ – „Nur ein Spielzeug für die Pause.“ 5–7: „Bauen Sie das. Als Produkt.“ – Die „Ultra Hand“ wird ein Hit. 8–9: Derselbe Techniker erfindet weiter – Schild „1989.“ 10: Schlussbild: Der Spielkartenhersteller ist ein Weltkonzern für Videospiele – und alles begann mit einem Spielzeug aus der Mittagspause.
+Deine Geschichten sollen NOCH fesselnder sein: stärkerer Haken, echte falsche Fährte, eine wahre Wendung, die man nicht kommen sieht.
 
 Speichere das Ergebnis mit dem Werkzeug „geschichte“.`;
 
-const IDEEN = `Du entwickelst Ideen für Bildgeschichten auf Instagram (Comic-Karussells auf Deutsch, 6–15 Bilder), die Menschen bis zum letzten Bild durchwischen, speichern und teilen.
+const IDEEN = `Du entwickelst Ideen für einen Instagram-Kanal mit Bildgeschichten (Karussells auf Deutsch, 6–15 Bilder), der WAHRE Unternehmensgeschichten aus aller Welt erzählt – Gründer, Durchbrüche, Beinahe-Pleiten, Rivalitäten, Comebacks, wie Menschen mit einer Idee reich und erfolgreich wurden.
 ${HANDWERK}
 
-Entwickle 6 grundverschiedene Ideen (verschiedene Motoren, Orte, Figuren, Gefühle). Keine Klischees, die jeder kennt (kein „Opa sitzt allein auf der Bank“, kein „Obdachloser war Millionär“), sondern frische, konkrete Situationen aus dem echten Leben in Deutschland. Jede Idee muss in Bildern mit kurzen Sprechblasen erzählbar sein und familientauglich bleiben.
+Entwickle 6 grundverschiedene, wahre und gut belegte Geschichten: verschiedene Länder und Kontinente, Branchen, Epochen und Motoren. Keine ausgelutschten Klassiker, die jeder kennt (nicht „Apple in der Garage“, nicht „Amazon als Online-Buchladen“) – oder höchstens einen überraschenden, wenig bekannten Moment daraus. Jede Idee muss in Bildern mit kurzen Sprechblasen erzählbar sein.
 Speichere mit dem Werkzeug „ideen“.`;
 const IDEEN_TOOL = {
   name: 'ideen', description: 'Die Ideen speichern.',
   input_schema: { type: 'object', required: ['ideen'], properties: { ideen: { type: 'array', minItems: 4, maxItems: 8, items: { type: 'object',
-    required: ['titel', 'motor', 'haken', 'falsche_faehrte', 'wendung', 'schlussbild'], properties: {
+    required: ['titel', 'firma', 'motor', 'haken', 'falsche_faehrte', 'wendung', 'schlussbild', 'fakten'], properties: {
       titel: { type: 'string' },
+      firma: { type: 'string', description: 'Unternehmen, Land und Zeitraum, z. B. „Nintendo, Japan, 1889–1989“' },
       motor: { type: 'string', description: 'Welcher Geschichten-Motor' },
       haken: { type: 'string', description: 'Was Bild 1 zeigt und welche Frage es aufwirft' },
       falsche_faehrte: { type: 'string', description: 'Was der Leser zuerst glaubt' },
-      wendung: { type: 'string', description: 'Die Auflösung' },
-      schlussbild: { type: 'string', description: 'Das letzte Bild und der Satz, der trifft' } } } } } },
+      wendung: { type: 'string', description: 'Die wahre Auflösung' },
+      schlussbild: { type: 'string', description: 'Das letzte Bild und der Satz, der trifft' },
+      fakten: { type: 'string', description: 'Die belegten Kernfakten (Jahre, Zahlen, Ereignisse)' } } } } } },
 };
-const JURY = `Du bist die Chefredaktion eines Instagram-Kanals mit Bildgeschichten, der von Millionen gelesen wird. Du weißt genau, welche Geschichten bis zum Ende gelesen, gespeichert und geteilt werden.
-Bewerte jede Idee ehrlich und streng von 1 bis 10 in: Haken (will man nach Bild 1 sofort weiter?), Überraschung (sieht man die Wendung NICHT kommen, wirkt sie aber logisch?), Gefühl (Gänsehaut, Tränen, Lächeln?), Frische (noch nie so gesehen?), Erzählbarkeit (nur mit Bildern und kurzen Sprechblasen klar verständlich?).
-Wähle die beste Idee und sage, wie sie noch stärker wird. Speichere mit dem Werkzeug „auswahl“.`;
+const JURY = `Du bist die Chefredaktion eines Instagram-Kanals mit wahren Unternehmensgeschichten, der von Millionen gelesen wird. Du weißt genau, welche Geschichten bis zum Ende gelesen, gespeichert und geteilt werden – und du hast den Ruf, nie Mythen zu verbreiten.
+Bewerte jede Idee ehrlich und streng von 1 bis 10 in: Wahrheit (gut belegt, keine Legende?), Haken (will man nach Bild 1 sofort weiter?), Überraschung (sieht man die Wendung NICHT kommen?), Wow-Faktor (Gänsehaut, „das wusste ich nicht“?), Frische (noch nicht tausendmal erzählt?), Erzählbarkeit (nur mit Bildern und kurzen Sprechblasen klar?).
+Eine Idee mit zweifelhaften Fakten darf nicht gewinnen. Wähle die beste Idee und sage, wie sie noch stärker wird. Speichere mit dem Werkzeug „auswahl“.`;
+
 const JURY_TOOL = {
   name: 'auswahl', description: 'Bewertung und Auswahl speichern.',
   input_schema: { type: 'object', required: ['bewertungen', 'gewinner', 'verbesserung'], properties: {
@@ -95,25 +109,27 @@ const JURY_TOOL = {
 
 const TOOL = {
   name: 'geschichte', description: 'Die fertige Bildgeschichte speichern.',
-  input_schema: { type: 'object', required: ['titel', 'kern', 'wendung', 'figuren', 'szenen', 'beitragstext', 'hashtags'], properties: {
-    titel: { type: 'string', description: 'Kurzer Arbeitstitel, z. B. „Der alte Anzug“' },
-    kern: { type: 'string', description: 'Worum es geht, in einem Satz' },
+  input_schema: { type: 'object', required: ['titel', 'firma', 'kern', 'wendung', 'fakten', 'figuren', 'szenen', 'beitragstext', 'hashtags'], properties: {
+    titel: { type: 'string', description: 'Kurzer Titel, z. B. „Die Kartenfabrik“' },
+    firma: { type: 'string', description: 'Unternehmen, Land und Zeitraum, z. B. „Nintendo, Japan, 1889–1989“' },
+    fakten: { type: 'array', items: { type: 'string' }, description: 'Belegte Kernfakten, auf denen die Geschichte beruht, je ein kurzer Satz' },
+    kern: { type: 'string', description: 'Worum es geht, in einem Satz – mit Unternehmen und Hauptperson' },
     wendung: { type: 'string', description: 'Die Auflösung am Ende, in einem Satz' },
     figuren: { type: 'array', items: { type: 'object', required: ['name', 'aussehen', 'look_en'], properties: {
-      name: { type: 'string', description: 'Kurzer eindeutiger Name, z. B. „Papa“, „Lena“, „Papa (damals)“' },
+      name: { type: 'string', description: 'Kurzer eindeutiger Name, z. B. „Yamauchi“, „Yokoi“, „Bankier“, „Yamauchi (alt)“' },
       aussehen: { type: 'string', description: 'Kurze deutsche Beschreibung für die App' },
-      look_en: { type: 'string', description: 'Sehr genaue englische Beschreibung: age, face, hair, build, fixed outfit with colours' } } } },
+      look_en: { type: 'string', description: 'Sehr genaue englische Beschreibung: age, face, hair, build, period-accurate fixed outfit with colours – ohne den echten Namen' } } } },
     requisiten: { type: 'array', items: { type: 'object', required: ['name', 'look_en'], properties: {
-      name: { type: 'string', description: 'z. B. „Anzug“' }, look_en: { type: 'string', description: 'Genaue englische Beschreibung' } } } },
+      name: { type: 'string', description: 'z. B. „Greifarm“' }, look_en: { type: 'string', description: 'Genaue englische Beschreibung' } } } },
     szenen: { type: 'array', items: { type: 'object', required: ['inhalt', 'sog', 'zeit', 'ort', 'figuren', 'bild_en', 'blasen'], properties: {
       inhalt: { type: 'string', description: 'Ein deutscher Satz: was in diesem Bild passiert' },
       sog: { type: 'string', description: 'Was der Leser nach diesem Bild unbedingt wissen will' },
-      zeit: { type: 'string', description: 'Zeitebene, gleich geschrieben für gleiche Zeit, z. B. „heute“, „1998 Taufe“, „2004 Einschulung“' },
+      zeit: { type: 'string', description: 'Zeitebene, gleich geschrieben für gleiche Zeit, z. B. „1965“, „1966 Fabrik“, „heute“' },
       ort: { type: 'string', description: 'Kurzer Ortsname, gleich geschrieben wenn derselbe Ort wieder vorkommt' },
       figuren: { type: 'array', items: { type: 'string' }, description: 'Namen der Figuren, die im Bild zu sehen sind' },
       requisiten: { type: 'array', items: { type: 'string' }, description: 'Namen der Requisiten, die im Bild zu sehen sind' },
       bild_en: { type: 'string', description: 'Englische Bildbeschreibung (ohne Sprechblasentexte)' },
-      schild: { type: 'string', description: 'Optional: kurzes Schild oben links für Zeitsprünge, z. B. „Damals.“. Sonst leer.' },
+      schild: { type: 'string', description: 'Optional: kurzes Schild oben links (höchstens 6 Wörter) für Ort/Jahr, Zeitsprung oder eine entscheidende Zahl, z. B. „Kyoto, 1889.“. Sonst leer.' },
       blasen: { type: 'array', maxItems: 2, items: { type: 'object', required: ['sprecher', 'text'], properties: {
         sprecher: { type: 'string', description: 'Name aus der Figurenliste, muss im Bild sein' }, text: { type: 'string' } } } } } } },
     beitragstext: { type: 'string' },
@@ -122,10 +138,11 @@ const TOOL = {
 };
 
 const LEKTOR = `Du bist zwei Personen zugleich: ein ganz normaler Instagram-Nutzer, der schnell weiterscrollt, wenn ihn etwas langweilt – und ein strenger Lektor.
-Du bekommst eine geplante Bildgeschichte (Comic-Karussell) als JSON. Lies sie Bild für Bild, so wie ein Leser wischt: Schau dir jeweils nur Bild und Sprechblasen an, nicht die Zusammenfassung.
+Du bekommst eine geplante Bildgeschichte (Karussell) über eine WAHRE Unternehmensgeschichte als JSON. Lies sie Bild für Bild, so wie ein Leser wischt: Schau dir jeweils nur Bild und Sprechblasen an, nicht die Zusammenfassung.
 
 Als Leser: Notiere zu jedem Bild, wie stark du weiterwischen willst (1–10) und was du jetzt vermutest. Gib an, ab welchem Bild du die Wendung schon geahnt hast (0 = gar nicht).
 Als Lektor prüfe:
+0. Wahrheit: Stimmen Jahreszahlen, Orte, Beträge, Personen und Abläufe mit dem, was über dieses Unternehmen belegt ist? Wird eine Legende als Tatsache verkauft? Wird jemandem etwas Falsches in den Mund gelegt? Jeden Fehler oder Zweifel in „fakten_fehler“ – mit Korrektur.
 1. Sog: Starke offene Frage in Bild 1? Endet jedes Bild mit einem Grund weiterzuwischen? Gibt es eine echte falsche Fährte? Steigert sich die Spannung? Gibt es Füllbilder, die man streichen könnte?
 2. Wendung: Überraschend und trotzdem logisch vorbereitet? Wird sie zu früh verraten? Trifft das Ende emotional? Schließt das Schlussbild den Bogen zu Bild 1?
 3. Verständlichkeit: Versteht man alles NUR aus Bildern + Sprechblasen?
@@ -137,7 +154,8 @@ Als Lektor prüfe:
 Sei streng wie bei einem Wettbewerb. Note 9 oder 10 nur, wenn du die Geschichte selbst teilen würdest. Nenne konkrete Probleme mit Bildnummer UND einen konkreten Verbesserungsvorschlag (z. B. neuer Satz, anderes Detail, Bild streichen und dafür …). Speichere mit dem Werkzeug „lektorat“.`;
 const LEKTOR_TOOL = {
   name: 'lektorat', description: 'Ergebnis des Lektorats speichern.',
-  input_schema: { type: 'object', required: ['leser', 'wendung_geahnt_bei', 'note', 'passt', 'probleme'], properties: {
+  input_schema: { type: 'object', required: ['leser', 'wendung_geahnt_bei', 'note', 'passt', 'probleme', 'fakten_fehler'], properties: {
+    fakten_fehler: { type: 'array', items: { type: 'string' }, description: 'Falsche, erfundene oder zweifelhafte Fakten mit Bildnummer und Korrektur. Leer, wenn alles stimmt.' },
     leser: { type: 'array', items: { type: 'object', required: ['bild', 'sog'], properties: { bild: { type: 'integer' }, sog: { type: 'integer', minimum: 1, maximum: 10 }, vermutung: { type: 'string' } } } },
     wendung_geahnt_bei: { type: 'integer', description: 'Bildnummer, ab der man die Wendung ahnt, 0 = gar nicht' },
     note: { type: 'integer', minimum: 1, maximum: 10 },
@@ -221,31 +239,32 @@ CREATE TABLE IF NOT EXISTS story_panels (
   }
   async function lektorat(cfg, plan) {
     try {
-      const leserSicht = { titel: plan.titel, bilder: plan.szenen.map((z, i) => ({ bild: i + 1, schild: z.schild || undefined, zu_sehen: z.inhalt, sprechblasen: z.blasen.map(b => `${b.sprecher}: „${b.text}“`) })) };
+      const leserSicht = { titel: plan.titel, firma: plan.firma, bilder: plan.szenen.map((z, i) => ({ bild: i + 1, schild: z.schild || undefined, zu_sehen: z.inhalt, sprechblasen: z.blasen.map(b => `${b.sprecher}: „${b.text}“`) })) };
       const { use } = await askTool(cfg, LEKTOR, [{ role: 'user', content:
         `So sieht der Leser die Geschichte, Bild für Bild:\n${JSON.stringify(leserSicht, null, 1)}\n\nUnd hier der komplette Plan mit Figuren, Zeitleiste und Bildbeschreibungen (für die Logik-Prüfung):\n${JSON.stringify(plan, null, 1)}` }], LEKTOR_TOOL, true);
       const n = plan.szenen.length, i = use.input;
       const sog = (i.leser || []).filter(l => Number(l.bild) < n).map(l => Number(l.sog) || 0);
       const minSog = sog.length ? Math.min(...sog) : 0, geahnt = Number(i.wendung_geahnt_bei) || 0;
-      const probleme = (i.probleme || []).map(String).slice(0, 15);
+      const fakten = (i.fakten_fehler || []).map(String).filter(Boolean).slice(0, 8);
+      const probleme = [...fakten.map(f => 'FAKTENFEHLER: ' + f), ...(i.probleme || []).map(String)].slice(0, 18);
       if (geahnt && geahnt < n - 2) probleme.unshift(`Die Wendung ist schon ab Bild ${geahnt} zu ahnen – besser verstecken, eine stärkere falsche Fährte legen.`);
       (i.leser || []).filter(l => Number(l.bild) < n && Number(l.sog) < 7).forEach(l => probleme.push(`Bild ${l.bild} hat zu wenig Sog (${l.sog}/10) – hier braucht es einen stärkeren Grund weiterzuwischen.`));
       const note = Number(i.note) || 0;
-      return { note, minSog, geahnt, passt: !!i.passt && note >= 9 && minSog >= 7 && !(geahnt && geahnt < n - 2), probleme };
+      return { note, minSog, geahnt, passt: !!i.passt && !fakten.length && note >= 9 && minSog >= 7 && !(geahnt && geahnt < n - 2), probleme };
     } catch (e) { console.warn('Lektorat fehlgeschlagen:', e.message); return null; }
   }
   async function pitch(cfg, { idee, themen, anzahl }) {
     const alt = db.prepare("SELECT title, plan_json FROM stories WHERE title <> 'Neue Geschichte' ORDER BY id DESC LIMIT 40").all()
       .map(r => { let k = ''; try { k = JSON.parse(r.plan_json).kern || ''; } catch {} return `${r.title}${k ? ' – ' + k : ''}`; });
-    const text = `Länge: ${anzahl} Bilder.\n` + (idee ? `Vorgabe des Autors (alle Ideen müssen dazu passen): ${idee}\n` : '') + (themen ? `Bevorzugte Themen: ${themen}\n` : '') +
-      (alt.length ? `Diese Geschichten gibt es schon – keine Idee darf ihnen ähneln (anderer Gegenstand, Ort, Motor, andere Wendung):\n- ${alt.join('\n- ')}\n` : '') +
+    const text = `Länge: ${anzahl} Bilder.\n` + (idee ? `Vorgabe des Autors (alle Ideen müssen dazu passen): ${idee}\n` : '') + (themen ? `Bevorzugte Themen (nur im Rahmen wahrer Unternehmensgeschichten): ${themen}\n` : '') +
+      (alt.length ? `Diese Geschichten gibt es schon – kein Unternehmen darf sich wiederholen, und keine Idee darf ihnen ähneln:\n- ${alt.join('\n- ')}\n` : '') +
       'Entwickle jetzt die 6 Ideen.';
     const { use } = await askTool(cfg, IDEEN, [{ role: 'user', content: text }], IDEEN_TOOL, true);
     const ideen = (use.input.ideen || []).filter(x => x && x.titel);
     if (!ideen.length) return null;
     let pick = ideen[0], tipp = '';
     try {
-      const list = ideen.map((x, k) => `${k + 1}. „${x.titel}“ (${x.motor})\n   Haken: ${x.haken}\n   Falsche Fährte: ${x.falsche_faehrte}\n   Wendung: ${x.wendung}\n   Schluss: ${x.schlussbild}`).join('\n');
+      const list = ideen.map((x, k) => `${k + 1}. „${x.titel}“ – ${x.firma || ''} (${x.motor})\n   Fakten: ${x.fakten || ''}\n   Haken: ${x.haken}\n   Falsche Fährte: ${x.falsche_faehrte}\n   Wendung: ${x.wendung}\n   Schluss: ${x.schlussbild}`).join('\n');
       const { use: j } = await askTool(cfg, JURY, [{ role: 'user', content: `Die Ideen:\n${list}` }], JURY_TOOL, true);
       const w = Number(j.input.gewinner);
       if (w >= 1 && w <= ideen.length) pick = ideen[w - 1];
@@ -263,9 +282,9 @@ CREATE TABLE IF NOT EXISTS story_panels (
     } else {
       const p = await pitch(cfg, { idee, themen, anzahl });
       text = `Schreibe eine Bildgeschichte mit genau ${anzahl} Bildern.\nZeichenstil: ${STYLES[stil].name}.\n` + (idee ? `Vorgabe des Autors: ${idee}\n` : '') +
-        (p ? `Ausgewählte Idee:\n- Titel: ${p.titel}\n- Motor: ${p.motor}\n- Haken (Bild 1): ${p.haken}\n- Falsche Fährte: ${p.falsche_faehrte}\n- Wendung: ${p.wendung}\n- Schlussbild: ${p.schlussbild}\n${p.tipp ? `- Hinweis der Chefredaktion: ${p.tipp}\n` : ''}`
-           : 'Denk dir eine neue, fesselnde Geschichte aus.\n') +
-        'Plane zuerst gründlich (Zeitleiste, wo die falsche Fährte liegt, welches Detail du früh säst, was nach jedem Bild die offene Frage ist), dann schreibe alle Bilder aus.';
+        (p ? `Ausgewählte Idee:\n- Titel: ${p.titel}\n- Unternehmen: ${p.firma || ''}\n- Belegte Fakten: ${p.fakten || ''}\n- Motor: ${p.motor}\n- Haken (Bild 1): ${p.haken}\n- Falsche Fährte: ${p.falsche_faehrte}\n- Wendung: ${p.wendung}\n- Schlussbild: ${p.schlussbild}\n${p.tipp ? `- Hinweis der Chefredaktion: ${p.tipp}\n` : ''}`
+           : 'Wähle eine wahre, fesselnde Unternehmensgeschichte.\n') +
+        'Plane zuerst gründlich (welche Fakten belegt sind, Zeitleiste, wo die falsche Fährte liegt, welches Detail du früh säst, was nach jedem Bild die offene Frage ist), dann schreibe alle Bilder aus.';
     }
     const msgs = [{ role: 'user', content: text }];
     let { use, content } = await askTool(cfg, SYSTEM, msgs, TOOL, true);
@@ -298,7 +317,7 @@ CREATE TABLE IF NOT EXISTS story_panels (
       requisiten: arr(z?.requisiten).map(x => s(String(x), 40)).filter(Boolean).slice(0, 4),
       blasen: arr(z?.blasen).slice(0, 3).map(b => ({ sprecher: s(b?.sprecher, 40), text: s(b?.text, 160) })).filter(b => b.text) }));
     const hashtags = arr(g.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 15);
-    return { titel: s(g.titel, 80) || 'Neue Geschichte', kern: s(g.kern, 400), wendung: s(g.wendung, 400), figuren, requisiten, szenen, beitragstext: s(g.beitragstext, 2000), hashtags };
+    return { titel: s(g.titel, 80) || 'Neue Geschichte', firma: s(g.firma, 160), kern: s(g.kern, 400), wendung: s(g.wendung, 400), fakten: arr(g.fakten).map(x => s(String(x), 300)).filter(Boolean).slice(0, 12), figuren, requisiten, szenen, beitragstext: s(g.beitragstext, 2000), hashtags };
   }
 
   // ---------- Bilder ----------
@@ -316,7 +335,7 @@ CREATE TABLE IF NOT EXISTS story_panels (
 Show each of these characters exactly once, full body, standing side by side facing the viewer, evenly spaced, neutral friendly expression, plain light warm-grey background, even lighting. Characters that are younger versions of another character must clearly have the same face, only younger:
 ${cast(plan)}
 ${(plan.requisiten || []).length ? 'Below or beside them, show these important props clearly:\n' + props(plan) : ''}
-Every character must clearly match the description (age, hair, clothes and colours). No text, no labels, no names, no watermark.` + (retry?.length ? `\nA previous attempt was rejected: ${retry.join(' ')} Fix exactly these points.` : '');
+Every character must clearly match the description (age, hair, clothes and colours). Stylised illustration, not a photographic portrait. No text, no labels, no names, no logos or brand marks, no watermark.` + (retry?.length ? `\nA previous attempt was rejected: ${retry.join(' ')} Fix exactly these points.` : '');
   }
   function scenePrompt(plan, style, nr, hint, retry, refInfo) {
     const z = plan.szenen[nr - 1], n = plan.szenen.length, prev = plan.szenen[nr - 2], { who, things } = inScene(plan, z);
@@ -333,8 +352,9 @@ ${things.length ? 'Important props (must look exactly like this):\n' + things.ma
 Scene: ${z.bild_en}
 ${z.blasen.length ? `Speech bubbles: classic white comic speech bubbles with a thin black outline, large, clean, hand-lettered comic font in black, very legible. Exactly ${z.blasen.length} bubble(s), German text copied EXACTLY letter by letter (keep ä ö ü ß, punctuation and capitalisation):\n${bubbles}` : 'No speech bubbles in this picture.'}
 ${z.schild ? `Small cream-coloured caption box with black outline in the top-left corner with the text: "${z.schild}"` : ''}
+Period-accurate setting: clothing, cars, technology and architecture must fit the time shown. Make it visually striking: strong silhouettes, dramatic light and a bold focal point.
 Composition: keep all faces, speech bubbles and caption boxes inside the central area – the top 9 % and bottom 9 % of the image show only background, because the picture will be cropped to 4:5.
-No other text anywhere, no names, no page numbers, no watermark, no signature, no logos.` +
+No other text anywhere, no names, no page numbers, no watermark, no signature, no company logos or brand marks (signs, products and screens unreadable or seen from the back).` +
       (hint ? `\nExtra instruction: ${hint}` : '') + (retry?.length ? `\nA PREVIOUS ATTEMPT WAS REJECTED: ${retry.join(' ')} Fix exactly these points this time.` : '');
   }
 
@@ -571,7 +591,7 @@ Nenne NUR echte Brüche, die einem Leser auffallen würden, höchstens 4, jeweil
 
   // ---------- Routen ----------
   const opts = b => ({
-    stil: STYLES[b.stil] ? b.stil : 'comic',
+    stil: STYLES[b.stil] ? b.stil : 'gold',
     anzahl: Math.min(Math.max(Math.round(Number(b.anzahl) || 10), 4), 15),
     qualitaet: b.qualitaet === 'high' ? 'high' : 'medium',
   });
@@ -665,7 +685,12 @@ Nenne NUR echte Brüche, die einem Leser auffallen würden, höchstens 4, jeweil
 
   // ---------- Automatik: jeden Tag neue Geschichten ----------
   const TZ = 'Europe/Berlin';
-  const AUTO_DEF = { an: true, proTag: 2, zeiten: ['07:00', '15:00'], stil: 'comic', anzahl: 10, qualitaet: 'medium', themen: '', maxBilder: 40 };
+  const AUTO_DEF = { an: true, proTag: 2, zeiten: ['07:00', '15:00'], stil: 'gold', anzahl: 10, qualitaet: 'medium', themen: '', maxBilder: 40 };
+  // einmalig: gespeicherte Automatik auf den neuen Business-Stil umstellen
+  if (getSetting('story_business_v1', '') !== '1') {
+    try { const c = JSON.parse(getSetting('story_auto', '{}')); if (c.stil) { c.stil = 'gold'; setSetting('story_auto', JSON.stringify(c)); } } catch {}
+    setSetting('story_business_v1', '1');
+  }
   const autoCfg = () => { let c = {}; try { c = JSON.parse(getSetting('story_auto', '{}')); } catch {} return { ...AUTO_DEF, ...c }; };
   const autoState = () => { try { return JSON.parse(getSetting('story_auto_state', '{}')); } catch { return {}; } };
   const saveState = st => setSetting('story_auto_state', JSON.stringify(st));

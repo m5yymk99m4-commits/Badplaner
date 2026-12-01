@@ -134,7 +134,7 @@ const img=p=>`/api/story-images/${p.id}?v=${p.version}`;
 const STATE={offen:'Noch kein Bild',warten:'Wartet …',laeuft:'Wird gezeichnet …',fertig:'',warnung:'Bitte prüfen',fehler:'Fehler'};
 
 /* ---------- Übersicht ---------- */
-let opt={stil:'comic',anzahl:10,qualitaet:'medium'};
+let opt={stil:'gold',anzahl:10,qualitaet:'medium'};
 async function viewList(){
   stopPoll();
   const [list,au]=await Promise.all([api('/api/stories'),api('/api/stories/auto')]);
@@ -142,7 +142,7 @@ async function viewList(){
   ${autoCard(au)}
   <div class="card" id="nw"><h2 style="margin-top:0">Neue Geschichte</h2>
    <label for="idee">Idee <span class="muted" style="font-weight:500">(leer lassen = KI überrascht dich)</span></label>
-   <textarea id="idee" placeholder="z. B. Oma backt jeden Sonntag denselben Kuchen – erst nach ihrem 80. Geburtstag erfährt die Enkelin, warum."></textarea>
+   <textarea id="idee" placeholder="z. B. Wie IKEA mit einem Stift-Versand begann – oder leer lassen: die KI sucht eine wahre Unternehmensgeschichte aus aller Welt."></textarea>
    <label>Anzahl Bilder</label><div class="row"><input type="range" id="anz" min="4" max="15" value="${opt.anzahl}"><output id="anzo">${opt.anzahl}</output></div>
    <label>Zeichenstil</label><div class="chips" id="stil">${styles.map(s=>`<button type="button" data-v="${s.id}" class="${s.id===opt.stil?'on':''}">${esc(s.name)}</button>`).join('')}</div>
    <label>Bildqualität</label><div class="chips" id="qual"><button type="button" data-v="medium" class="${opt.qualitaet==='medium'?'on':''}">Normal · günstig</button><button type="button" data-v="high" class="${opt.qualitaet==='high'?'on':''}">Beste</button></div>
@@ -176,7 +176,7 @@ function autoCard(a){
     <label>Zeichenstil</label><div class="chips" id="astil">${styles.map(x=>`<button type="button" data-v="${x.id}" class="${x.id===a.stil?'on':''}">${esc(x.name)}</button>`).join('')}</div>
     <label>Bildqualität</label><div class="chips" id="aqual"><button type="button" data-v="medium" class="${a.qualitaet==='medium'?'on':''}">Normal · günstig</button><button type="button" data-v="high" class="${a.qualitaet==='high'?'on':''}">Beste</button></div>
     <label for="athem">Themen-Wünsche <span class="muted" style="font-weight:500">(optional)</span></label>
-    <textarea id="athem" placeholder="z. B. Großeltern und Enkel, Weihnachten, Hunde, Freundschaft im Alter">${esc(a.themen)}</textarea>
+    <textarea id="athem" placeholder="z. B. Japan, Familienunternehmen, Beinahe-Pleiten, Rivalen, Erfindungen">${esc(a.themen)}</textarea>
     <label for="amax">Höchstens Bilder pro Tag</label><input id="amax" type="number" min="5" max="200" value="${a.maxBilder}" inputmode="numeric">
     <p class="hint">Schutz vor zu hohen Kosten: Ist das Limit erreicht, wird an dem Tag keine weitere Geschichte begonnen.</p>
     <div class="acts"><button class="btn" id="asave">Speichern</button></div></details>
@@ -243,7 +243,7 @@ function render(){
    </div></div>`}).join('')}</div>
 
   ${!busy?`<h2>Mit KI überarbeiten</h2><div class="card"><label for="wish" style="margin-top:0">Was soll anders werden?</label>
-   <textarea id="wish" placeholder="z. B. Das Ende soll noch emotionaler sein. Oder: Mach 12 Bilder daraus. Oder: Die Tochter heißt Mia und ist Krankenschwester."></textarea>
+   <textarea id="wish" placeholder="z. B. Der Anfang soll härter einsteigen. Oder: Mach 12 Bilder daraus. Oder: Erzähl mehr über den Rivalen."></textarea>
    <p class="hint">Bereits gezeichnete Bilder bleiben, bis du sie neu zeichnen lässt.</p>
    <div class="acts"><button class="btn ghost" id="rewrite">✦ Geschichte überarbeiten</button></div></div>`:''}
 
@@ -314,7 +314,7 @@ function renderWriting(){
   shell(`<a class="back" href="#/">‹ Alle Geschichten</a><h1>${esc(s.plan.titel||s.title)}</h1>
   <div class="card">${failed?`<p class="err" style="margin-top:0">${esc(s.phase_note||'Das Schreiben hat nicht geklappt.')}</p><div class="acts"><button class="btn" id="retry">Noch einmal versuchen</button><button class="btn warn" id="del">Löschen</button></div>`:
   `<div class="busy"><span class="spin"></span><span>Die KI schreibt die Geschichte</span></div>
-   <ol class="steps2"><li>6 Ideen entwickeln – die Chefredaktion wählt die fesselndste</li><li>Geschichte mit Zeitleiste, falscher Fährte und Wendung schreiben</li><li>Ein Testleser liest Bild für Bild: Will man weiterwischen? Ahnt man die Wendung?</li><li>Überarbeiten, bis sie richtig fesselt (bis zu 3 Runden)</li>${s.auto?'<li>Danach werden die Bilder automatisch gezeichnet</li>':''}</ol>
+   <ol class="steps2"><li>6 wahre Unternehmensgeschichten aus aller Welt finden – die Chefredaktion wählt die fesselndste</li><li>Geschichte mit echten Fakten, falscher Fährte und Wendung schreiben</li><li>Faktencheck und Testleser Bild für Bild: Stimmt alles? Will man weiterwischen?</li><li>Überarbeiten, bis sie richtig fesselt (bis zu 3 Runden)</li>${s.auto?'<li>Danach werden die Bilder automatisch gezeichnet</li>':''}</ol>
    <p class="hint">Dauert etwa 5–10 Minuten und läuft auf dem Server weiter, auch wenn du die App schließt.</p>`}</div>`);
   const r=document.getElementById('retry');if(r)r.onclick=async()=>{try{cur=await api('/api/stories/'+cur.id+'/retry','POST');render();poll()}catch(x){alert(x.message)}};
   const d=document.getElementById('del');if(d)d.onclick=async()=>{await api('/api/stories/'+cur.id,'DELETE');location.hash='#/'}}
