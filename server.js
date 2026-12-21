@@ -477,7 +477,9 @@ route('DELETE', '/api/photos/:id', (req, res, u, p) => {
 });
 
 // Bildgeschichten (Instagram-Karussells) – eigener Teil in story.js
-require('./story').register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting });
+const story = require('./story').register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting });
+// KI-Influencerin – eigener Teil in influencer.js, nutzt die Bild-KI aus story.js
+require('./influencer').register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting, image: story.openaiImage });
 
 // ---------- Statische Dateien ----------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',

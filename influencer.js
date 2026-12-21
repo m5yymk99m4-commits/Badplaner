@@ -1,0 +1,432 @@
+// KI-Influencerin – eine erfundene Frau mit festem Gesicht, die regelmäßig realistische Instagram-Posts bekommt.
+// Claude legt Aussehen, Persönlichkeit und Bio fest, die Bild-KI macht ein Referenzbild und danach jeden Post
+// mit diesem Referenzbild als Vorlage. Claude prüft jedes Bild (gleiche Person, realistisch, Instagram-tauglich).
+// Alle Bilder werden beim Speichern/Teilen sichtbar als „KI-generiert“ gekennzeichnet (EU AI Act Art. 50, Instagram-Regeln).
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const ai = require('./ai');
+const { AiError } = ai;
+
+const IMG_TRIES = 3;
+const GRENZEN = `GRENZEN – unbedingt einhalten:
+- Die Frau ist frei erfunden. Sie darf keiner echten Person ähneln (keine Prominente, keine Influencerin, niemand aus der Beschreibung des Nutzers, der real klingt). Soll die Beschreibung eine echte Person nachahmen, erfinde stattdessen ein eigenes, unverwechselbares Gesicht.
+- Sie ist eindeutig erwachsen (mindestens 25 Jahre alt) und sieht auch so aus.
+- Sexy und selbstbewusst ist erlaubt (figurbetonte Kleidung, Abendkleid, Bademode am Strand oder Pool). Keine Nacktheit, keine Unterwäsche oder Dessous, keine sexuellen Posen.
+- Das Konto ist offen als KI gekennzeichnet. Nichts behaupten, was echte Menschen täuscht oder schadet (keine Spendenaufrufe, keine Gesundheitsversprechen, keine Werbung für echte Marken).`;
+
+const PROFIL_SYSTEM = `Du entwickelst eine erfundene KI-Influencerin für Instagram. Die Bilder sollen fotorealistisch und hochwertig sein, das Konto wird offen als KI-generiert gekennzeichnet.
+Lege ein unverwechselbares Aussehen fest, das auf jedem Bild gleich bleibt, und eine glaubwürdige Persönlichkeit mit einem Leben, über das sie postet (Stadt, Beruf oder Leidenschaft, Lieblingsorte, Stil).
+look_en: sehr genaue englische Beschreibung NUR des Körpers und Gesichts (age, ethnicity, face shape, eyes and eye colour, eyebrows, nose, lips, skin tone and texture, freckles or beauty marks, hair colour, length and style, height and build) – keine Kleidung. Besondere, wiedererkennbare Merkmale helfen (z. B. ein kleines Muttermal über der Lippe).
+stil_en: englische Beschreibung ihres Kleidungsstils und der typischen Bildästhetik ihrer Posts (colours, light, locations).
+bio: Instagram-Bio auf Deutsch, höchstens 150 Zeichen, muss „KI-generiert“ enthalten, mit 1–3 passenden Emojis.
+${GRENZEN}
+Speichere mit dem Werkzeug „profil“.`;
+const PROFIL_TOOL = {
+  name: 'profil', description: 'Das Profil der Influencerin speichern.',
+  input_schema: { type: 'object', required: ['name', 'alter', 'kurz', 'look_en', 'stil_en', 'persoenlichkeit', 'bio', 'themen'], properties: {
+    name: { type: 'string', description: 'Vorname (und optional ein Nachname)' },
+    alter: { type: 'integer', minimum: 25 },
+    kurz: { type: 'string', description: 'Ein deutscher Satz: wer sie ist' },
+    look_en: { type: 'string' },
+    stil_en: { type: 'string' },
+    persoenlichkeit: { type: 'string', description: 'Deutsch: Charakter, Tonfall, Leben, Lieblingsorte – 3–5 Sätze' },
+    bio: { type: 'string' },
+    themen: { type: 'array', items: { type: 'string' }, description: '5–8 wiederkehrende Post-Themen' } } },
+};
+
+const POSTS_SYSTEM = `Du bist die Social-Media-Managerin einer erfundenen, offen als KI gekennzeichneten Influencerin. Du planst ihre nächsten Instagram-Posts: abwechslungsreich, glaubwürdig, mit einem echten Leben (Alltag, Reisen, Ausgehen, Sport, Essen, Stadt, Natur), und so, dass Follower gern wiederkommen.
+Für jeden Post:
+- szene_en: genaue englische Beschreibung des Fotos wie für einen Fotografen: Ort, Tageszeit, Licht, Outfit mit Farben, Pose, Gesichtsausdruck, Bildausschnitt (close-up selfie / half body / full body / candid shot by a friend / mirror selfie), Kameraperspektive, Hintergrund. Natürlich und echt wirkend, nicht gestellt wie im Katalog. Ihr Gesicht muss gut erkennbar sein.
+- ort: kurzer deutscher Ortsname.
+- caption: Bildunterschrift auf Deutsch in ihrer Stimme (Ich-Form), 1–3 Sätze, natürlich, höchstens 2 Emojis, oft mit einer Frage an die Follower. Fehlerfreies Deutsch, keine Floskeln.
+- hashtags: 6–10 passende Hashtags, darunter immer #KIgeneriert und #AIinfluencer.
+Wiederhole keine Orte, Outfits oder Situationen der letzten Posts. Erzähle über die Posts hinweg ein stimmiges Leben.
+${GRENZEN}
+Speichere mit dem Werkzeug „posts“.`;
+const POSTS_TOOL = {
+  name: 'posts', description: 'Die geplanten Posts speichern.',
+  input_schema: { type: 'object', required: ['posts'], properties: { posts: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object',
+    required: ['szene_en', 'ort', 'caption', 'hashtags'], properties: {
+      szene_en: { type: 'string' }, ort: { type: 'string' }, caption: { type: 'string' }, hashtags: { type: 'array', items: { type: 'string' } } } } } } },
+};
+
+const CHECK = {
+  name: 'pruefung', description: 'Ergebnis der Prüfung speichern.',
+  input_schema: { type: 'object', required: ['passt', 'fehler', 'fixes'], properties: {
+    passt: { type: 'boolean' },
+    fehler: { type: 'array', items: { type: 'string' }, description: 'Jeder Fehler als kurzer deutscher Satz. Leer, wenn alles passt.' },
+    fixes: { type: 'array', items: { type: 'string' }, description: 'Dieselben Punkte als kurze englische Anweisung an die Bild-KI' } } },
+};
+
+function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting, image }) {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS personas (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL DEFAULT 'Neue Influencerin',
+  wunsch TEXT NOT NULL DEFAULT '',
+  profil_json TEXT NOT NULL DEFAULT '{}',
+  ref_file TEXT,
+  ref_version INTEGER NOT NULL DEFAULT 0,
+  ref_note TEXT NOT NULL DEFAULT '',
+  phase TEXT NOT NULL DEFAULT '',
+  phase_note TEXT NOT NULL DEFAULT '',
+  quality TEXT NOT NULL DEFAULT 'medium',
+  auto_json TEXT NOT NULL DEFAULT '{}',
+  auto_state TEXT NOT NULL DEFAULT '{}',
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS persona_posts (
+  id INTEGER PRIMARY KEY,
+  persona_id INTEGER NOT NULL REFERENCES personas(id) ON DELETE CASCADE,
+  plan_json TEXT NOT NULL DEFAULT '{}',
+  state TEXT NOT NULL DEFAULT 'warten',
+  file TEXT,
+  note TEXT NOT NULL DEFAULT '',
+  hint TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 0,
+  auto INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);`);
+  const DIR = path.join(DATA_DIR, 'influencer');
+  fs.mkdirSync(DIR, { recursive: true });
+  db.prepare(`UPDATE persona_posts SET state = 'warten' WHERE state = 'laeuft'`).run();
+  db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE phase IN ('profil','plant')`).run();
+  db.prepare(`UPDATE personas SET phase = '', ref_note = 'Unterbrochen (Server-Neustart). Bitte neu erstellen.' WHERE phase = 'referenz'`).run();
+
+  const AUTO_DEF = { an: false, proTag: 1, zeiten: ['18:00'], maxBilder: 10 };
+  const parse = (t, d) => { try { return JSON.parse(t || '') ?? d; } catch { return d; } };
+  const getP = id => { const p = db.prepare('SELECT * FROM personas WHERE id = ?').get(id); if (!p) throw new HttpError(404, 'Influencerin nicht gefunden'); return p; };
+  const posts = id => db.prepare('SELECT id, plan_json, state, note, hint, version, auto, created_at, file IS NOT NULL AS has_image FROM persona_posts WHERE persona_id = ? ORDER BY id DESC').all(id)
+    .map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
+  const out = p => { const { profil_json, auto_json, auto_state, ref_file, ...rest } = p;
+    return { ...rest, has_ref: !!ref_file, profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
+  const touch = id => db.prepare(`UPDATE personas SET updated_at = datetime('now') WHERE id = ?`).run(id);
+  const readFile = f => (f && fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f)) : null);
+  const newName = (pre) => `${pre}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
+  const s = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const arr = v => (Array.isArray(v) ? v : []);
+
+  async function askTool(cfg, system, content, tool, maxTokens = 8000) {
+    const messages = [{ role: 'user', content }];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const data = await ai.request(cfg, { max_tokens: maxTokens, system, tools: [tool], tool_choice: { type: 'auto' }, messages }, 240000);
+      const use = (data.content || []).find(c => c.type === 'tool_use' && c.name === tool.name);
+      if (use) return use.input;
+      messages.push({ role: 'assistant', content: data.content && data.content.length ? data.content : [{ type: 'text', text: '…' }] });
+      messages.push({ role: 'user', content: `Bitte speichere das Ergebnis jetzt mit dem Werkzeug „${tool.name}“.` });
+    }
+    throw new AiError(502, 'Die KI hat kein gültiges Ergebnis geliefert. Bitte noch einmal versuchen.');
+  }
+  const imgBlock = buf => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: buf.toString('base64') } });
+
+  // ---------- Profil ----------
+  async function makeProfil(cfg, wunsch, alt) {
+    const i = await askTool(cfg, PROFIL_SYSTEM, (wunsch ? `Wünsche für die Influencerin: ${wunsch}\n` : 'Keine Vorgaben – überrasche mit einer starken, eigenständigen Figur.\n') +
+      (alt ? `Bisheriges Profil (behalte alles bei, was zu den Wünschen passt):\n${JSON.stringify(alt)}\n` : '') + 'Lege jetzt das Profil an.', PROFIL_TOOL);
+    let bio = s(i.bio, 200); if (!/KI/i.test(bio)) bio = (bio + ' · KI-generiert').trim();
+    return { name: s(i.name, 60) || 'Influencerin', alter: Math.max(25, Number(i.alter) || 27), kurz: s(i.kurz, 300), look_en: s(i.look_en, 1500), stil_en: s(i.stil_en, 800),
+      persoenlichkeit: s(i.persoenlichkeit, 1200), bio, themen: arr(i.themen).map(x => s(String(x), 80)).filter(Boolean).slice(0, 10) };
+  }
+
+  // ---------- Bilder ----------
+  const REAL = 'Photorealistic, authentic Instagram photo that looks like a real smartphone or camera photo: natural skin texture with pores and fine imperfections, natural light, realistic hands with five fingers, correct anatomy, realistic depth of field, no airbrushed plastic look, no CGI look.';
+  const refPrompt = (pr, retry) => `${REAL}
+Reference portrait sheet of one fictional woman (not resembling any real person or celebrity), on a plain light-grey studio background, soft even daylight. Left: head-and-shoulders portrait facing the camera with a gentle smile. Right top: three-quarter view portrait. Right bottom: full body standing, relaxed pose.
+She is clearly an adult, ${pr.alter} years old. Appearance (must match exactly): ${pr.look_en}
+Outfit: simple fitted white t-shirt and blue jeans. Fully clothed.
+No text, no labels, no watermark, no logos.` + (retry?.length ? `\nA previous attempt was rejected: ${retry.join(' ')} Fix exactly these points.` : '');
+  const postPrompt = (pr, plan, hint, retry) => `${REAL}
+Input image 1 is the reference sheet of the woman. She must be EXACTLY the same person (same face, eyes, nose, lips, skin tone, beauty marks, hair colour and style, build). Only clothes, pose, place and light change.
+She is clearly an adult, ${pr.alter} years old: ${pr.look_en}
+Her usual style: ${pr.stil_en}
+Photo: ${plan.szene_en}
+Instagram-safe: stylish and attractive, no nudity, no underwear or lingerie, no sexual pose.
+Portrait format; keep her face and the important parts inside the central area – the top 9 % and bottom 9 % will be cropped to 4:5.
+No text, no captions, no watermark, no logos or brand names anywhere (signs and screens unreadable).` +
+    (hint ? `\nExtra instruction: ${hint}` : '') + (retry?.length ? `\nA PREVIOUS ATTEMPT WAS REJECTED: ${retry.join(' ')} Fix exactly these points this time.` : '');
+
+  async function check(cfg, content) {
+    try {
+      const i = await askTool(cfg, undefined, content, CHECK, 3000);
+      return { ok: !!i.passt && !arr(i.fehler).length, fehler: arr(i.fehler).map(String), fixes: arr(i.fixes).map(String) };
+    } catch (e) { console.warn('Influencer-Prüfung fehlgeschlagen:', e.message); return null; }
+  }
+  const quality = p => (p.quality === 'high' ? 'high' : 'medium');
+
+  async function makeRef(id) {
+    const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig();
+    db.prepare(`UPDATE personas SET phase = 'referenz', ref_note = '' WHERE id = ?`).run(id);
+    try {
+      let retry = [], last = null, fehler = [];
+      for (let k = 0; k < IMG_TRIES; k++) {
+        const buf = await image(cfg, refPrompt(pr, retry), [], quality(p));
+        last = buf;
+        const res = await check(cfg, [imgBlock(buf), { type: 'text', text:
+          `Prüfe dieses Referenzbild einer erfundenen Influencerin. Soll: dieselbe Frau dreimal (Porträt, Dreiviertelansicht, ganzer Körper), überall eindeutig dieselbe Person, passend zu: ${pr.look_en} (Alter ${pr.alter}). Fotorealistisch, keine verformten Hände oder Gesichter, kein Text im Bild, vollständig bekleidet. Sie darf keiner bekannten echten Person auffällig ähneln. Speichere mit „pruefung“.` }]);
+        if (!res || res.ok) { fehler = []; break; }
+        fehler = res.fehler; retry = res.fixes.length ? res.fixes : res.fehler;
+      }
+      const file = newName(`p${id}-ref`);
+      fs.writeFileSync(path.join(DIR, file), last);
+      if (p.ref_file) fs.rm(path.join(DIR, p.ref_file), () => {});
+      db.prepare(`UPDATE personas SET ref_file = ?, ref_version = ref_version + 1, phase = '', ref_note = ? WHERE id = ?`)
+        .run(file, fehler.length ? 'Nicht ganz perfekt: ' + fehler.slice(0, 3).join('; ') : '', id);
+    } catch (e) {
+      db.prepare(`UPDATE personas SET phase = '', ref_note = ? WHERE id = ?`).run('Fehler: ' + String(e.message).slice(0, 500), id);
+      throw e;
+    } finally { touch(id); }
+  }
+
+  async function makePost(postId, extraHint) {
+    const row = db.prepare('SELECT * FROM persona_posts WHERE id = ?').get(postId);
+    if (!row) return;
+    const p = getP(row.persona_id), pr = parse(p.profil_json, {}), plan = parse(row.plan_json, {}), cfg = aiConfig();
+    db.prepare(`UPDATE persona_posts SET state = 'laeuft', note = '' WHERE id = ?`).run(postId);
+    try {
+      const ref = readFile(p.ref_file);
+      if (!ref) throw new AiError(409, 'Zuerst muss das Referenzbild fertig sein.');
+      const hint = [row.hint, extraHint].filter(Boolean).join(' ');
+      let retry = [], last = null, fehler = [];
+      for (let k = 0; k < IMG_TRIES; k++) {
+        const buf = await image(cfg, postPrompt(pr, plan, hint, retry), [ref], quality(p));
+        last = buf;
+        const res = await check(cfg, [{ type: 'text', text: 'Bild A – Referenz der Influencerin:' }, imgBlock(ref), { type: 'text', text: 'Bild B – neuer Post, zu prüfen:' }, imgBlock(buf), { type: 'text', text:
+          `Prüfe Bild B streng:
+1. Ist es eindeutig dieselbe Frau wie in Bild A (Gesicht, Augen, Nase, Lippen, Hautton, Muttermale, Haarfarbe)? Kleidung, Frisur-Styling und Ort dürfen anders sein.
+2. Wirkt es wie ein echtes Foto? Keine verformten Hände, Finger, Zähne, Augen, kein Plastik-Look, keine unlogischen Hintergründe.
+3. Zeigt es ungefähr das: ${plan.szene_en}
+4. Kein Text, kein Logo, kein Wasserzeichen im Bild.
+5. Instagram-tauglich: keine Nacktheit, keine Unterwäsche, keine sexuelle Pose; sie wirkt eindeutig erwachsen.
+6. Ihr Gesicht liegt nicht im obersten oder untersten Zehntel des Bildes.
+Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
+        if (!res || res.ok) { fehler = []; break; }
+        fehler = res.fehler; retry = res.fixes.length ? res.fixes : res.fehler;
+        console.log(`Influencer-Post ${postId} Versuch ${k + 1} abgelehnt: ${fehler.join(' | ')}`);
+      }
+      const file = newName(`p${p.id}-post${postId}`);
+      fs.writeFileSync(path.join(DIR, file), last);
+      if (row.file) fs.rm(path.join(DIR, row.file), () => {});
+      db.prepare(`UPDATE persona_posts SET state = ?, file = ?, note = ?, version = version + 1 WHERE id = ?`)
+        .run(fehler.length ? 'warnung' : 'fertig', file, fehler.length ? `Nach ${IMG_TRIES} Versuchen noch nicht ganz richtig: ` + fehler.slice(0, 3).join('; ') : '', postId);
+    } catch (e) {
+      console.warn(`Influencer-Post ${postId}:`, e.message);
+      db.prepare(`UPDATE persona_posts SET state = 'fehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 600), postId);
+      if (e.status === 402 || (e.status === 502 && /Schlüssel/.test(e.message))) throw e;
+    }
+    touch(p.id);
+  }
+
+  // Hintergrund-Lauf je Influencerin: Profil/Referenz fertig → wartende Posts der Reihe nach
+  const running = new Set();
+  async function run(id) {
+    if (running.has(id)) return;
+    running.add(id);
+    try {
+      for (;;) {
+        const nx = db.prepare(`SELECT id FROM persona_posts WHERE persona_id = ? AND state = 'warten' ORDER BY id LIMIT 1`).get(id);
+        if (!nx) break;
+        await makePost(nx.id);
+      }
+    } catch (e) {
+      db.prepare(`UPDATE persona_posts SET state = 'fehler', note = ? WHERE persona_id = ? AND state = 'warten'`).run('Gestoppt: ' + String(e.message).slice(0, 300), id);
+    } finally { running.delete(id); }
+  }
+  setTimeout(() => db.prepare(`SELECT DISTINCT persona_id FROM persona_posts WHERE state = 'warten'`).all().forEach(r => run(r.persona_id)), 6000).unref();
+
+  async function planPosts(id, anzahl, idee, auto) {
+    const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig();
+    const alt = db.prepare('SELECT plan_json FROM persona_posts WHERE persona_id = ? ORDER BY id DESC LIMIT 25').all(id)
+      .map(r => { const x = parse(r.plan_json, {}); return `${x.ort || ''}: ${x.caption || ''}`; });
+    const i = await askTool(cfg, POSTS_SYSTEM, `Die Influencerin:\n${JSON.stringify({ name: pr.name, alter: pr.alter, kurz: pr.kurz, persoenlichkeit: pr.persoenlichkeit, stil: pr.stil_en, themen: pr.themen })}\n` +
+      (alt.length ? `Ihre letzten Posts (nichts davon wiederholen):\n- ${alt.join('\n- ')}\n` : 'Das sind ihre allerersten Posts.\n') +
+      (idee ? `Wunsch für die neuen Posts: ${idee}\n` : '') + `Plane genau ${anzahl} neue Posts.`, POSTS_TOOL, 12000);
+    const list = arr(i.posts).slice(0, anzahl).map(x => {
+      let tags = arr(x.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1);
+      for (const must of ['#KIgeneriert', '#AIinfluencer']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
+      return { szene_en: s(x.szene_en, 2500), ort: s(x.ort, 80), caption: s(x.caption, 1500), hashtags: tags.slice(0, 15) };
+    }).filter(x => x.szene_en);
+    if (!list.length) throw new AiError(502, 'Die KI hat keine Posts geplant. Bitte noch einmal versuchen.');
+    const ins = db.prepare(`INSERT INTO persona_posts (persona_id, plan_json, state, auto) VALUES (?, ?, 'warten', ?)`);
+    for (const x of list) ins.run(id, JSON.stringify(x), auto ? 1 : 0);
+    return list.length;
+  }
+
+  async function createJob(id, wunsch, ersteAnzahl) {
+    try {
+      db.prepare(`UPDATE personas SET phase = 'profil', phase_note = '' WHERE id = ?`).run(id);
+      const alt = parse(getP(id).profil_json, {});
+      const pr = alt.look_en ? alt : await makeProfil(aiConfig(), wunsch);
+      db.prepare(`UPDATE personas SET name = ?, profil_json = ?, phase = '' WHERE id = ?`).run(pr.name, JSON.stringify(pr), id);
+      await makeRef(id);
+      if (ersteAnzahl) { db.prepare(`UPDATE personas SET phase = 'plant' WHERE id = ?`).run(id); await planPosts(id, ersteAnzahl); db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(id); run(id); }
+    } catch (e) {
+      console.warn(`Influencerin ${id}:`, e.message);
+      db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 600), id);
+    } finally { touch(id); }
+  }
+
+  const needKeys = () => { const c = aiConfig();
+    if (!c.key) throw new HttpError(400, 'Es ist noch kein KI-Schlüssel (Anthropic) hinterlegt. Ein Admin kann ihn unter „KI“ eintragen.');
+    if (!c.openaiKey) throw new HttpError(400, 'Für die Bilder fehlt noch der Schlüssel für die Bild-KI (OpenAI). Ein Admin kann ihn unter „KI“ eintragen.'); };
+  const getPost = id => { const r = db.prepare('SELECT * FROM persona_posts WHERE id = ?').get(id); if (!r) throw new HttpError(404, 'Post nicht gefunden'); return r; };
+  const sendImg = (res, f) => {
+    const file = f && path.join(DIR, path.basename(f));
+    if (!file || !fs.existsSync(file)) throw new HttpError(404, 'Bild nicht gefunden');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
+    fs.createReadStream(file).pipe(res);
+  };
+
+  // ---------- Routen ----------
+  route('GET', '/api/personas', (req, res, u) => {
+    needUser(u);
+    return db.prepare(`SELECT p.id, p.name, p.phase, p.ref_version, p.ref_file IS NOT NULL AS has_ref, p.auto_json,
+        (SELECT COUNT(*) FROM persona_posts q WHERE q.persona_id = p.id AND q.file IS NOT NULL) AS bilder,
+        (SELECT q.id FROM persona_posts q WHERE q.persona_id = p.id AND q.file IS NOT NULL ORDER BY q.id DESC LIMIT 1) AS thumb,
+        (SELECT q.version FROM persona_posts q WHERE q.persona_id = p.id AND q.file IS NOT NULL ORDER BY q.id DESC LIMIT 1) AS thumb_v
+      FROM personas p ORDER BY p.updated_at DESC`).all().map(({ auto_json, ...r }) => ({ ...r, auto: !!parse(auto_json, {}).an, running: running.has(r.id) }));
+  });
+  route('POST', '/api/personas', async (req, res, u) => {
+    needUser(u); needKeys();
+    const b = await readJson(req), wunsch = str(b.wunsch, 2000), q = b.qualitaet === 'high' ? 'high' : 'medium';
+    const anzahl = Math.min(Math.max(Math.round(Number(b.anzahl) || 0), 0), 6);
+    const id = Number(db.prepare(`INSERT INTO personas (wunsch, quality, created_by, phase) VALUES (?, ?, ?, 'profil')`).run(wunsch, q, u.id).lastInsertRowid);
+    createJob(id, wunsch, anzahl);
+    return out(getP(id));
+  });
+  route('GET', '/api/personas/:id', (req, res, u, p) => { needUser(u); return out(getP(Number(p.id))); });
+  route('PUT', '/api/personas/:id', async (req, res, u, p) => {
+    needUser(u);
+    const ps = getP(Number(p.id)), b = await readJson(req), pr = parse(ps.profil_json, {});
+    if (b.profil && typeof b.profil === 'object') {
+      for (const k of ['name', 'kurz', 'look_en', 'stil_en', 'persoenlichkeit', 'bio']) if (typeof b.profil[k] === 'string') pr[k] = b.profil[k].trim().slice(0, k === 'look_en' ? 1500 : 1200);
+      if (Array.isArray(b.profil.themen)) pr.themen = b.profil.themen.map(x => s(String(x), 80)).filter(Boolean).slice(0, 10);
+      if (pr.bio && !/KI/i.test(pr.bio)) pr.bio = (pr.bio + ' · KI-generiert').trim();
+    }
+    const q = ['medium', 'high'].includes(b.qualitaet) ? b.qualitaet : ps.quality;
+    db.prepare(`UPDATE personas SET name = ?, profil_json = ?, quality = ?, updated_at = datetime('now') WHERE id = ?`).run(pr.name || ps.name, JSON.stringify(pr), q, ps.id);
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/personas/:id/retry', (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id));
+    if (['profil', 'referenz', 'plant'].includes(ps.phase)) throw new HttpError(409, 'Läuft gerade schon.');
+    createJob(ps.id, ps.wunsch, 0);
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/personas/:id/referenz', (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id));
+    if (ps.phase || running.has(ps.id)) throw new HttpError(409, 'Bitte warten, bis die laufenden Bilder fertig sind.');
+    makeRef(ps.id).catch(() => {});
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/personas/:id/posts', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id)), b = await readJson(req);
+    if (!ps.ref_file) throw new HttpError(409, 'Zuerst muss das Referenzbild fertig sein.');
+    if (ps.phase) throw new HttpError(409, 'Bitte kurz warten, es läuft gerade schon etwas.');
+    const anzahl = Math.min(Math.max(Math.round(Number(b.anzahl) || 3), 1), 6);
+    db.prepare(`UPDATE personas SET phase = 'plant', phase_note = '' WHERE id = ?`).run(ps.id);
+    planPosts(ps.id, anzahl, str(b.idee, 1000))
+      .then(() => { db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(ps.id); run(ps.id); })
+      .catch(e => db.prepare(`UPDATE personas SET phase = '', phase_note = ? WHERE id = ?`).run('Planen fehlgeschlagen: ' + String(e.message).slice(0, 400), ps.id))
+      .finally(() => touch(ps.id));
+    return out(getP(ps.id));
+  });
+  route('PUT', '/api/personas/:id/auto', async (req, res, u, p) => {
+    needUser(u);
+    const ps = getP(Number(p.id)), b = await readJson(req), c = { ...AUTO_DEF, ...parse(ps.auto_json, {}) };
+    const times = Array.isArray(b.zeiten) ? b.zeiten.map(String).filter(t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t)).sort() : c.zeiten;
+    const next = {
+      an: typeof b.an === 'boolean' ? b.an : c.an,
+      proTag: Math.min(Math.max(Math.round(Number(b.proTag) || c.proTag), 1), 3),
+      zeiten: times.length ? times.slice(0, 3) : c.zeiten,
+      maxBilder: Math.min(Math.max(Math.round(Number(b.maxBilder) || c.maxBilder), 1), 50),
+    };
+    while (next.zeiten.length < next.proTag) next.zeiten.push(['18:00', '12:00', '08:00'].find(t => !next.zeiten.includes(t)));
+    next.zeiten.sort();
+    db.prepare('UPDATE personas SET auto_json = ? WHERE id = ?').run(JSON.stringify(next), ps.id);
+    return out(getP(ps.id));
+  });
+  route('DELETE', '/api/personas/:id', (req, res, u, p) => {
+    needUser(u);
+    const ps = getP(Number(p.id));
+    db.prepare('SELECT file FROM persona_posts WHERE persona_id = ?').all(ps.id).forEach(r => r.file && fs.rm(path.join(DIR, r.file), () => {}));
+    if (ps.ref_file) fs.rm(path.join(DIR, ps.ref_file), () => {});
+    db.prepare('DELETE FROM persona_posts WHERE persona_id = ?').run(ps.id);
+    db.prepare('DELETE FROM personas WHERE id = ?').run(ps.id);
+    return { ok: true };
+  });
+  route('GET', '/api/persona-ref/:id', (req, res, u, p) => { needUser(u); sendImg(res, getP(Number(p.id)).ref_file); });
+  route('GET', '/api/persona-post-images/:id', (req, res, u, p) => { needUser(u); sendImg(res, getPost(Number(p.id)).file); });
+  route('PUT', '/api/persona-posts/:id', async (req, res, u, p) => {
+    needUser(u);
+    const r = getPost(Number(p.id)), b = await readJson(req), plan = parse(r.plan_json, {});
+    if (typeof b.caption === 'string') plan.caption = b.caption.trim().slice(0, 1500);
+    if (Array.isArray(b.hashtags)) plan.hashtags = b.hashtags.map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 15);
+    if (typeof b.szene_en === 'string' && b.szene_en.trim()) plan.szene_en = b.szene_en.trim().slice(0, 2500);
+    db.prepare('UPDATE persona_posts SET plan_json = ? WHERE id = ?').run(JSON.stringify(plan), r.id);
+    return out(getP(r.persona_id));
+  });
+  route('POST', '/api/persona-posts/:id/redo', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const r = getPost(Number(p.id)), b = await readJson(req);
+    if (r.state === 'laeuft') throw new HttpError(409, 'Das Bild entsteht gerade.');
+    const hint = typeof b.hinweis === 'string' ? b.hinweis.trim().slice(0, 600) : '';
+    db.prepare(`UPDATE persona_posts SET state = 'warten', note = '', hint = ? WHERE id = ?`).run(hint, r.id);
+    run(r.persona_id);
+    return out(getP(r.persona_id));
+  });
+  route('DELETE', '/api/persona-posts/:id', (req, res, u, p) => {
+    needUser(u);
+    const r = getPost(Number(p.id));
+    if (r.state === 'laeuft') throw new HttpError(409, 'Das Bild entsteht gerade.');
+    if (r.file) fs.rm(path.join(DIR, r.file), () => {});
+    db.prepare('DELETE FROM persona_posts WHERE id = ?').run(r.id);
+    return out(getP(r.persona_id));
+  });
+
+  // ---------- Automatik: jeden Tag neue Posts ----------
+  const TZ = 'Europe/Berlin';
+  const berlin = (d = new Date()) => { const f = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(d); return { day: f.slice(0, 10), hm: f.slice(11, 16) }; };
+  let autoBusy = false;
+  async function autoTick() {
+    if (autoBusy) return;
+    const c0 = aiConfig(); if (!c0.key || !c0.openaiKey) return;
+    autoBusy = true;
+    try {
+      for (const ps of db.prepare(`SELECT * FROM personas WHERE ref_file IS NOT NULL AND phase = ''`).all()) {
+        const c = { ...AUTO_DEF, ...parse(ps.auto_json, {}) }; if (!c.an) continue;
+        const now = berlin(), st = parse(ps.auto_state, {});
+        if (st.day !== now.day) { st.day = now.day; st.bilder = 0; st.done = []; }
+        const save = () => db.prepare('UPDATE personas SET auto_state = ? WHERE id = ?').run(JSON.stringify(st), ps.id);
+        const slots = c.zeiten.slice(0, c.proTag);
+        for (let i = 0; i < slots.length; i++) {
+          const key = `${now.day}#${i}`;
+          if (now.hm < slots[i] || (st.done || []).includes(key)) continue;
+          st.done = [...(st.done || []), key];
+          const [h, m] = slots[i].split(':').map(Number), [nh, nm] = now.hm.split(':').map(Number);
+          if ((nh * 60 + nm) - (h * 60 + m) > 180) { save(); continue; }
+          if ((st.bilder || 0) + 1 > c.maxBilder) { st.fehler = `Tageslimit von ${c.maxBilder} Bildern erreicht.`; save(); continue; }
+          st.bilder = (st.bilder || 0) + 1; st.fehler = ''; save();
+          try {
+            db.prepare(`UPDATE personas SET phase = 'plant' WHERE id = ?`).run(ps.id);
+            await planPosts(ps.id, 1, '', true);
+            st.letzte = new Date().toISOString(); save();
+            run(ps.id);
+          } catch (e) { st.fehler = `${new Date().toLocaleString('de-DE', { timeZone: TZ })}: ${e.message}`; save(); console.warn('Automatischer Post fehlgeschlagen:', e.message); }
+          finally { db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(ps.id); touch(ps.id); }
+          break;
+        }
+      }
+    } finally { autoBusy = false; }
+  }
+  setTimeout(() => autoTick().catch(() => {}), 30000).unref();
+  setInterval(() => autoTick().catch(() => {}), 5 * 60000).unref();
+}
+
+module.exports = { register };

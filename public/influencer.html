@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>KI-Influencerin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1b1814);--panel:light-dark(#ffffff,#25211c);--beige:light-dark(#f2eadd,#2e2922);--beigeb:light-dark(#e2d4bf,#433b31);--ink:light-dark(#2b2620,#f1ebe1);--mute:light-dark(#7a6e60,#b4a897);--line:light-dark(#e7dccd,#3a342c);--pet:light-dark(#566b4a,#a9bd96);--petbg:light-dark(#ebeedf,#2c3326);--brass:#b8862f;--bad:light-dark(#b0472f,#ec8f77);--soft:light-dark(#efe6d8,#2c2721);--shadow:0 6px 24px rgba(60,45,25,.10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 16px) max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:clamp(26px,6vw,34px);line-height:1.1;margin:6px 0 10px}
+h2{margin:28px 0 10px}
+.muted{color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:var(--shadow)}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+input,textarea,select{width:100%;font:16px Inter,sans-serif;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink)}
+textarea{min-height:84px;resize:vertical}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;background:var(--pet);color:#fff;font:600 15px Inter,sans-serif;padding:12px 18px;border-radius:12px;cursor:pointer;min-height:48px;text-decoration:none}
+.btn.ghost{background:var(--beige);color:var(--ink);border:1px solid var(--beigeb)}
+.btn.warn{background:none;border:1.5px solid currentColor;color:var(--bad)}
+.btn.sm{min-height:40px;padding:8px 12px;font-size:14px}
+.btn:disabled{opacity:.5;cursor:default}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.err{color:var(--bad);font-weight:600;font-size:14px;margin:10px 0 0;min-height:1.2em}
+.ok{color:var(--pet);font-weight:600;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border:1px solid var(--beigeb);background:var(--beige);color:var(--ink);font:500 14px Inter,sans-serif;padding:8px 13px;border-radius:20px;cursor:pointer;min-height:40px}
+.chips button.on{border-color:var(--pet);background:var(--pet);color:#fff;font-weight:600}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 3em;gap:12px;align-items:center}
+.row output{font-weight:700;font-size:18px;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{padding:0;border:0!important;background:none!important;accent-color:var(--pet);height:34px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+/* Liste */
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.st{display:block;text-decoration:none;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
+.st .th{aspect-ratio:4/5;background:var(--soft) center/cover no-repeat;display:grid;place-items:center;color:var(--mute);font-size:13px}
+.st b{display:block;padding:9px 11px 0;font-size:15px;line-height:1.3}
+.st small{display:block;padding:0 11px 10px;color:var(--mute);font-size:12.5px}
+/* Geschichte */
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.back{display:inline-flex;gap:4px;align-items:center;color:var(--pet);font-weight:600;text-decoration:none;margin-bottom:6px}
+.bar{position:sticky;top:calc(env(safe-area-inset-top,0px) + 62px);z-index:20;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 16px;box-shadow:var(--shadow)}
+.bar .prog{flex:1 1 160px;font-size:14px;font-weight:600}
+.bar .prog i{display:block;height:6px;border-radius:3px;background:var(--soft);margin-top:5px;overflow:hidden}
+.bar .prog i span{display:block;height:100%;background:var(--pet);transition:width .4s}
+.titlein{font:750 clamp(22px,5vw,30px)/1.15 Inter,sans-serif;letter-spacing:-.025em;border:0!important;background:none!important;padding:0;outline:none!important}
+.cast{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.fig{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--panel)}
+.fig input{font-weight:700;padding:6px 8px}
+.fig textarea{min-height:60px;font-size:14px;margin-top:6px;padding:8px}
+details summary{cursor:pointer;color:var(--mute);font-size:13px;font-weight:600;margin-top:8px}
+.sheet{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:center;margin-top:12px}
+.sheet .pic{aspect-ratio:2/3;border-radius:12px;background:var(--soft) center/cover;border:1px solid var(--line);display:grid;place-items:center;font-size:12px;color:var(--mute);text-align:center;padding:6px}
+.scenes{display:grid;gap:14px}
+.sc{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:var(--shadow)}
+@media(max-width:600px){.sc{grid-template-columns:minmax(0,1fr)}}
+.pic{position:relative;aspect-ratio:4/5;border-radius:12px;background:var(--soft) center/cover no-repeat;overflow:hidden;display:grid;place-items:center;color:var(--mute);font-size:13px;text-align:center;padding:10px;cursor:zoom-in}
+.pic.empty{cursor:default}
+.pic .nr{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.55);color:#fff;font-weight:700;font-size:12.5px;padding:2px 8px;border-radius:10px}
+.pic .badge{position:absolute;bottom:8px;left:8px;right:8px;background:rgba(0,0,0,.62);color:#fff;font-size:12.5px;font-weight:600;padding:5px 8px;border-radius:9px}
+.pic .badge.warn{background:#9a6a1c}
+.pic .badge.bad{background:#9b3b27}
+.spin{width:26px;height:26px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--pet);animation:sp 1s linear infinite;display:inline-block}
+.spin.sm{width:16px;height:16px;border-width:2px;vertical-align:-3px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.sc .inh{font-size:14px;color:var(--mute);margin:0 0 6px}
+.bub{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 36px;grid-template-areas:'s . x' 't t t';gap:4px;margin-bottom:10px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.bub select{grid-area:s;padding:6px 8px!important;font-weight:600}.bub textarea{grid-area:t;min-height:0;padding:8px 10px;font-size:15px;resize:none}.bub .x{grid-area:x;background:none}
+.bub select,.bub input{padding:8px 9px;font-size:15px}
+.x{border:0;background:var(--soft);color:var(--mute);border-radius:10px;cursor:pointer;font-size:18px}
+.small{font-size:13px;color:var(--mute)}
+.note{margin-top:8px;padding:9px 12px;border-left:3px solid var(--brass);background:var(--soft);border-radius:0 10px 10px 0;font-size:13.5px}
+.note.bad{border-left-color:var(--bad)}
+.save{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:50;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+@media(min-width:641px){.save{bottom:24px}}
+.post textarea{min-height:120px}
+/* Automatik */
+.auto{margin-bottom:16px}
+.autohead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.sw{position:relative;margin:0;flex:none;width:52px;height:32px}
+.sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1}
+.sw span{position:absolute;inset:0;border-radius:16px;background:var(--beigeb);transition:background .2s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.sw input:checked+span{background:var(--pet)}
+.sw input:checked+span::after{transform:translateX(20px)}
+.times{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.tagauto{display:inline-block;font-size:11px;font-weight:700;color:var(--pet);background:var(--petbg);padding:1px 6px;border-radius:8px}
+/* Ablauf & Prüfung */
+.about{margin:0 0 12px;padding:14px 16px}
+.about b{font-size:14px}.about p{margin:2px 0 8px;font-size:15px}.about p:last-child{margin-bottom:0}
+.ok2{border-color:var(--pet)!important}
+.steps2{margin:12px 0 0;padding-left:22px;font-size:15px}.steps2 li{margin:4px 0}
+.check{display:flex;gap:10px;align-items:center;font-weight:500;margin-top:16px}.check input{width:20px;height:20px;accent-color:var(--pet)}
+dialog{border:0;padding:0;background:transparent;max-width:min(92vw,560px)}
+dialog::backdrop{background:rgba(0,0,0,.8)}
+dialog img{display:block;width:100%;border-radius:12px}
+dialog .acts{justify-content:center}
+.busy{display:flex;align-items:center;gap:12px;font-weight:600}
+/* KI-Influencerin */
+.persona{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:600px){.persona{grid-template-columns:minmax(0,1fr)}.persona .ref{max-width:200px}}
+.ref{aspect-ratio:2/3;border-radius:14px;background:var(--soft) center/cover no-repeat;border:1px solid var(--line);display:grid;place-items:center;color:var(--mute);font-size:13px;text-align:center;padding:10px;cursor:zoom-in}
+.ref.empty{cursor:default}
+.bio{white-space:pre-wrap;font-size:15px;background:var(--soft);border-radius:12px;padding:10px 12px;margin:6px 0 0}
+.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.pp{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
+.pp textarea{min-height:92px;font-size:14.5px;padding:9px 10px}
+.pp input{font-size:14px;padding:8px 10px}
+.ki{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.58);color:#fff;font-weight:700;font-size:11.5px;letter-spacing:.02em;padding:3px 8px;border-radius:8px}
+.legal{border-left:3px solid var(--pet);background:var(--petbg);border-radius:0 12px 12px 0;padding:10px 14px;font-size:14px;margin:0 0 16px}
+</style>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted">Lädt …</p></div>
+<dialog id="dlg"><img id="dimg" alt=""><div class="acts"><button class="btn ghost" id="dclose">Schließen</button></div></dialog>
+<script>
+'use strict';
+const app=document.getElementById('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,method='GET',body){
+  const r=await fetch(path,{method,headers:method!=='GET'?{'Content-Type':'application/json'}:{},body:method!=='GET'?JSON.stringify(body||{}):undefined,credentials:'same-origin'});
+  const d=await r.json().catch(()=>({}));
+  if(r.status===401){location.href='/';throw new Error('abgemeldet')}
+  if(!r.ok)throw new Error(d.error||'Fehler '+r.status);
+  return d}
+const IC={
+  logo:'<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--pet)"/><path d="M8 9h7v7H8zM17 9h7v7h-7zM8 18h7v5H8z" fill="#fff" opacity=".92"/><path d="M20.5 18.2c1.8 2.2 2.8 3.7 2.8 4.9a2.8 2.8 0 0 1-5.6 0c0-1.2 1-2.7 2.8-4.9z" fill="#e9c88a"/></svg>',
+  p:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>',
+  g:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="13" height="16" rx="2.5"/><path d="M19 6.5v11M21.5 8.5v7"/><path d="M6 14.5l2.5-3 2 2.2 1.5-1.7 2 2.5"/></svg>',
+  t:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18.2 14.8c1.7.7 2.8 2.4 3.3 5.2"/></svg>',
+  a:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+  i:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg>',
+  k:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c1.2-4 4.3-6 8-6s6.8 2 8 6"/></svg>'};
+let me=null,cur=null,timer=null;
+function shell(inner){
+  const tabs=[['p','/#/','Projekte'],['g','/geschichten.html','Geschichten'],['i','/influencer.html','Influencerin'],...(me.role==='admin'?[['t','/#/team','Team'],['a','/#/ki','KI']]:[]),['k','/#/konto','Konto']];
+  const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k==='i'?'on':''}">${IC[k]}<span>${l}</span></a>`).join('');
+  document.body.classList.add('hastabs');
+  app.innerHTML=`<header class="appbar"><a class="logo" href="/#/">${IC.logo}<span>Badplaner<small>KI-Influencerin</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav>`}
+const refImg=p=>`/api/persona-ref/${p.id}?v=${p.ref_version}`;
+const postImg=q=>`/api/persona-post-images/${q.id}?v=${q.version}`;
+const LEGAL=`<div class="legal"><b>Kennzeichnung ist Pflicht.</b> Realistische KI-Bilder von Menschen müssen als KI erkennbar sein (EU AI Act, Instagram-Regeln). Die App setzt beim Speichern automatisch „KI-generiert“ oben rechts ins Bild, die Bio enthält „KI-generiert“. Beim Posten zusätzlich bei Instagram „KI-Info“ einschalten.</div>`;
+
+/* ---------- Übersicht ---------- */
+let opt={anzahl:3,qualitaet:'medium'};
+async function viewList(){
+  stopPoll();
+  const list=await api('/api/personas');
+  shell(`<h1>KI-Influencerin</h1><p class="muted" style="margin-top:0">Eine erfundene Frau mit festem Gesicht – die KI macht regelmäßig realistische Instagram-Posts mit Bildunterschrift.</p>
+  ${LEGAL}
+  <div class="card" id="nw"><h2 style="margin-top:0">Neue Influencerin</h2>
+   <label for="wunsch">Wie soll sie sein? <span class="muted" style="font-weight:500">(leer lassen = KI überrascht dich)</span></label>
+   <textarea id="wunsch" placeholder="z. B. 28 Jahre, dunkle Locken, lebt in Barcelona, liebt Fitness, Reisen und Mode, sportlich-elegant"></textarea>
+   <p class="hint">Sie wird frei erfunden und darf keiner echten Person ähneln – auch keiner Prominenten.</p>
+   <label>Erste Posts gleich mit erstellen</label><div class="row"><input type="range" id="anz" min="0" max="6" value="${opt.anzahl}"><output id="anzo">${opt.anzahl}</output></div>
+   <label>Bildqualität</label><div class="chips" id="qual"><button type="button" data-v="medium" class="${opt.qualitaet==='medium'?'on':''}">Normal · günstig</button><button type="button" data-v="high" class="${opt.qualitaet==='high'?'on':''}">Beste (realistischer)</button></div>
+   <div class="acts"><button class="btn" id="go">✦ Influencerin erstellen</button></div><p class="err" id="err"></p></div>
+  <h2>Meine Influencerinnen</h2>
+  ${list.length?`<div class="list">${list.map(p=>`<a class="st" href="#/i/${p.id}"><div class="th" style="${p.thumb?`background-image:url(/api/persona-post-images/${p.thumb}?v=${p.thumb_v})`:p.has_ref?`background-image:url(/api/persona-ref/${p.id}?v=${p.ref_version})`:''}">${p.thumb||p.has_ref?'':'Noch kein Bild'}</div><b>${esc(p.name)}</b><small>${p.auto?'<span class="tagauto">Auto</span> ':''}${p.phase||p.running?'<span class="spin sm"></span> arbeitet · ':''}${p.bilder} Posts</small></a>`).join('')}</div>`:'<p class="muted">Noch keine Influencerin.</p>'}`);
+  const anz=document.getElementById('anz'),anzo=document.getElementById('anzo');
+  anz.oninput=()=>{opt.anzahl=+anz.value;anzo.textContent=anz.value};
+  document.getElementById('qual').onclick=e=>{const b=e.target.closest('button');if(!b)return;opt.qualitaet=b.dataset.v;[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b))};
+  document.getElementById('go').onclick=async()=>{
+    const nw=document.getElementById('nw'),wunsch=document.getElementById('wunsch').value.trim(),keep=nw.innerHTML;
+    nw.innerHTML='<div class="busy"><span class="spin"></span><span>Wird gestartet …</span></div>';
+    try{const p=await api('/api/personas','POST',{wunsch,...opt});location.hash='#/i/'+p.id}
+    catch(x){nw.innerHTML=keep;viewList().then(()=>{document.getElementById('wunsch').value=wunsch;document.getElementById('err').textContent=x.message})}}}
+
+/* ---------- Eine Influencerin ---------- */
+const PHASE={profil:'Die KI entwirft Aussehen, Persönlichkeit und Bio …',referenz:'Das Referenzbild entsteht (mit Prüfung, 1–3 Minuten) …',plant:'Die KI plant die nächsten Posts …'};
+const STATE={warten:'Wartet …',laeuft:'Foto entsteht …',fertig:'',warnung:'Bitte prüfen',fehler:'Fehler'};
+const busyNow=()=>!!cur&&(!!cur.phase&&cur.phase!=='fehler'||cur.running||cur.posts.some(q=>q.state==='warten'||q.state==='laeuft'));
+async function viewPersona(id,keep){const y=scrollY;cur=await api('/api/personas/'+id);render();if(keep)scrollTo(0,y);poll()}
+function render(){
+  const p=cur,P=p.profil||{},busy=busyNow(),a=p.auto,st=p.autoState||{};
+  const working=p.phase&&p.phase!=='fehler';
+  shell(`<a class="back" href="#/">‹ Alle Influencerinnen</a><h1>${esc(P.name||p.name)}${P.alter?` <span class="muted" style="font-weight:500;font-size:.6em">${P.alter}</span>`:''}</h1>
+  ${working?`<div class="card about"><div class="busy"><span class="spin sm"></span><span>${esc(PHASE[p.phase]||'Läuft …')}</span></div><p class="hint">Läuft auf dem Server weiter – du kannst die App schließen.</p></div>`:''}
+  ${p.phase==='fehler'?`<div class="card about"><p class="err" style="margin-top:0">${esc(p.phase_note||'Es hat nicht geklappt.')}</p><div class="acts"><button class="btn" id="retry">Noch einmal versuchen</button></div></div>`:''}
+  ${p.phase_note&&p.phase!=='fehler'?`<div class="note bad">${esc(p.phase_note)}</div>`:''}
+  <p class="err" id="err"></p>
+  ${P.look_en?`<div class="card"><div class="persona"><div><div class="ref ${p.has_ref?'':'empty'}" id="refpic" style="${p.has_ref?`background-image:url(${refImg(p)})`:''}">${p.has_ref?'':p.phase==='referenz'?'<span class="spin"></span>':'Noch kein Referenzbild'}</div>
+    ${p.ref_note?`<div class="note ${/Fehler/.test(p.ref_note)?'bad':''}">${esc(p.ref_note)}</div>`:''}
+    ${!working&&!busy?`<div class="acts"><button class="btn ghost sm" id="newref">${p.has_ref?'Neues Gesicht':'Referenzbild erstellen'}</button></div>`:''}</div>
+   <div><b>Wer sie ist</b><p style="margin:2px 0 10px">${esc(P.kurz)}</p>
+    <b>Instagram-Bio</b><div class="bio">${esc(P.bio)}</div>
+    <div class="acts" style="margin-top:8px"><button class="btn ghost sm" id="copybio">Bio kopieren</button></div>
+    <details><summary>Profil bearbeiten</summary>
+     <label>Name</label><input data-p="name" value="${esc(P.name)}">
+     <label>Wer sie ist</label><input data-p="kurz" value="${esc(P.kurz)}">
+     <label>Bio (muss „KI-generiert“ enthalten)</label><textarea data-p="bio">${esc(P.bio)}</textarea>
+     <label>Persönlichkeit und Leben</label><textarea data-p="persoenlichkeit">${esc(P.persoenlichkeit)}</textarea>
+     <label>Post-Themen (mit Komma getrennt)</label><input data-p="themen" value="${esc((P.themen||[]).join(', '))}">
+     <label>Aussehen für die Bild-KI (englisch)</label><textarea data-p="look_en" style="min-height:120px">${esc(P.look_en)}</textarea>
+     <label>Stil für die Bild-KI (englisch)</label><textarea data-p="stil_en">${esc(P.stil_en)}</textarea>
+     <label>Bildqualität</label><div class="chips" id="pqual"><button type="button" data-v="medium" class="${p.quality==='medium'?'on':''}">Normal</button><button type="button" data-v="high" class="${p.quality==='high'?'on':''}">Beste</button></div>
+     <p class="hint">Änderst du das Aussehen, danach „Neues Gesicht“ tippen – sonst nutzt die Bild-KI weiter das alte Referenzbild.</p>
+     <div class="acts"><button class="btn" id="psave">Profil speichern</button></div></details></div></div></div>`:''}
+
+  ${p.has_ref?`<h2>Neue Posts</h2><div class="card"><label style="margin-top:0">Wie viele?</label><div class="row"><input type="range" id="nanz" min="1" max="6" value="3"><output id="nanzo">3</output></div>
+   <label for="idee">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><textarea id="idee" placeholder="z. B. Wochenende in Paris, Abendkleid auf einer Rooftop-Party, Strandtag"></textarea>
+   <div class="acts"><button class="btn" id="mk" ${working?'disabled':''}>✦ Posts erstellen</button></div></div>
+
+   <div class="card auto" style="margin-top:16px"><div class="autohead"><div><h2 style="margin:0">Automatisch jeden Tag</h2>
+    <p class="small" style="margin:4px 0 0">${a.an?`An · ${a.proTag} Post${a.proTag>1?'s':''} pro Tag um ${a.zeiten.slice(0,a.proTag).join(', ')} Uhr`:'Aus'}${st.bilder?` · heute ${st.bilder} von ${a.maxBilder}`:''}</p></div>
+    <label class="sw"><input type="checkbox" id="aon" ${a.an?'checked':''} aria-label="Automatik an"><span></span></label></div>
+    ${st.fehler?`<div class="note bad">${esc(st.fehler)}</div>`:''}
+    <details><summary>Einstellungen</summary>
+     <label>Posts pro Tag</label><div class="chips" id="apro">${[1,2,3].map(n=>`<button type="button" data-v="${n}" class="${n===a.proTag?'on':''}">${n}</button>`).join('')}</div>
+     <label>Uhrzeiten</label><div class="times" id="atimes">${a.zeiten.slice(0,a.proTag).map(t=>`<input type="time" value="${t}">`).join('')}</div>
+     <label for="amax">Höchstens Bilder pro Tag</label><input id="amax" type="number" min="1" max="50" value="${a.maxBilder}" inputmode="numeric">
+     <div class="acts"><button class="btn" id="asave">Speichern</button></div></details>
+    <p class="hint">Die Posts landen hier fertig zum Teilen – veröffentlichen musst du sie selbst.</p></div>`:''}
+
+  ${p.posts.length?`<h2>Posts</h2><div class="posts">${p.posts.map(q=>{const Q=q.plan||{};
+    const badge=q.state==='warnung'?`<div class="badge warn">${STATE.warnung}</div>`:q.state==='fehler'?`<div class="badge bad">${STATE.fehler}</div>`:(q.state==='warten'||q.state==='laeuft')&&q.has_image?`<div class="badge"><span class="spin sm"></span> ${STATE[q.state]}</div>`:'';
+    const lk=q.state==='laeuft'||q.state==='warten';
+    return `<div class="pp" id="q${q.id}"><div class="pic ${q.has_image?'':'empty'}" data-zoom="${q.id}" style="${q.has_image?`background-image:url(${postImg(q)})`:''}">${q.has_image?'<span class="ki">KI-generiert</span>':q.state==='laeuft'?'<div><span class="spin"></span><br>Foto entsteht …</div>':esc(STATE[q.state]||'')}${badge}</div>
+     <div class="small">${q.auto?'<span class="tagauto">Auto</span> ':''}${esc(Q.ort||'')}</div>
+     <textarea data-q="${q.id}" data-k="caption" aria-label="Bildunterschrift">${esc(Q.caption)}</textarea>
+     <input data-q="${q.id}" data-k="hashtags" value="${esc((Q.hashtags||[]).join(' '))}" aria-label="Hashtags">
+     ${q.note?`<div class="note ${q.state==='fehler'?'bad':''}">${esc(q.note)}</div>`:''}
+     <div class="acts" style="margin-top:0">${q.has_image?`<button class="btn sm" data-share="${q.id}">Bild + Text teilen</button>`:''}
+      <button class="btn ghost sm" data-qsave="${q.id}">Text speichern</button>
+      ${lk?'':`<button class="btn ghost sm" data-redo="${q.id}">${q.has_image?'Neu':'Erstellen'}</button><button class="btn ghost sm" data-hint="${q.id}">Mit Wunsch …</button><button class="btn warn sm" data-del="${q.id}">Löschen</button>`}</div>
+     <p class="ok" id="ok${q.id}"></p></div>`}).join('')}</div>`:''}
+  <div class="acts" style="margin-top:28px"><button class="btn warn" id="delp">Influencerin löschen</button></div>`);
+  bind()}
+function bind(){
+  const $=id=>document.getElementById(id),err=$('err'),fail=x=>{err.textContent=x.message;err.scrollIntoView({block:'center'})};
+  const act=async f=>{try{cur=await f();const y=scrollY;render();scrollTo(0,y);poll()}catch(x){fail(x)}};
+  $('retry')&&($('retry').onclick=()=>act(()=>api(`/api/personas/${cur.id}/retry`,'POST')));
+  $('newref')&&($('newref').onclick=e=>{const b=e.target;if(cur.has_ref&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich? Neue Posts sehen dann anders aus.';return}act(()=>api(`/api/personas/${cur.id}/referenz`,'POST'))});
+  $('refpic')&&($('refpic').onclick=()=>{if(!cur.has_ref)return;$('dimg').src=refImg(cur);$('dlg').showModal()});
+  $('copybio')&&($('copybio').onclick=async()=>{try{await navigator.clipboard.writeText(cur.profil.bio||'');$('copybio').textContent='Kopiert ✓'}catch(e){}});
+  let pq=cur.quality;
+  $('pqual')&&($('pqual').onclick=e=>{const b=e.target.closest('button');if(!b)return;pq=b.dataset.v;[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b))});
+  $('psave')&&($('psave').onclick=()=>{const pr={};app.querySelectorAll('[data-p]').forEach(el=>{pr[el.dataset.p]=el.dataset.p==='themen'?el.value.split(',').map(x=>x.trim()).filter(Boolean):el.value});act(()=>api('/api/personas/'+cur.id,'PUT',{profil:pr,qualitaet:pq}))});
+  if($('nanz'))$('nanz').oninput=()=>$('nanzo').textContent=$('nanz').value;
+  $('mk')&&($('mk').onclick=()=>act(()=>api(`/api/personas/${cur.id}/posts`,'POST',{anzahl:+$('nanz').value,idee:$('idee').value.trim()})));
+  if($('aon')){const st={proTag:cur.auto.proTag};
+    $('apro').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.proTag=+b.dataset.v;[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b));
+      const c=[...$('atimes').querySelectorAll('input')].map(i=>i.value),def=['18:00','12:00','08:00'];while(c.length<st.proTag)c.push(def.find(t=>!c.includes(t)));$('atimes').innerHTML=c.slice(0,st.proTag).map(t=>`<input type="time" value="${t}">`).join('')};
+    const put=b=>act(()=>api(`/api/personas/${cur.id}/auto`,'PUT',b));
+    $('aon').onchange=()=>put({an:$('aon').checked});
+    $('asave').onclick=()=>put({an:$('aon').checked,proTag:st.proTag,zeiten:[...$('atimes').querySelectorAll('input')].map(i=>i.value).filter(Boolean),maxBilder:+$('amax').value})}
+  const fields=id=>({caption:app.querySelector(`[data-q="${id}"][data-k="caption"]`).value,hashtags:app.querySelector(`[data-q="${id}"][data-k="hashtags"]`).value.split(/\s+/).filter(Boolean)});
+  app.querySelectorAll('[data-qsave]').forEach(b=>b.onclick=()=>act(()=>api('/api/persona-posts/'+b.dataset.qsave,'PUT',fields(b.dataset.qsave))));
+  app.querySelectorAll('[data-redo]').forEach(b=>b.onclick=()=>act(()=>api(`/api/persona-posts/${b.dataset.redo}/redo`,'POST',{hinweis:''})));
+  app.querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>{const t=prompt('Was soll an diesem Foto anders sein?\n(z. B. „lacht in die Kamera“, „rotes Kleid“, „bei Sonnenuntergang“)');if(t&&t.trim())act(()=>api(`/api/persona-posts/${b.dataset.hint}/redo`,'POST',{hinweis:t.trim()}))});
+  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicher?';return}act(()=>api('/api/persona-posts/'+b.dataset.del,'DELETE'))});
+  app.querySelectorAll('[data-zoom]').forEach(el=>el.onclick=()=>{const q=cur.posts.find(x=>x.id===+el.dataset.zoom);if(!q||!q.has_image)return;$('dimg').src=postImg(q);$('dlg').showModal()});
+  app.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>sharePost(+b.dataset.share));
+  $('delp').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich löschen? Alle Bilder gehen verloren.';return}try{await api('/api/personas/'+cur.id,'DELETE');location.hash='#/'}catch(x){fail(x)}};
+}
+/* 4:5-Zuschnitt mit sichtbarer KI-Kennzeichnung oben rechts */
+function labeled(q){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  const r=W/H,sw=Math.min(im.width,im.height*r),sh=sw/r;g.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,0,0,W,H);
+  const t='KI-generiert';g.font='700 30px Inter, system-ui, sans-serif';const tw=g.measureText(t).width,pw=tw+32,ph=50,x=W-pw-28,y=28;
+  g.fillStyle='rgba(0,0,0,.55)';g.beginPath();g.roundRect?g.roundRect(x,y,pw,ph,14):g.rect(x,y,pw,ph);g.fill();
+  g.fillStyle='#fff';g.textBaseline='middle';g.fillText(t,x+16,y+ph/2+1);
+  c.toBlob(b=>b?res(b):rej(new Error('Bild konnte nicht erstellt werden')),'image/jpeg',.93)};im.onerror=()=>rej(new Error('Bild konnte nicht geladen werden'));im.src=postImg(q)})}
+async function sharePost(id){
+  const q=cur.posts.find(x=>x.id===id),ok=document.getElementById('ok'+id);if(!q)return;
+  const f=app.querySelector(`[data-q="${id}"][data-k="caption"]`).value.trim()+'\n\n'+app.querySelector(`[data-q="${id}"][data-k="hashtags"]`).value.trim();
+  ok.textContent='Wird vorbereitet …';
+  try{
+    try{await navigator.clipboard.writeText(f)}catch(e){}
+    const name=(cur.profil.name||'post').toLowerCase().replace(/[^a-z0-9äöüß]+/g,'-')+'-'+id+'.jpg';
+    const file=new File([await labeled(q)],name,{type:'image/jpeg'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});ok.textContent='Geteilt ✓ – Text ist kopiert, bei Instagram einfügen und „KI-Info“ einschalten.'}catch(e){ok.textContent=e.name==='AbortError'?'':'Teilen hat nicht geklappt: '+e.message}}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();ok.textContent='Bild gespeichert ✓ – Text ist kopiert.'}
+  }catch(x){ok.textContent=x.message}}
+/* Fortschritt */
+function stopPoll(){clearTimeout(timer);timer=null}
+function poll(){stopPoll();if(!busyNow())return;timer=setTimeout(async()=>{
+  if(!cur||!location.hash.startsWith('#/i/'+cur.id))return;
+  try{const s=await api('/api/personas/'+cur.id);
+    const changed=JSON.stringify([s.phase,s.ref_version,s.running,s.posts.map(q=>[q.id,q.state,q.version])])!==JSON.stringify([cur.phase,cur.ref_version,cur.running,cur.posts.map(q=>[q.id,q.state,q.version])]);
+    if(changed&&!document.activeElement?.matches('input,textarea,select')){cur=s;const y=scrollY;render();scrollTo(0,y)}}catch(e){}
+  poll()},5000)}
+document.getElementById('dclose').onclick=()=>document.getElementById('dlg').close();
+document.getElementById('dlg').onclick=e=>{if(e.target.id==='dlg')e.target.close()};
+async function route(){
+  const m=location.hash.match(/^#\/i\/(\d+)/);
+  try{if(m)await viewPersona(+m[1]);else{cur=null;await viewList()}}
+  catch(x){shell(`<p class="err">${esc(x.message)}</p><a class="btn ghost" href="#/">Zur Übersicht</a>`)}}
+(async()=>{try{me=await api('/api/me')}catch(e){return}addEventListener('hashchange',route);route()})();
+</script>
+</body>
+</html>

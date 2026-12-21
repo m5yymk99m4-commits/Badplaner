@@ -809,7 +809,7 @@ Nenne NUR echte Brüche, die einem Leser auffallen würden, höchstens 4, jeweil
     try { return { id: await autoCreate(null, false) }; } catch (e) { throw new HttpError(e.status || 400, e.message); } finally { autoBusy = false; }
   });
 
-  return { STYLES, scenePrompt, sheetPrompt, clean };
+  return { STYLES, scenePrompt, sheetPrompt, clean, openaiImage };
 }
 
 module.exports = { register, STYLES };
