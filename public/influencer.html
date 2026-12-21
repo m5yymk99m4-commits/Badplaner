@@ -111,7 +111,7 @@ dialog .acts{justify-content:center}
 .pp{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
 .pp textarea{min-height:92px;font-size:14.5px;padding:9px 10px}
 .pp input{font-size:14px;padding:8px 10px}
-.ki{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.58);color:#fff;font-weight:700;font-size:11.5px;letter-spacing:.02em;padding:3px 8px;border-radius:8px}
+.ki{position:absolute;bottom:7px;right:7px;background:rgba(0,0,0,.3);color:rgba(255,255,255,.9);font-weight:600;font-size:9.5px;letter-spacing:.02em;padding:2px 6px;border-radius:6px}
 .legal{border-left:3px solid var(--pet);background:var(--petbg);border-radius:0 12px 12px 0;padding:10px 14px;font-size:14px;margin:0 0 16px}
 </style>
 <link rel="stylesheet" href="ui.css">
@@ -144,7 +144,7 @@ function shell(inner){
   app.innerHTML=`<header class="appbar"><a class="logo" href="/influencer.html">${IC.logo}<span>KI-Studio<small>KI-Influencerin</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav>`}
 const refImg=p=>`/api/persona-ref/${p.id}?v=${p.ref_version}`;
 const postImg=q=>`/api/persona-post-images/${q.id}?v=${q.version}`;
-const LEGAL=`<div class="legal"><b>Kennzeichnung ist Pflicht.</b> Realistische KI-Bilder von Menschen müssen als KI erkennbar sein (EU AI Act, Instagram-Regeln). Die App setzt beim Speichern automatisch „KI-generiert“ oben rechts ins Bild, die Bio enthält „KI-generiert“. Beim Posten zusätzlich bei Instagram „KI-Info“ einschalten.</div>`;
+const LEGAL=`<div class="legal"><b>Kennzeichnung ist Pflicht.</b> Realistische KI-Bilder von Menschen müssen als KI erkennbar sein (EU AI Act, Instagram-Regeln). Die App setzt beim Speichern automatisch ein dezentes „KI-generiert“ unten rechts ins Bild, die Bio enthält „KI-generiert“. Beim Posten zusätzlich bei Instagram „KI-Info“ einschalten.</div>`;
 
 /* ---------- Baukasten: die Frau zusammenstellen ---------- */
 const BK=[
@@ -362,9 +362,11 @@ function bind(){
 /* 4:5-Zuschnitt mit sichtbarer KI-Kennzeichnung oben rechts */
 function labeled(q){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
   const r=W/H,sw=Math.min(im.width,im.height*r),sh=sw/r;g.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,0,0,W,H);
-  const t='KI-generiert';g.font='700 30px Inter, system-ui, sans-serif';const tw=g.measureText(t).width,pw=tw+32,ph=50,x=W-pw-28,y=28;
-  g.fillStyle='rgba(0,0,0,.55)';g.beginPath();g.roundRect?g.roundRect(x,y,pw,ph,14):g.rect(x,y,pw,ph);g.fill();
-  g.fillStyle='#fff';g.textBaseline='middle';g.fillText(t,x+16,y+ph/2+1);
+  // KI-Kennzeichnung (EU AI Act Art. 50): so dezent wie möglich, aber beim normalen Ansehen klar erkennbar und lesbar –
+  // klein unten rechts, halbtransparent; Schriftgröße nicht weiter verkleinern, sonst ist sie am Handy nicht mehr lesbar
+  const t='KI-generiert';g.font='600 24px Inter, system-ui, sans-serif';const tw=g.measureText(t).width,pw=tw+20,ph=36,x=W-pw-20,y=H-ph-20;
+  g.fillStyle='rgba(0,0,0,.32)';g.beginPath();g.roundRect?g.roundRect(x,y,pw,ph,10):g.rect(x,y,pw,ph);g.fill();
+  g.fillStyle='rgba(255,255,255,.9)';g.textBaseline='middle';g.fillText(t,x+10,y+ph/2+1);
   c.toBlob(b=>b?res(b):rej(new Error('Bild konnte nicht erstellt werden')),'image/jpeg',.93)};im.onerror=()=>rej(new Error('Bild konnte nicht geladen werden'));im.src=postImg(q)})}
 async function sharePost(id){
   const q=cur.posts.find(x=>x.id===id),ok=document.getElementById('ok'+id);if(!q)return;
