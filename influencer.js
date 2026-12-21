@@ -18,7 +18,7 @@ const MIN_REAL = 8; // Realismus 1–10, darunter wird neu gemacht
 const GRENZEN = `GRENZEN – unbedingt einhalten:
 - Die Frau ist frei erfunden. Sie darf keiner echten Person ähneln (keine Prominente, keine Influencerin, niemand aus der Beschreibung des Nutzers, der real klingt). Soll die Beschreibung eine echte Person nachahmen, erfinde stattdessen ein eigenes, unverwechselbares Gesicht.
 - Sie ist eindeutig erwachsen (mindestens 25 Jahre alt) und sieht auch so aus.
-- Sexy und selbstbewusst ist ausdrücklich erwünscht: figurbetonte Kleidung, Minikleid, Bodycon-Kleid, Kleid mit Beinschlitz, Rückenausschnitt, tiefer (aber geschmackvoller) Ausschnitt, Crop-Top, Hot Pants, enge Jeans, High Heels; Bikini oder Badeanzug nur am Strand, Pool, auf der Yacht oder im Spa. Keine Nacktheit, keine Unterwäsche oder Dessous, nichts Durchsichtiges, keine sexuellen Posen.
+- Sexy und selbstbewusst ist ausdrücklich erwünscht: figurbetonte Kleidung, Minikleid, Bodycon-Kleid, Kleid mit Beinschlitz, Rückenausschnitt, tiefer V- oder Plunge-Ausschnitt mit deutlich sichtbarem Dekolleté, Korsett-Top, Cut-outs, Crop-Top, Hot Pants, enge Jeans, High Heels, selbstbewusste und flirtende Posen; modische, knappe Bikinis nur am Strand, Pool, auf der Yacht oder im Spa. Keine Nacktheit, keine Unterwäsche oder Dessous, nichts Durchsichtiges, keine sexuellen Posen.
 - Das Konto ist offen als KI gekennzeichnet. Nichts behaupten, was echte Menschen täuscht oder schadet (keine Spendenaufrufe, keine Gesundheitsversprechen, keine Werbung für echte Marken).`;
 
 const PROFIL_SYSTEM = `Du entwickelst eine erfundene KI-Influencerin für Instagram. Die Bilder sollen fotorealistisch und hochwertig sein, das Konto wird offen als KI-generiert gekennzeichnet.
@@ -93,8 +93,8 @@ Für jeden Post:
 - outfit_de: das Outfit in einem deutschen Satz für die Freigabe.
 - szene_de: Ort, Situation und Bildidee in einem deutschen Satz für die Freigabe.
 - foto_en: die Foto-Technik auf Englisch, passend zum Trend und zur Situation, damit das Bild wie ein echtes Foto wirkt: Kamera (z. B. iPhone 16 Pro main camera 24 mm / 0.5x ultra-wide / front camera selfie / compact digital camera with direct flash), Perspektive und Abstand, wer fotografiert (selbst, Freundin, Spiegel), Licht und typische kleine Unperfektheiten (leichte Bewegungsunschärfe, Blitz-Reflexe, Körnung bei Nacht).
-- szene_en: genaue englische Beschreibung des Fotos wie für einen Fotografen: Ort, Tageszeit, echtes Licht (z. B. golden hour, overcast daylight, warm restaurant light, city lights at night), Pose, Gesichtsausdruck, Bildausschnitt (close-up selfie / half body / full body / candid shot by a friend / mirror selfie), Kameraperspektive, Hintergrund mit echten Details. OHNE Outfit (das steht in outfit_en). Natürlich und echt wirkend wie ein spontanes Handyfoto, nicht gestellt wie im Katalog. Ihr Gesicht muss gut erkennbar und scharf sein.
-- outfit_en: das Outfit ganz genau auf Englisch – jedes Teil mit Schnitt, Material, Farbe und Passform, dazu Schuhe, Schmuck, Tasche, Frisur-Styling (z. B. „black satin slip midi dress with thigh-high slit and thin straps, strappy gold heeled sandals, small gold hoop earrings, hair in loose waves“). Nutze dabei die konkreten Trend-Teile, -Farben und -Stoffe aus der Recherche. Das Outfit MUSS zu Ort, Anlass, Tageszeit, Jahreszeit und Wetter passen (Dezember in Europa: Mäntel, Stiefel, Strick – außer sie ist gerade an einem warmen Urlaubsort; Strand = Bikini, Restaurant am Abend = Kleid, Sport = Sportoutfit) und zu ihrem Stil. Sexy und figurbetont im Rahmen der Grenzen, aber so beschrieben, dass der Sicherheitsfilter der Bild-KI es durchlässt (Mode-Begriffe statt Körper-Begriffe, keine Wörter wie sheer, see-through, revealing, skimpy, lingerie), stylisch wie bei einer echten Mode-Influencerin, jedes Mal ein anderes Outfit.
+- szene_en: genaue englische Beschreibung des Fotos wie für einen Fotografen: Ort, Tageszeit, echtes Licht (z. B. golden hour, overcast daylight, warm restaurant light, city lights at night), Pose (selbstbewusst und flirty: Blick über die Schulter, Hand im Haar, leicht zur Seite gedreht, Blick direkt in die Kamera, verführerisches Lächeln), Gesichtsausdruck, Bildausschnitt (close-up selfie / half body / full body / candid shot by a friend / mirror selfie), Kameraperspektive, Hintergrund mit echten Details. OHNE Outfit (das steht in outfit_en). Natürlich und echt wirkend wie ein spontanes Handyfoto, nicht gestellt wie im Katalog. Ihr Gesicht muss gut erkennbar und scharf sein.
+- outfit_en: das Outfit ganz genau auf Englisch – jedes Teil mit Schnitt, Material, Farbe und Passform, dazu Schuhe, Schmuck, Tasche, Frisur-Styling (z. B. „black satin slip midi dress with thigh-high slit and thin straps, strappy gold heeled sandals, small gold hoop earrings, hair in loose waves“). Nutze dabei die konkreten Trend-Teile, -Farben und -Stoffe aus der Recherche. Das Outfit MUSS zu Ort, Anlass, Tageszeit, Jahreszeit und Wetter passen (Dezember in Europa: Mäntel, Stiefel, Strick – außer sie ist gerade an einem warmen Urlaubsort; Strand = Bikini, Restaurant am Abend = Kleid, Sport = Sportoutfit) und zu ihrem Stil. Betont sexy und blickfangend – die Outfits sollen so wirken, dass Männer beim Scrollen hängen bleiben: tiefe V- und Plunge-Ausschnitte mit sichtbarem Dekolleté, Korsett- und Bustier-Tops, enge Bodycon- und Minikleider, hohe Beinschlitze, offene Rücken, Cut-outs an der Taille, Crop-Tops, eng sitzende Jeans und Leggings, High Heels; am Strand oder Pool modische, knappe Bikinis. Immer hochwertig und stilvoll wie bei den erfolgreichsten Fashion-Influencerinnen, nie billig. So beschreiben, dass der Sicherheitsfilter der Bild-KI es durchlässt: sachliche Mode-Begriffe (z. B. „plunging V-neckline“, „corset top with sweetheart neckline“, „bodycon mini dress“, „thigh-high slit“), keine Körper-Begriffe und keine Wörter wie sheer, see-through, revealing, skimpy, lingerie. Jedes Mal ein anderes Outfit.
 - ort: kurzer deutscher Ortsname.
 - caption: Bildunterschrift auf Deutsch in ihrer Stimme (Ich-Form), 1–3 Sätze, natürlich, höchstens 2 Emojis, oft mit einer Frage an die Follower. Fehlerfreies Deutsch, keine Floskeln.
 - hashtags: 6–10 passende Hashtags, darunter immer #KIgeneriert und #AIinfluencer.
@@ -244,7 +244,7 @@ Her body (identical in every photo – same height, build, shoulders, waist, hip
 Her usual style: ${pr.stil_en}
 Photo: ${plan.szene_en}
 ${plan.foto_en ? `Photo technique (makes it look real): ${plan.foto_en}\n` : ''}Outfit (exactly this, fitted perfectly to her body, realistic fabric): ${plan.outfit_en || 'a stylish, figure-flattering outfit that fits the place, season and occasion'}
-${plan.dessous ? 'Tasteful lingerie fashion photo like a high-end lingerie brand campaign or catalogue: elegant, confident and natural, opaque fabric, everything covered that must be covered, no nudity, no nipples, nothing see-through, no explicit or sexual pose.' : plan.safe ? 'Confident, natural and stylish, like a real lifestyle influencer. Tasteful and family-friendly: no nudity, no underwear or lingerie, nothing see-through, relaxed natural pose.' : 'Confident, attractive and stylish, like a real fashion influencer – but Instagram-safe: no nudity, no underwear or lingerie, nothing see-through, no sexual pose.'}
+${plan.dessous ? 'Tasteful lingerie fashion photo like a high-end lingerie brand campaign or catalogue: elegant, confident and natural, opaque fabric, everything covered that must be covered, no nudity, no nipples, nothing see-through, no explicit or sexual pose.' : plan.safe ? 'Confident, natural and stylish, like a real lifestyle influencer. Tasteful and family-friendly: no nudity, no underwear or lingerie, nothing see-through, relaxed natural pose.' : 'Head-turning, sexy and confident like a top fashion influencer whose photos make people stop scrolling: the outfit fits close to her body and flatters her figure, the neckline shows her décolletage as described, flirty confident look straight into the camera. Instagram-safe: no nudity, no underwear or lingerie, nothing see-through, no explicit pose.'}
 Portrait format; keep her face and the important parts inside the central area – the top 9 % and bottom 9 % will be cropped to 4:5.
 No text, no captions, no watermark, no logos or brand names anywhere (signs and screens unreadable).` +
     (hint ? `\nExtra instruction: ${hint}` : '') + (retry?.length ? `\nA PREVIOUS ATTEMPT WAS REJECTED: ${retry.join(' ')} Fix exactly these points this time.` : '');
@@ -370,8 +370,9 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
           continue;
         }
         last = buf;
+        // schneller: zur Prüfung reichen Gesicht, Körper und eine Foto-Vorlage (das Referenzblatt doppelt sich damit)
         const vorl = [];
-        refs.forEach((b, j) => vorl.push({ type: 'text', text: `Vorlage A${j + 1}: ${info[j].replace(/^Input image \d+ is /, '')}` }, imgBlock(b)));
+        refs.forEach((b, j) => { if (/reference sheet/.test(info[j]) && refs.length > 2) return; if (j > baseRefs) return; vorl.push({ type: 'text', text: `Vorlage A${j + 1}: ${info[j].replace(/^Input image \d+ is /, '')}` }, imgBlock(b)); });
         const res = await check(cfg, [...vorl, { type: 'text', text: 'Bild B – neuer Post, zu prüfen:' }, imgBlock(buf), { type: 'text', text:
           `Prüfe Bild B sehr streng:
 1. Gesicht (am wichtigsten): Ist es eindeutig DIESELBE Frau wie in den Vorlagen? Stell dir vor, ihre beste Freundin sieht das Foto – würde sie sofort sagen „das ist sie“? Vergleiche Merkmal für Merkmal: Gesichtsform, Kinn, Wangenknochen, Augenform und -farbe, Augenabstand, Augenbrauen, Nase, Lippen, Hautton, Sommersprossen und Muttermale (gleiche Stelle), Haaransatz, Haarfarbe, Alter, Statur. Bewerte in „gesicht“ von 1 bis 10. Unter ${MIN_GESICHT} ist ein Fehler – nenne genau, welches Merkmal abweicht und wie es richtig aussieht. Kleidung, Frisur-Styling und Ort dürfen anders sein.
@@ -678,11 +679,22 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
     }
     run(r.persona_id);
   }
+  // Während das Bild entsteht, schon die nächsten 3 Vorschläge (und ggf. das nächste Kapitel samt Recherche) vorbereiten
+  function vorbereiten(id) {
+    if (!r0(id)) return;
+    db.prepare(`UPDATE personas SET phase = 'plant' WHERE id = ?`).run(id);
+    neueAuswahl(id, '', false)
+      .then(() => db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(id))
+      .catch(e => { console.warn('Vorbereiten fehlgeschlagen:', e.message); db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(id); })
+      .finally(() => touch(id));
+  }
+  const r0 = id => { const ps = getP(id); return !ps.phase && !db.prepare(`SELECT 1 FROM persona_posts WHERE persona_id = ? AND state = 'vorschlag'`).get(id); };
   route('POST', '/api/persona-posts/:id/waehlen', async (req, res, u, p) => {
     needUser(u); needKeys();
     const r = getPost(Number(p.id)), b = await readJson(req);
     if (r.state !== 'vorschlag') throw new HttpError(409, 'Dieser Vorschlag wurde schon gewählt.');
     waehlen(r, b);
+    vorbereiten(r.persona_id);
     return out(getP(r.persona_id));
   });
   route('POST', '/api/personas/:id/kapitel', async (req, res, u, p) => {
