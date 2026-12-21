@@ -392,16 +392,21 @@ No other text anywhere, no names, no page numbers, no watermark, no signature, n
       (hint ? `\nExtra instruction: ${hint}` : '') + (retry?.length ? `\nA PREVIOUS ATTEMPT WAS REJECTED: ${retry.join(' ')} Fix exactly these points this time.` : '');
   }
 
-  // OpenAI verlangt bei neuen Bildern ein Modell: das neueste verfügbare gpt-image-Modell nehmen (ohne „mini“)
-  let imgModel = null, imgModelAt = 0;
+  // OpenAI verlangt bei neuen Bildern ein Modell: das neueste verfügbare gpt-image-Modell nehmen (ohne „mini“/„nano“).
+  // Bei gleicher Version „sunburst“ (detailreich) vor „flare“ (schnell). Ohne Modell-Liste: bekannte aktuelle Modelle der Reihe nach.
+  const KNOWN_IMG = ['gpt-image-2.6-sunburst', 'gpt-image-2.6-flare', 'gpt-image-2.5-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2'];
+  let imgModel = null, imgModelAt = 0, imgCands = KNOWN_IMG;
   async function defaultImageModel(cfg, base) {
     if (imgModel && Date.now() - imgModelAt < 864e5) return imgModel;
     let ids = [];
-    try { const r = await fetch(base + '/v1/models', { headers: { authorization: 'Bearer ' + cfg.openaiKey }, signal: AbortSignal.timeout(20000) }); const d = await r.json().catch(() => ({})); ids = (d.data || []).map(m => m.id); } catch {}
-    const ver = id => (id.match(/gpt-image-(\d+(?:\.\d+)?)/) || [])[1];
-    const cand = ids.filter(id => /^gpt-image-\d/.test(id) && !/mini|nano/.test(id) && !/\d{4}-\d{2}-\d{2}$/.test(id)).sort((a, b) => Number(ver(b)) - Number(ver(a)));
-    imgModel = cand[0] || 'gpt-image-1'; imgModelAt = Date.now();
-    console.log('Bild-Modell für Geschichten: ' + imgModel);
+    try { const r = await fetch(base + '/v1/models', { headers: { authorization: 'Bearer ' + cfg.openaiKey }, signal: AbortSignal.timeout(20000) }); const d = await r.json().catch(() => ({})); if (r.ok) ids = (d.data || []).map(m => m.id); } catch {}
+    const ver = id => Number((id.match(/gpt-image-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+    const rank = id => ver(id) * 10 + (/sunburst/.test(id) ? 2 : /flare/.test(id) ? 1 : 0);
+    const cand = ids.filter(id => /^gpt-image-\d/.test(id) && !/mini|nano/.test(id) && !/\d{4}-\d{2}-\d{2}$/.test(id)).sort((a, b) => rank(b) - rank(a));
+    imgCands = [...new Set([...cand, ...KNOWN_IMG])];
+    if (!cand.length) { console.warn('Bild-Modelle konnten nicht abgefragt werden, nehme ' + KNOWN_IMG[0]); return KNOWN_IMG[0]; } // nicht merken, beim nächsten Mal neu fragen
+    imgModel = cand[0]; imgModelAt = Date.now();
+    console.log('Bild-Modell: ' + imgModel);
     return imgModel;
   }
   async function openaiImage(cfg, prompt, refs, quality) {
@@ -415,9 +420,16 @@ No other text anywhere, no names, no page numbers, no watermark, no signature, n
     try {
       r = await send(); data = await r.json().catch(() => ({}));
       if (!r.ok && /input_fidelity/i.test(data?.error?.message || '')) { delete body.input_fidelity; r = await send(); data = await r.json().catch(() => ({})); }
-      if (!r.ok && !cfg.imageModel && body.model !== 'gpt-image-1' && /model/i.test((data?.error?.code || '') + ' ' + (data?.error?.message || ''))) {
-        console.warn(`Bild-Modell ${body.model} nicht nutzbar, nehme gpt-image-1: ${data?.error?.message || r.status}`);
-        imgModel = body.model = 'gpt-image-1'; r = await send(); data = await r.json().catch(() => ({}));
+      // Modell abgeschaltet oder nicht freigeschaltet (auch ein fest eingetragenes): nächstes aktuelles Modell probieren
+      const tried = new Set([body.model]);
+      while (!r.ok && /model/i.test((data?.error?.code || '') + ' ' + (data?.error?.message || '')) && !/verif/i.test(data?.error?.message || '')) {
+        const next = imgCands.find(m => !tried.has(m));
+        if (!next) break;
+        console.warn(`Bild-Modell ${body.model} nicht nutzbar (${data?.error?.message || r.status}), nehme ${next}`);
+        tried.add(next); body.model = next; if (edit) body.input_fidelity = 'high';
+        r = await send(); data = await r.json().catch(() => ({}));
+        if (!r.ok && /input_fidelity/i.test(data?.error?.message || '')) { delete body.input_fidelity; r = await send(); data = await r.json().catch(() => ({})); }
+        if (r.ok) { imgModel = next; imgModelAt = Date.now(); }
       }
     } catch { throw new AiError(504, 'Die Bild-KI hat nicht rechtzeitig geantwortet.'); }
     if (!r.ok) {
