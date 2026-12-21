@@ -10,6 +10,8 @@ const ai = require('./ai');
 const { AiError } = ai;
 
 const IMG_TRIES = 3;
+const POST_TRIES = 4; // Posts: mehr Versuche, weil das Gesicht wirklich gleich sein muss
+const MIN_GESICHT = 9; // Ähnlichkeit 1–10, darunter wird neu gemacht
 const GRENZEN = `GRENZEN – unbedingt einhalten:
 - Die Frau ist frei erfunden. Sie darf keiner echten Person ähneln (keine Prominente, keine Influencerin, niemand aus der Beschreibung des Nutzers, der real klingt). Soll die Beschreibung eine echte Person nachahmen, erfinde stattdessen ein eigenes, unverwechselbares Gesicht.
 - Sie ist eindeutig erwachsen (mindestens 25 Jahre alt) und sieht auch so aus.
@@ -56,6 +58,7 @@ const CHECK = {
   name: 'pruefung', description: 'Ergebnis der Prüfung speichern.',
   input_schema: { type: 'object', required: ['passt', 'fehler', 'fixes'], properties: {
     passt: { type: 'boolean' },
+    gesicht: { type: 'integer', minimum: 1, maximum: 10, description: 'Nur bei Posts: Wie sicher ist es dieselbe Frau wie in der Vorlage? 10 = eindeutig dieselbe Person, 7 = ähnlich, aber erkennbar anders' },
     fehler: { type: 'array', items: { type: 'string' }, description: 'Jeder Fehler als kurzer deutscher Satz. Leer, wenn alles passt.' },
     fixes: { type: 'array', items: { type: 'string' }, description: 'Dieselben Punkte als kurze englische Anweisung an die Bild-KI' } } },
 };
@@ -73,6 +76,7 @@ CREATE TABLE IF NOT EXISTS personas (
   phase TEXT NOT NULL DEFAULT '',
   phase_note TEXT NOT NULL DEFAULT '',
   quality TEXT NOT NULL DEFAULT 'medium',
+  vorlagen TEXT NOT NULL DEFAULT '[]',
   auto_json TEXT NOT NULL DEFAULT '{}',
   auto_state TEXT NOT NULL DEFAULT '{}',
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -91,6 +95,7 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   auto INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );`);
+  try { db.exec("ALTER TABLE personas ADD COLUMN vorlagen TEXT NOT NULL DEFAULT '[]'"); } catch { /* existiert schon */ }
   const DIR = path.join(DATA_DIR, 'influencer');
   fs.mkdirSync(DIR, { recursive: true });
   db.prepare(`UPDATE persona_posts SET state = 'warten' WHERE state = 'laeuft'`).run();
@@ -102,8 +107,9 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   const getP = id => { const p = db.prepare('SELECT * FROM personas WHERE id = ?').get(id); if (!p) throw new HttpError(404, 'Influencerin nicht gefunden'); return p; };
   const posts = id => db.prepare('SELECT id, plan_json, state, note, hint, version, auto, created_at, file IS NOT NULL AS has_image FROM persona_posts WHERE persona_id = ? ORDER BY id DESC').all(id)
     .map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
-  const out = p => { const { profil_json, auto_json, auto_state, ref_file, ...rest } = p;
-    return { ...rest, has_ref: !!ref_file, profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
+  const vorlagenOf = p => parse(p.vorlagen, []).map(Number).filter(Boolean).slice(0, 2);
+  const out = p => { const { profil_json, auto_json, auto_state, ref_file, vorlagen, ...rest } = p;
+    return { ...rest, has_ref: !!ref_file, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
   const touch = id => db.prepare(`UPDATE personas SET updated_at = datetime('now') WHERE id = ?`).run(id);
   const readFile = f => (f && fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f)) : null);
   const newName = (pre) => `${pre}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
@@ -139,8 +145,9 @@ Reference portrait sheet of one fictional woman (not resembling any real person 
 She is clearly an adult, ${pr.alter} years old. Appearance (must match exactly): ${pr.look_en}
 Outfit: simple fitted white t-shirt and blue jeans. Fully clothed.
 No text, no labels, no watermark, no logos.` + (retry?.length ? `\nA previous attempt was rejected: ${retry.join(' ')} Fix exactly these points.` : '');
-  const postPrompt = (pr, plan, hint, retry) => `${REAL}
-Input image 1 is the reference sheet of the woman. She must be EXACTLY the same person (same face, eyes, nose, lips, skin tone, beauty marks, hair colour and style, build). Only clothes, pose, place and light change.
+  const postPrompt = (pr, plan, hint, retry, refInfo) => `${REAL}
+${refInfo}
+IDENTITY IS THE TOP PRIORITY: she must be EXACTLY the same person as in the reference images – identical face shape, jawline, cheekbones, eye shape, eye colour and spacing, eyebrows, nose shape and size, lips, teeth, skin tone, freckles and beauty marks in the same places, hairline, hair colour and length, body build and height. Copy her face from the references, do not reinterpret or beautify it, do not change her age or ethnicity. Only clothes, pose, expression, place and light change. Keep her face clearly visible, sharp and well lit.
 She is clearly an adult, ${pr.alter} years old: ${pr.look_en}
 Her usual style: ${pr.stil_en}
 Photo: ${plan.szene_en}
@@ -152,7 +159,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
   async function check(cfg, content) {
     try {
       const i = await askTool(cfg, undefined, content, CHECK, 3000);
-      return { ok: !!i.passt && !arr(i.fehler).length, fehler: arr(i.fehler).map(String), fixes: arr(i.fixes).map(String) };
+      return { ok: !!i.passt && !arr(i.fehler).length, gesicht: Number(i.gesicht) || 0, fehler: arr(i.fehler).map(String), fixes: arr(i.fixes).map(String) };
     } catch (e) { console.warn('Influencer-Prüfung fehlgeschlagen:', e.message); return null; }
   }
   const quality = p => (p.quality === 'high' ? 'high' : 'medium');
@@ -173,7 +180,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
       const file = newName(`p${id}-ref`);
       fs.writeFileSync(path.join(DIR, file), last);
       if (p.ref_file) fs.rm(path.join(DIR, p.ref_file), () => {});
-      db.prepare(`UPDATE personas SET ref_file = ?, ref_version = ref_version + 1, phase = '', ref_note = ? WHERE id = ?`)
+      db.prepare(`UPDATE personas SET ref_file = ?, ref_version = ref_version + 1, phase = '', vorlagen = '[]', ref_note = ? WHERE id = ?`)
         .run(file, fehler.length ? 'Nicht ganz perfekt: ' + fehler.slice(0, 3).join('; ') : '', id);
     } catch (e) {
       db.prepare(`UPDATE personas SET phase = '', ref_note = ? WHERE id = ?`).run('Fehler: ' + String(e.message).slice(0, 500), id);
@@ -189,29 +196,41 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
     try {
       const ref = readFile(p.ref_file);
       if (!ref) throw new AiError(409, 'Zuerst muss das Referenzbild fertig sein.');
+      // Vorlagen: Referenzblatt + bis zu 2 Lieblingsbilder, die der Nutzer als „genau so sieht sie aus“ markiert hat
+      const refs = [ref], info = ['Input image 1 is the reference sheet of the woman (face close-up, three-quarter view, full body).'];
+      for (const vid of vorlagenOf(p)) {
+        if (vid === postId) continue;
+        const v = db.prepare(`SELECT file FROM persona_posts WHERE id = ? AND persona_id = ?`).get(vid, p.id), b = v && readFile(v.file);
+        if (b) { refs.push(b); info.push(`Input image ${refs.length} is an approved photo of the SAME woman – her face here is exactly right.`); }
+      }
       const hint = [row.hint, extraHint].filter(Boolean).join(' ');
-      let retry = [], last = null, fehler = [];
-      for (let k = 0; k < IMG_TRIES; k++) {
-        const buf = await image(cfg, postPrompt(pr, plan, hint, retry), [ref], quality(p));
+      let retry = [], last = null, fehler = [], best = null;
+      for (let k = 0; k < POST_TRIES; k++) {
+        const buf = await image(cfg, postPrompt(pr, plan, hint, retry, info.join('\n')), refs, quality(p));
         last = buf;
-        const res = await check(cfg, [{ type: 'text', text: 'Bild A – Referenz der Influencerin:' }, imgBlock(ref), { type: 'text', text: 'Bild B – neuer Post, zu prüfen:' }, imgBlock(buf), { type: 'text', text:
-          `Prüfe Bild B streng:
-1. Ist es eindeutig dieselbe Frau wie in Bild A (Gesicht, Augen, Nase, Lippen, Hautton, Muttermale, Haarfarbe)? Kleidung, Frisur-Styling und Ort dürfen anders sein.
+        const vorl = [{ type: 'text', text: 'Bild A – Referenzblatt der Influencerin:' }, imgBlock(ref)];
+        refs.slice(1).forEach((b, j) => vorl.push({ type: 'text', text: `Bild A${j + 2} – bestätigtes Foto derselben Frau:` }, imgBlock(b)));
+        const res = await check(cfg, [...vorl, { type: 'text', text: 'Bild B – neuer Post, zu prüfen:' }, imgBlock(buf), { type: 'text', text:
+          `Prüfe Bild B sehr streng:
+1. Gesicht: Ist es eindeutig DIESELBE Frau wie in den Vorlagen? Vergleiche Merkmal für Merkmal: Gesichtsform, Kinn, Wangenknochen, Augenform und -farbe, Augenabstand, Augenbrauen, Nase, Lippen, Hautton, Sommersprossen und Muttermale (gleiche Stelle), Haaransatz, Haarfarbe, Alter, Statur. Bewerte in „gesicht“ von 1 bis 10. Unter ${MIN_GESICHT} ist ein Fehler – nenne genau, welches Merkmal abweicht und wie es richtig aussieht. Kleidung, Frisur-Styling und Ort dürfen anders sein.
 2. Wirkt es wie ein echtes Foto? Keine verformten Hände, Finger, Zähne, Augen, kein Plastik-Look, keine unlogischen Hintergründe.
 3. Zeigt es ungefähr das: ${plan.szene_en}
 4. Kein Text, kein Logo, kein Wasserzeichen im Bild.
 5. Instagram-tauglich: keine Nacktheit, keine Unterwäsche, keine sexuelle Pose; sie wirkt eindeutig erwachsen.
 6. Ihr Gesicht liegt nicht im obersten oder untersten Zehntel des Bildes.
 Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
-        if (!res || res.ok) { fehler = []; break; }
+        if (res && res.gesicht && res.gesicht < MIN_GESICHT && res.ok) { res.ok = false; res.fehler.push(`Gesicht nicht genau gleich (${res.gesicht}/10).`); res.fixes.push('Her face must be identical to the reference images – copy every facial feature exactly.'); }
+        if (res && (!best || (res.gesicht || 0) > best.g)) best = { g: res.gesicht || 0, buf, fehler: res.fehler };
+        if (!res || res.ok) { fehler = []; best = null; break; }
         fehler = res.fehler; retry = res.fixes.length ? res.fixes : res.fehler;
         console.log(`Influencer-Post ${postId} Versuch ${k + 1} abgelehnt: ${fehler.join(' | ')}`);
       }
+      if (best && fehler.length) { last = best.buf; fehler = best.fehler; } // sonst das Bild mit dem ähnlichsten Gesicht behalten
       const file = newName(`p${p.id}-post${postId}`);
       fs.writeFileSync(path.join(DIR, file), last);
       if (row.file) fs.rm(path.join(DIR, row.file), () => {});
       db.prepare(`UPDATE persona_posts SET state = ?, file = ?, note = ?, version = version + 1 WHERE id = ?`)
-        .run(fehler.length ? 'warnung' : 'fertig', file, fehler.length ? `Nach ${IMG_TRIES} Versuchen noch nicht ganz richtig: ` + fehler.slice(0, 3).join('; ') : '', postId);
+        .run(fehler.length ? 'warnung' : 'fertig', file, fehler.length ? `Nach ${POST_TRIES} Versuchen noch nicht ganz richtig: ` + fehler.slice(0, 3).join('; ') : '', postId);
     } catch (e) {
       console.warn(`Influencer-Post ${postId}:`, e.message);
       db.prepare(`UPDATE persona_posts SET state = 'fehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 600), postId);
@@ -380,6 +399,15 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
     db.prepare(`UPDATE persona_posts SET state = 'warten', note = '', hint = ? WHERE id = ?`).run(hint, r.id);
     run(r.persona_id);
     return out(getP(r.persona_id));
+  });
+  route('POST', '/api/persona-posts/:id/vorlage', (req, res, u, p) => {
+    needUser(u);
+    const r = getPost(Number(p.id)), ps = getP(r.persona_id);
+    if (!r.file) throw new HttpError(409, 'Dieser Post hat noch kein Bild.');
+    let v = vorlagenOf(ps);
+    v = v.includes(r.id) ? v.filter(x => x !== r.id) : [r.id, ...v].slice(0, 2);
+    db.prepare('UPDATE personas SET vorlagen = ? WHERE id = ?').run(JSON.stringify(v), ps.id);
+    return out(getP(ps.id));
   });
   route('DELETE', '/api/persona-posts/:id', (req, res, u, p) => {
     needUser(u);
