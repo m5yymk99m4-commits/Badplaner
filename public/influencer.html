@@ -207,9 +207,9 @@ async function viewList(){
     catch(x){nw.innerHTML=keep;viewList().then(()=>{$('err').textContent=x.message;$('err').scrollIntoView({block:'center'})})}}}
 
 /* ---------- Eine Influencerin ---------- */
-const PHASE={kapitel:'Die KI plant das nächste Kapitel ihres Lebens und recherchiert echte Orte und Aktivitäten (1–3 Minuten) …',trends:'Die KI recherchiert aktuelle Mode- und Instagram-Trends im Netz (1–3 Minuten) …',profil:'Die KI entwirft Aussehen, Persönlichkeit und Bio …',referenz:'Referenzbild, Gesicht und Körper entstehen (mit Prüfung, 3–6 Minuten) …',plant:'Die KI schreibt 3 Vorschläge für heute …'};
+const PHASE={stimme:'Ihre Stimme wird erstellt und einmal getestet (1–2 Minuten) …',kapitel:'Die KI plant das nächste Kapitel ihres Lebens und recherchiert echte Orte und Aktivitäten (1–3 Minuten) …',trends:'Die KI recherchiert aktuelle Mode- und Instagram-Trends im Netz (1–3 Minuten) …',profil:'Die KI entwirft Aussehen, Persönlichkeit und Bio …',referenz:'Referenzbild, Gesicht und Körper entstehen (mit Prüfung, 3–6 Minuten) …',plant:'Die KI schreibt 3 Vorschläge für heute …'};
 const STATE={warten:'Wartet …',laeuft:'Foto entsteht …',fertig:'',warnung:'Bitte prüfen',fehler:'Fehler'};
-const busyNow=()=>!!cur&&(!!cur.phase&&cur.phase!=='fehler'||cur.running||cur.posts.some(q=>q.state==='warten'||q.state==='laeuft'));
+const busyNow=()=>!!cur&&(!!cur.phase&&cur.phase!=='fehler'||cur.running||cur.posts.some(q=>q.state==='warten'||q.state==='laeuft')||(cur.reels||[]).some(r=>r.state==='warten'||r.state==='laeuft'));
 async function viewPersona(id,keep){const y=scrollY;cur=await api('/api/personas/'+id);render();if(keep)scrollTo(0,y);poll()}
 function trendCard(p){const T=p.trends||{};
   if(!T.mode||!T.mode.length)return `<h2>Aktuelle Trends</h2><div class="card"><p style="margin:0">Noch keine Trends recherchiert. Das passiert beim ersten Vorschlag automatisch – oder jetzt:</p><div class="acts"><button class="btn ghost sm" id="trnew" ${p.phase?'disabled':''}>🔎 Trends im Netz recherchieren</button></div></div>`;
@@ -239,6 +239,22 @@ function vorschlaege(p,working){const v=p.posts.filter(q=>q.state==='vorschlag')
     <label>Foto-Technik</label><textarea data-q="${q.id}" data-k="foto_en" style="min-height:70px">${esc(Q.foto_en||'')}</textarea></details>
    <div class="acts" style="margin-top:0"><button class="btn sm" data-frei="${q.id}">✓ Diesen nehmen</button></div></div>`}).join('')}</div>
   <div class="acts"><button class="btn ghost" id="neu3" ${working?'disabled':''}>↻ 3 andere Vorschläge</button></div>`}
+function stimmeCard(p,working){const S=p.stimme||{};
+  if(!p.has_fal)return `<h2>🎙 Stimme</h2><div class="card"><p style="margin:0">Für Stimme und sprechende Reels braucht es den fal.ai-Schlüssel (unter „KI“).</p></div>`;
+  return `<h2>🎙 Stimme</h2><div class="card">${S.hat?`<p style="margin:0">${esc(S.kurz||'Ihre eigene Stimme')}</p>${S.probe?`<audio controls preload="none" src="/api/persona-voice/${p.id}?v=${encodeURIComponent(S.at||'')}" style="width:100%;margin-top:8px"></audio>`:''}`:'<p style="margin:0">Leni bekommt eine <b>eigene, erfundene Stimme</b>, die in allen Reels gleich bleibt. Einmalig ca. 3 $.</p>'}
+   <details ${S.hat?'':'open'}><summary>${S.hat?'Andere Stimme erstellen':'Stimme erstellen'}</summary><label for="stw">Wie soll sie klingen? <span class="muted" style="font-weight:500">(optional)</span></label><textarea id="stw" style="min-height:60px" placeholder="z. B. warm, leicht rauchig, entspannt, ein bisschen frech, leichter hessischer Einschlag"></textarea>
+   <div class="acts"><button class="btn ${S.hat?'ghost ':''}sm" id="stgo" ${working?'disabled':''}>🎙 ${S.hat?'Neue Stimme erstellen':'Stimme erstellen'}</button></div>${S.hat?'<p class="hint">Eine neue Stimme ersetzt die alte – alte Reels behalten ihre Stimme.</p>':''}</details></div>`}
+function reelsCard(p){const R=p.reels||[];if(!R.length)return '';
+  const ST={text:'Text prüfen',warten:'Wartet …',laeuft:'Video entsteht (2–6 Minuten) …',fertig:'',fehler:'Fehler'};
+  return `<h2>🎬 Reels</h2><div class="posts">${R.map(r=>`<div class="pp" id="r${r.id}">
+   ${r.has_video?`<video controls playsinline preload="metadata" src="/api/persona-reel-video/${r.id}?v=${encodeURIComponent(r.created_at+r.state)}" style="width:100%;border-radius:12px;background:#000"></video>`:r.state==='laeuft'||r.state==='warten'?`<div class="busy"><span class="spin sm"></span><span>${ST[r.state]}</span></div>`:''}
+   ${r.state==='text'||r.state==='fehler'||r.state==='fertig'?`<label style="margin:4px 0 0">Was sie sagt</label><textarea data-reel="${r.id}" style="min-height:90px">${esc(r.skript)}</textarea>`:`<p class="small" style="margin:0">„${esc(r.skript)}“</p>`}
+   ${r.note?`<div class="note ${r.state==='fehler'?'bad':''}">${esc(r.note)}</div>`:''}
+   <div class="acts" style="margin-top:0">${r.state==='text'?`<button class="btn sm" data-rstart="${r.id}">🎬 Reel erstellen (ca. 1,50–2 $)</button>`:''}
+    ${r.has_video?`<button class="btn sm" data-rshare="${r.id}">Video teilen / speichern</button>`:''}
+    ${r.state==='fertig'||r.state==='fehler'?`<button class="btn ghost sm" data-rstart="${r.id}">Neu erstellen</button>`:''}
+    ${r.state==='laeuft'||r.state==='warten'?'':`<button class="btn warn sm" data-rdel="${r.id}">Löschen</button>`}</div>
+   <p class="ok" id="rok${r.id}"></p></div>`).join('')}</div>`}
 function lebenCard(p,working){const L=p.leben||{},K=L.kapitel,B=L.basis||{};
   const basis=`<details><summary>Wohnort &amp; Beruf</summary><label>Wohnort</label><input id="wohnort" value="${esc(B.wohnort||'')}" placeholder="z. B. Frankfurt am Main"><label>Beruf</label><input id="beruf" value="${esc(B.beruf||'')}" placeholder="z. B. Autoverkäuferin"><p class="hint">Leer lassen = die KI legt es beim ersten Kapitel fest.</p><div class="acts"><button class="btn ghost sm" id="basissave">Speichern</button></div></details>`;
   const wunsch=`<details><summary>Nächstes Kapitel selbst bestimmen</summary><textarea id="kapw" style="min-height:64px" placeholder="z. B. Zwei Wochen Urlaub in Thailand (Krabi, Koh Lanta) · Wochenende in Paris · Zurück im Autohaus">${esc(L.wunsch||'')}</textarea><div class="acts"><button class="btn ghost sm" id="kapjetzt" ${working?'disabled':''}>Jetzt starten</button><button class="btn ghost sm" id="kapspaeter" ${working?'disabled':''}>Als Nächstes</button></div>${L.wunsch?`<p class="hint">Vorgemerkt: ${esc(L.wunsch)}</p>`:''}</details>`;
@@ -286,7 +302,7 @@ function render(){
      <div class="acts"><button class="btn" id="psave">Profil speichern</button></div></details></div></div></div>`:''}
 
   ${p.has_ref&&!p.posts.length&&!working?`<div class="legal" style="margin-top:16px"><b>Schritt 2:</b> Gefällt dir ihr Gesicht? Dann tipp unten auf „Neues Bild“ – du bekommst 3 Vorschläge zur Auswahl. Wenn nicht: „Neues Gesicht“ oder oben schreiben, was anders sein soll.</div>`:''}
-  ${p.has_ref?`${lebenCard(p,working)}<h2>Neues Bild</h2><div class="card"><p style="margin:0 0 4px">Du bekommst <b>3 Vorschläge</b> für ihren nächsten Post – passend zu dem, was gerade in ihrem Leben passiert, mit aktuellen Trends. Du wählst einen, dann entsteht das Bild.</p>
+  ${p.has_ref?`${lebenCard(p,working)}${stimmeCard(p,working)}<h2>Neues Bild</h2><div class="card"><p style="margin:0 0 4px">Du bekommst <b>3 Vorschläge</b> für ihren nächsten Post – passend zu dem, was gerade in ihrem Leben passiert, mit aktuellen Trends. Du wählst einen, dann entsteht das Bild.</p>
    <label for="idee">Wunsch für heute <span class="muted" style="font-weight:500">(optional)</span></label><textarea id="idee" placeholder="z. B. abends beim Essen, mit Freundin, Selfie im Spiegel"></textarea>
    <label class="check"><input type="checkbox" id="dess" ${p.dessous?'checked':''} ${p.has_fal?'':'disabled'}> Ab und zu Dessous-Posts (Mode-Katalog-Stil, ohne Nacktheit)</label>
    <p class="hint">${p.has_fal?'Instagram zeigt solche Fotos Nicht-Followern seltener – sparsam einsetzen.':'Nur mit FLUX möglich – zuerst unter „KI“ den fal.ai-Schlüssel eintragen.'}</p>
@@ -307,6 +323,7 @@ function render(){
     <p class="hint">${a.freigabe!==false?'Jeden Tag kommt ein neuer Vorschlag mit aktuellen Trends – du gibst ihn frei, dann entsteht das Bild.':'Die Posts landen hier fertig zum Teilen.'} Veröffentlichen musst du selbst.</p></div>`:''}
 
 
+  ${reelsCard(p)}
   ${p.posts.some(q=>q.state!=='vorschlag')?`<h2>Posts</h2><p class="hint" style="margin-top:-4px">Jedes Foto wird mit Gesichts- und Körper-Vorlage, Referenzblatt und den besten bisherigen Fotos gemacht und streng verglichen (Gesicht mind. 9/10, Figur mind. 8/10, Realismus mind. 8/10). Noch genauer: 1–2 perfekte Fotos mit „☆ Genau so – als Vorlage“ markieren.</p><div class="posts">${p.posts.filter(q=>q.state!=='vorschlag').map(q=>{const Q=q.plan||{};
     const badge=q.state==='warnung'?`<div class="badge warn">${STATE.warnung}</div>`:q.state==='fehler'?`<div class="badge bad">${STATE.fehler} – Grund steht unten</div>`:(q.state==='warten'||q.state==='laeuft')&&q.has_image?`<div class="badge"><span class="spin sm"></span> ${STATE[q.state]}</div>`:'';
     const lk=q.state==='laeuft'||q.state==='warten';
@@ -318,6 +335,7 @@ function render(){
      ${q.note?`<div class="note ${q.state==='fehler'?'bad':''}">${esc(q.note)}</div>`:''}
      <div class="acts" style="margin-top:0">${q.has_image?`<button class="btn sm" data-share="${q.id}">Bild + Text teilen</button>`:''}
       <button class="btn ghost sm" data-qsave="${q.id}">Text speichern</button>
+      ${q.has_image&&!lk&&p.stimme&&p.stimme.hat?`<button class="btn ghost sm" data-reel-neu="${q.id}">🎬 Reel mit Stimme</button>`:''}
       ${q.has_image&&!lk?`<button class="btn ghost sm" data-stil="${q.id}">${p.stil_post===q.id?'📷 Foto-Look entfernen':'📷 So soll jedes Foto aussehen'}</button>`:''}
       ${q.has_image&&!lk?`<button class="btn ghost sm" data-vorl="${q.id}">${p.vorlagen.includes(q.id)?'★ Vorlage entfernen':'☆ Genau so – als Vorlage'}</button>`:''}
       ${lk?'':`<button class="btn ghost sm" data-redo="${q.id}">${q.has_image?'Neu':'Erstellen'}</button><button class="btn ghost sm" data-hint="${q.id}">Mit Wunsch …</button><button class="btn warn sm" data-del="${q.id}">Löschen</button>`}</div>
@@ -358,6 +376,11 @@ function bind(){
   app.querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>{const t=prompt('Was soll an diesem Foto anders sein?\n(z. B. „lacht in die Kamera“, „rotes Kleid“, „bei Sonnenuntergang“)');if(t&&t.trim())act(()=>api(`/api/persona-posts/${b.dataset.hint}/redo`,'POST',{hinweis:t.trim()}))});
   app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicher?';return}act(()=>api('/api/persona-posts/'+b.dataset.del,'DELETE'))});
   app.querySelectorAll('[data-zoom]').forEach(el=>el.onclick=()=>{const q=cur.posts.find(x=>x.id===+el.dataset.zoom);if(!q||!q.has_image)return;$('dimg').src=postImg(q);$('dlg').showModal()});
+  $('stgo')&&($('stgo').onclick=()=>act(()=>api(`/api/personas/${cur.id}/stimme`,'POST',{wunsch:$('stw').value.trim()})));
+  app.querySelectorAll('[data-reel-neu]').forEach(b=>b.onclick=()=>{b.disabled=true;b.textContent='Claude schreibt den Text …';act(async()=>{const r=await api(`/api/persona-posts/${b.dataset.reelNeu}/reel`,'POST',{});setTimeout(()=>{const e=document.querySelector('[data-reel]');e&&e.scrollIntoView({block:'center'})},50);return r})});
+  app.querySelectorAll('[data-rstart]').forEach(b=>b.onclick=()=>{const ta=app.querySelector(`[data-reel="${b.dataset.rstart}"]`);act(()=>api(`/api/persona-reels/${b.dataset.rstart}/start`,'POST',{skript:ta?ta.value:''}))});
+  app.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicher?';return}act(()=>api('/api/persona-reels/'+b.dataset.rdel,'DELETE'))});
+  app.querySelectorAll('[data-rshare]').forEach(b=>b.onclick=()=>shareReel(+b.dataset.rshare));
   app.querySelectorAll('[data-stil]').forEach(b=>b.onclick=()=>{b.disabled=true;b.textContent='Claude analysiert den Look …';act(()=>api(`/api/persona-posts/${b.dataset.stil}/stil`,'POST'))});
   app.querySelectorAll('[data-vorl]').forEach(b=>b.onclick=()=>act(()=>api(`/api/persona-posts/${b.dataset.vorl}/vorlage`,'POST')));
   app.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>sharePost(+b.dataset.share));
@@ -372,6 +395,12 @@ function labeled(q){return new Promise((res,rej)=>{const im=new Image();im.onloa
   g.fillStyle='rgba(0,0,0,.32)';g.beginPath();g.roundRect?g.roundRect(x,y,pw,ph,10):g.rect(x,y,pw,ph);g.fill();
   g.fillStyle='rgba(255,255,255,.9)';g.textBaseline='middle';g.fillText(t,x+10,y+ph/2+1);
   c.toBlob(b=>b?res(b):rej(new Error('Bild konnte nicht erstellt werden')),'image/jpeg',.93)};im.onerror=()=>rej(new Error('Bild konnte nicht geladen werden'));im.src=postImg(q)})}
+async function shareReel(id){const ok=document.getElementById('rok'+id);ok.textContent='Wird vorbereitet …';
+  try{const r=await fetch('/api/persona-reel-video/'+id,{credentials:'same-origin'});if(!r.ok)throw new Error('Video konnte nicht geladen werden');
+    const name=(cur.profil.name||'reel').toLowerCase().replace(/[^a-z0-9äöüß]+/g,'-')+'-reel-'+id+'.mp4',file=new File([await r.blob()],name,{type:'video/mp4'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});ok.textContent='Geteilt ✓ – bei Instagram „KI-Info“ einschalten.'}catch(e){ok.textContent=e.name==='AbortError'?'':'Teilen hat nicht geklappt: '+e.message}}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();ok.textContent='Video gespeichert ✓'}
+  }catch(x){ok.textContent=x.message}}
 async function sharePost(id){
   const q=cur.posts.find(x=>x.id===id),ok=document.getElementById('ok'+id);if(!q)return;
   const f=app.querySelector(`[data-q="${id}"][data-k="caption"]`).value.trim()+'\n\n'+app.querySelector(`[data-q="${id}"][data-k="hashtags"]`).value.trim();
@@ -388,7 +417,7 @@ function stopPoll(){clearTimeout(timer);timer=null}
 function poll(){stopPoll();if(!busyNow())return;timer=setTimeout(async()=>{
   if(!cur||!location.hash.startsWith('#/i/'+cur.id))return;
   try{const s=await api('/api/personas/'+cur.id);
-    const changed=JSON.stringify([s.phase,s.ref_version,s.running,s.posts.map(q=>[q.id,q.state,q.version])])!==JSON.stringify([cur.phase,cur.ref_version,cur.running,cur.posts.map(q=>[q.id,q.state,q.version])]);
+    const sig=x=>JSON.stringify([x.phase,x.ref_version,x.running,x.posts.map(q=>[q.id,q.state,q.version]),(x.reels||[]).map(r=>[r.id,r.state])]);const changed=sig(s)!==sig(cur);
     if(changed&&!document.activeElement?.matches('input,textarea,select')){cur=s;const y=scrollY;render();scrollTo(0,y)}}catch(e){}
   poll()},5000)}
 document.getElementById('dclose').onclick=()=>document.getElementById('dlg').close();

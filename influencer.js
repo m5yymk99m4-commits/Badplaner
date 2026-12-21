@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ai = require('./ai');
-const { falImage } = require('./fal');
+const { falImage, falVoiceDesign, falSpeech, falVoiceClone, falTalkingVideo } = require('./fal');
+const { spawn } = require('node:child_process');
 const { AiError } = ai;
 
 const IMG_TRIES = 3;
@@ -174,12 +175,23 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   try { db.exec("ALTER TABLE personas ADD COLUMN trends_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
   try { db.exec("ALTER TABLE personas ADD COLUMN leben_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE personas ADD COLUMN stil_post INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
+  try { db.exec("ALTER TABLE personas ADD COLUMN stimme_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
+  db.exec(`CREATE TABLE IF NOT EXISTS persona_reels (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    persona_id INTEGER NOT NULL REFERENCES personas(id) ON DELETE CASCADE,
+    post_id INTEGER NOT NULL,
+    skript TEXT NOT NULL DEFAULT '',
+    bewegung TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT 'text',
+    file TEXT, note TEXT NOT NULL DEFAULT '', gelabelt INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+  db.prepare(`UPDATE persona_reels SET state = 'fehler', note = 'Unterbrochen (Server-Neustart). Bitte noch einmal starten.' WHERE state IN ('warten','laeuft')`).run();
   try { db.exec('ALTER TABLE persona_posts ADD COLUMN wahl INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE persona_posts ADD COLUMN score INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   const DIR = path.join(DATA_DIR, 'influencer');
   fs.mkdirSync(DIR, { recursive: true });
   db.prepare(`UPDATE persona_posts SET state = 'warten' WHERE state = 'laeuft'`).run();
-  db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE phase IN ('profil','plant','trends','kapitel')`).run();
+  db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE phase IN ('profil','plant','trends','kapitel','stimme')`).run();
   db.prepare(`UPDATE personas SET phase = '', ref_note = 'Unterbrochen (Server-Neustart). Bitte neu erstellen.' WHERE phase = 'referenz'`).run();
 
   const AUTO_DEF = { an: false, proTag: 1, zeiten: ['18:00'], maxBilder: 10, freigabe: true };
@@ -188,14 +200,16 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   const posts = id => db.prepare('SELECT id, plan_json, state, note, hint, version, auto, score, wahl, created_at, file IS NOT NULL AS has_image FROM persona_posts WHERE persona_id = ? ORDER BY id DESC').all(id)
     .map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
   const vorlagenOf = p => parse(p.vorlagen, []).map(Number).filter(Boolean).slice(0, 2);
-  const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, vorlagen, trends_json, leben_json, ...rest } = p;
-    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
+  const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, vorlagen, trends_json, leben_json, stimme_json, ...rest } = p;
+    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), stimme: (({ voiceId, ...x }) => ({ ...x, hat: !!voiceId }))(parse(stimme_json, {})), reels: db.prepare('SELECT id, post_id, skript, bewegung, state, note, gelabelt, created_at, file IS NOT NULL AS has_video FROM persona_reels WHERE persona_id = ? ORDER BY id DESC').all(p.id), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
   const touch = id => db.prepare(`UPDATE personas SET updated_at = datetime('now') WHERE id = ?`).run(id);
   const readFile = f => (f && fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f)) : null);
   const newName = (pre) => `${pre}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
   const s = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const arr = v => (Array.isArray(v) ? v : []);
 
+  // für Routen, die direkt antworten: KI-Fehler als lesbare Meldung statt „Serverfehler“
+  const askToolHttp = (...a) => askTool(...a).catch(e => { throw new HttpError(e.status && e.status < 600 ? e.status : 502, e.message || 'Die KI hat einen Fehler gemeldet.'); });
   async function askTool(cfg, system, content, tool, maxTokens = 8000) {
     const messages = [{ role: 'user', content }];
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -819,7 +833,7 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
       return out(getP(ps.id));
     }
     const buf = readFile(r.file);
-    const i = await askTool(aiConfig(), undefined, [imgBlock(buf), { type: 'text', text:
+    const i = await askToolHttp(aiConfig(), undefined, [imgBlock(buf), { type: 'text', text:
       `Dieses Foto einer (KI-)Influencerin wirkt absolut echt – wie ein reales Handyfoto. Beschreibe auf Englisch sehr genau NUR den fotografischen Look, damit eine Bild-KI künftig jedes Foto genauso echt aussehen lässt: Kamera und Objektiv-Wirkung (z. B. smartphone main camera, focal length feel), wer fotografiert und aus welcher Höhe/Entfernung, Bildausschnitt, Schärfentiefe (wie scharf ist der Hintergrund), Lichtquellen und Lichtqualität, Blitz ja/nein, Weißabgleich und Farben, Kontrast und HDR-Wirkung, Schärfe, Rauschen/Körnung, Hautdarstellung, Natürlichkeit von Pose und Ausdruck, typische kleine Unperfektheiten. NICHT beschreiben: Person, Gesicht, Ort, Outfit. Speichere mit dem Werkzeug „fotolook“.` }], STIL_TOOL, 2000);
     pr.foto_stil_en = s(i.foto_stil_en, 1500); pr.foto_stil_de = s(i.kurz_de, 300);
     db.prepare('UPDATE personas SET stil_post = ?, profil_json = ? WHERE id = ?').run(r.id, JSON.stringify(pr), ps.id);
@@ -841,6 +855,148 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
     if (r.file) fs.rm(path.join(DIR, r.file), () => {});
     db.prepare('DELETE FROM persona_posts WHERE id = ?').run(r.id);
     return out(getP(r.persona_id));
+  });
+
+  // ---------- Stimme und sprechende Reels ----------
+  const STIMME_TOOL = { name: 'stimme', description: 'Die Stimme beschreiben.', input_schema: { type: 'object', required: ['prompt_en', 'probe_de', 'kurz_de'], properties: {
+    prompt_en: { type: 'string', description: 'Englische Beschreibung der Stimme für eine Stimm-KI: Alter, Klangfarbe, Tonhöhe, Tempo, Ausstrahlung, Akzent (deutsche Muttersprachlerin), Sprechweise wie in Instagram-Stories. Frei erfunden, keine echte Person nachahmen.' },
+    probe_de: { type: 'string', description: 'Deutscher Probetext in ihrer Art, 200–350 Zeichen, natürlich und lebendig' },
+    kurz_de: { type: 'string', description: 'Ein deutscher Satz: wie die Stimme klingt' } } } };
+  const SKRIPT_TOOL = { name: 'reel', description: 'Das Reel speichern.', input_schema: { type: 'object', required: ['skript', 'bewegung_en'], properties: {
+    skript: { type: 'string', description: 'Was sie sagt: Deutsch, Ich-Form, gesprochene Umgangssprache wie in einer Instagram-Story, 25–40 Wörter (ca. 10–15 Sekunden), starker erster Satz als Hook, endet mit einer Frage oder einem Augenzwinkern. Keine Emojis, keine Hashtags, Zahlen ausgeschrieben.' },
+    bewegung_en: { type: 'string', description: 'Englisch: wie sie sich beim Sprechen bewegt (natürlich, wie eine echte Story: leichte Kopfbewegungen, Lächeln, Blinzeln, Blick in die Kamera, evtl. Haare zurückstreichen)' } } } };
+  const stimmeOf = id => parse(getP(id).stimme_json, {});
+  async function stimmeErstellen(id, wunsch) {
+    const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig(), l = lebenOf(id);
+    const i = await askTool(cfg, 'Du entwirfst die Stimme einer erfundenen KI-Influencerin. Speichere mit dem Werkzeug „stimme“.',
+      `Sie: ${pr.name}, ${pr.alter} Jahre. ${pr.kurz || ''} ${pr.persoenlichkeit || ''} Wohnort: ${l.basis?.wohnort || ''}.\n${wunsch ? `Wunsch für die Stimme: ${wunsch}\n` : ''}Die Stimme soll warm, sympathisch und ein bisschen sexy wirken und perfekt zu ihr passen. Sie ist frei erfunden und darf keiner echten Person ähneln.`, STIMME_TOOL, 2000);
+    const v = await falVoiceDesign(cfg, s(i.prompt_en, 1500), s(i.probe_de, 500));
+    // Stimme sofort einmal benutzen, damit fal.ai/MiniMax sie dauerhaft behält
+    let probe = v.preview;
+    try { const sp = await falSpeech(cfg, v.voiceId, s(i.probe_de, 500)); probe = sp.buf; } catch (e) { console.warn('Stimm-Test:', e.message); }
+    const DIRV = path.join(DIR, 'voice'); fs.mkdirSync(DIRV, { recursive: true });
+    const file = `p${id}-voice-${Date.now()}.mp3`;
+    if (probe) fs.writeFileSync(path.join(DIRV, file), probe);
+    const alt = stimmeOf(id); if (alt.probe) fs.rm(path.join(DIRV, alt.probe), () => {});
+    db.prepare('UPDATE personas SET stimme_json = ? WHERE id = ?').run(JSON.stringify({ voiceId: v.voiceId, prompt_en: s(i.prompt_en, 1500), kurz: s(i.kurz_de, 300), probe: probe ? file : null, at: new Date().toISOString() }), id);
+  }
+  // KI-Kennzeichnung ins Video brennen (klein, halbtransparent, unten rechts) – braucht ffmpeg im Server
+  const FONTS = ['/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/ttf-dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'];
+  function labelVideo(inFile, outFile) {
+    return new Promise(resolve => {
+      const font = FONTS.find(f => fs.existsSync(f));
+      const dt = `drawtext=${font ? `fontfile=${font}:` : ''}text='KI-generiert':fontsize=h*0.019:fontcolor=white@0.9:box=1:boxcolor=black@0.32:boxborderw=8:x=w-tw-28:y=h-th-28`;
+      const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', inFile, '-vf', dt, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', outFile]);
+      let err = ''; ff.stderr.on('data', d => { err += d; });
+      ff.on('error', () => resolve(false));
+      ff.on('close', code => { if (code !== 0) console.warn('ffmpeg:', err.slice(0, 300)); resolve(code === 0); });
+    });
+  }
+  const reelBusy = new Set();
+  async function reelMachen(reelId) {
+    const rl = db.prepare('SELECT * FROM persona_reels WHERE id = ?').get(reelId);
+    if (!rl || reelBusy.has(reelId)) return;
+    reelBusy.add(reelId);
+    db.prepare(`UPDATE persona_reels SET state = 'laeuft', note = '' WHERE id = ?`).run(reelId);
+    try {
+      const cfg = aiConfig(), st = stimmeOf(rl.persona_id);
+      if (!st.voiceId) throw new AiError(409, 'Zuerst ihre Stimme erstellen.');
+      const post = db.prepare('SELECT file FROM persona_posts WHERE id = ?').get(rl.post_id), img = post && readFile(post.file);
+      if (!img) throw new AiError(409, 'Das Foto zu diesem Reel fehlt.');
+      let sp;
+      try { sp = await falSpeech(cfg, st.voiceId, rl.skript); }
+      catch (e) { // Stimm-ID nicht mehr gültig: aus der gespeicherten Probe neu anlegen
+        const probe = st.probe && fs.existsSync(path.join(DIR, 'voice', st.probe)) ? fs.readFileSync(path.join(DIR, 'voice', st.probe)) : null;
+        if (!probe || e.status === 402) throw e;
+        console.warn('Stimme neu anlegen:', e.message);
+        st.voiceId = await falVoiceClone(cfg, probe);
+        db.prepare('UPDATE personas SET stimme_json = ? WHERE id = ?').run(JSON.stringify(st), rl.persona_id);
+        sp = await falSpeech(cfg, st.voiceId, rl.skript);
+      }
+      const vid = await falTalkingVideo(cfg, img, sp.url, `She talks naturally and casually straight into the phone camera like in an Instagram story, ${rl.bewegung || 'small natural head movements, blinking, warm smile'}. Real smartphone video, natural lighting, realistic skin and teeth, steady handheld framing.`);
+      const DIRR = path.join(DIR, 'reels'); fs.mkdirSync(DIRR, { recursive: true });
+      const roh = path.join(DIRR, `r${reelId}-roh-${Date.now()}.mp4`), fertig = path.join(DIRR, `r${reelId}-${Date.now()}.mp4`);
+      fs.writeFileSync(roh, vid.buf);
+      const ok = await labelVideo(roh, fertig);
+      if (ok) fs.rm(roh, () => {}); else fs.renameSync(roh, fertig);
+      if (rl.file) fs.rm(path.join(DIRR, rl.file), () => {});
+      db.prepare(`UPDATE persona_reels SET state = 'fertig', file = ?, gelabelt = ?, note = ? WHERE id = ?`)
+        .run(path.basename(fertig), ok ? 1 : 0, ok ? '' : 'Die KI-Kennzeichnung konnte nicht ins Video gesetzt werden – beim Posten unbedingt „KI-Info“ einschalten.', reelId);
+    } catch (e) {
+      console.warn(`Reel ${reelId}:`, e.message);
+      db.prepare(`UPDATE persona_reels SET state = 'fehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 600), reelId);
+    } finally { reelBusy.delete(reelId); touch(rl.persona_id); }
+  }
+  const getReel = id => { const r = db.prepare('SELECT * FROM persona_reels WHERE id = ?').get(id); if (!r) throw new HttpError(404, 'Reel nicht gefunden'); return r; };
+  const needFal = () => { if (!aiConfig().falKey) throw new HttpError(400, 'Für Stimme und Reels braucht es den fal.ai-Schlüssel. Ein Admin kann ihn unter „KI“ eintragen.'); };
+
+  route('POST', '/api/personas/:id/stimme', async (req, res, u, p) => {
+    needUser(u); needKeys(); needFal();
+    const ps = getP(Number(p.id)), b = await readJson(req);
+    if (ps.phase) throw new HttpError(409, 'Bitte kurz warten, es läuft gerade schon etwas.');
+    db.prepare(`UPDATE personas SET phase = 'stimme', phase_note = '' WHERE id = ?`).run(ps.id);
+    stimmeErstellen(ps.id, str(b.wunsch, 500))
+      .then(() => db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(ps.id))
+      .catch(e => db.prepare(`UPDATE personas SET phase = '', phase_note = ? WHERE id = ?`).run('Stimme erstellen fehlgeschlagen: ' + String(e.message).slice(0, 400), ps.id))
+      .finally(() => touch(ps.id));
+    return out(getP(ps.id));
+  });
+  route('GET', '/api/persona-voice/:id', (req, res, u, p) => {
+    needUser(u);
+    const st = stimmeOf(Number(p.id)), f = st.probe && path.join(DIR, 'voice', path.basename(st.probe));
+    if (!f || !fs.existsSync(f)) throw new HttpError(404, 'Keine Stimmprobe');
+    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=31536000, immutable' });
+    fs.createReadStream(f).pipe(res);
+  });
+  // Reel zu einem fertigen Foto: Claude schreibt zuerst den Text, du gibst ihn frei
+  route('POST', '/api/persona-posts/:id/reel', async (req, res, u, p) => {
+    needUser(u); needKeys(); needFal();
+    const r = getPost(Number(p.id)), ps = getP(r.persona_id), pr = parse(ps.profil_json, {}), plan = parse(r.plan_json, {}), b = await readJson(req);
+    if (!r.file) throw new HttpError(409, 'Dieser Post hat noch kein Bild.');
+    if (!stimmeOf(ps.id).voiceId) throw new HttpError(409, 'Zuerst ihre Stimme erstellen (oben bei „Stimme“).');
+    const l = lebenOf(ps.id);
+    const i = await askToolHttp(aiConfig(), 'Du schreibst kurze, gesprochene Instagram-Reels für eine erfundene, offen als KI gekennzeichnete Influencerin. Fehlerfreies, natürliches Deutsch. Speichere mit dem Werkzeug „reel“.',
+      `Sie: ${pr.name}, ${pr.alter}. ${pr.persoenlichkeit || ''}\nWohnort/Beruf: ${l.basis?.wohnort || ''} ${l.basis?.beruf || ''}\nDas Foto zum Reel: ${plan.ort || ''} – ${plan.szene_de || plan.szene_en || ''}. Outfit: ${plan.outfit_de || ''}.\n${plan.kapitel ? `Aktuelles Kapitel ihres Lebens: ${plan.kapitel}, Tag ${plan.tag}.\n` : ''}Bildunterschrift des Posts: ${plan.caption || ''}\n${str(b.wunsch, 500) ? `Wunsch: ${str(b.wunsch, 500)}\n` : ''}Schreib, was sie in diesem Moment in die Kamera sagt.`, SKRIPT_TOOL, 1500);
+    db.prepare(`INSERT INTO persona_reels (persona_id, post_id, skript, bewegung, state) VALUES (?, ?, ?, ?, 'text')`).run(ps.id, r.id, s(i.skript, 600), s(i.bewegung_en, 600));
+    return out(getP(ps.id));
+  });
+  route('PUT', '/api/persona-reels/:id', async (req, res, u, p) => {
+    needUser(u);
+    const rl = getReel(Number(p.id)), b = await readJson(req);
+    if (typeof b.skript === 'string' && b.skript.trim()) db.prepare('UPDATE persona_reels SET skript = ? WHERE id = ?').run(b.skript.trim().slice(0, 600), rl.id);
+    return out(getP(rl.persona_id));
+  });
+  route('POST', '/api/persona-reels/:id/start', async (req, res, u, p) => {
+    needUser(u); needFal();
+    const rl = getReel(Number(p.id)), b = await readJson(req);
+    if (rl.state === 'laeuft') throw new HttpError(409, 'Das Reel entsteht gerade.');
+    if (typeof b.skript === 'string' && b.skript.trim()) db.prepare('UPDATE persona_reels SET skript = ? WHERE id = ?').run(b.skript.trim().slice(0, 600), rl.id);
+    db.prepare(`UPDATE persona_reels SET state = 'warten', note = '' WHERE id = ?`).run(rl.id);
+    reelMachen(rl.id);
+    return out(getP(rl.persona_id));
+  });
+  route('DELETE', '/api/persona-reels/:id', (req, res, u, p) => {
+    needUser(u);
+    const rl = getReel(Number(p.id));
+    if (rl.state === 'laeuft') throw new HttpError(409, 'Das Reel entsteht gerade.');
+    if (rl.file) fs.rm(path.join(DIR, 'reels', rl.file), () => {});
+    db.prepare('DELETE FROM persona_reels WHERE id = ?').run(rl.id);
+    return out(getP(rl.persona_id));
+  });
+  // Video mit Range-Unterstützung (nötig fürs Abspielen auf dem iPhone)
+  route('GET', '/api/persona-reel-video/:id', (req, res, u, p) => {
+    needUser(u);
+    const rl = getReel(Number(p.id)), f = rl.file && path.join(DIR, 'reels', path.basename(rl.file));
+    if (!f || !fs.existsSync(f)) throw new HttpError(404, 'Video nicht gefunden');
+    const size = fs.statSync(f).size, m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    if (m) {
+      const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      res.writeHead(206, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+      fs.createReadStream(f, { start, end }).pipe(res);
+    } else {
+      res.writeHead(200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': size });
+      fs.createReadStream(f).pipe(res);
+    }
   });
 
   // ---------- Automatik: jeden Tag neue Posts ----------
