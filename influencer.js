@@ -291,6 +291,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
       if (faceBuf) { refs.push(faceBuf); info.push(`Input image ${refs.length} is a detailed close-up of her face – the most important reference for her identity.`); }
       if (bodyBuf) { refs.push(bodyBuf); info.push(`Input image ${refs.length} shows her whole body from the front and from the side – her exact body shape, height and proportions must be the same in the new photo.`); }
       refs.push(ref); info.push(`Input image ${refs.length} is her reference sheet (portrait, three-quarter view, full body).`);
+      const baseRefs = refs.length; // Gesicht, Körper, Blatt – danach kommen Foto-Vorlagen
       // gewählte Vorlagen, sonst automatisch die Posts mit dem sichersten Gesicht (10/10)
       let vids = vorlagenOf(p);
       if (!vids.length) vids = db.prepare(`SELECT id FROM persona_posts WHERE persona_id = ? AND score >= 10 AND file IS NOT NULL AND state = 'fertig' AND id <> ? ORDER BY id DESC LIMIT 2`).all(p.id, postId).map(r => r.id);
@@ -300,18 +301,20 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
         if (b) { refs.push(b); info.push(`Input image ${refs.length} is an approved photo of the SAME woman – her face here is exactly right.`); }
       }
       const hint = [row.hint, extraHint].filter(Boolean).join(' ');
-      let retry = [], last = null, fehler = [], best = null, lastScore = 0; let safe = null, blocked = 0;
+      let retry = [], last = null, fehler = [], best = null, lastScore = 0; let safe = null, blocked = 0, neutral = null;
       for (let k = 0; k < POST_TRIES; k++) {
         let buf;
-        try { buf = await bild(cfg, p, postPrompt(pr, safe ? { ...plan, outfit_en: safe, safe: true, dessous: false } : plan, hint, retry, info.join('\n')), refs, quality(p), 4, !!plan.dessous && !safe); }
+        try { buf = await bild(cfg, p, postPrompt(pr, safe ? { ...plan, outfit_en: safe, safe: true, dessous: false, ...(neutral ? { szene_en: neutral } : {}) } : plan, hint, retry, info.join('\n')), refs, quality(p), 4, !!plan.dessous && !safe); }
         catch (e) {
           // Sicherheitsfilter der Bild-KI: Outfit und Szene etwas entschärfen und weiter versuchen
-          if (e.status !== 422 || blocked >= 2) throw e;
+          if (e.status !== 422 || blocked >= 3) throw e;
           blocked++;
           console.log(`Influencer-Post ${postId}: vom Sicherheitsfilter abgelehnt, entschärfe Outfit (${blocked})`);
           safe = blocked === 1
             ? `${plan.outfit_en || ''} – but a slightly more covered, classy version: fully lined opaque fabric, no extreme cut-outs, elegant and stylish rather than revealing`
             : 'a stylish, fitted, elegant everyday outfit that suits the place and season, fully covered and opaque';
+          if (blocked >= 2 && refs.length > baseRefs) { refs.splice(baseRefs); info.splice(baseRefs); } // Foto-Vorlagen (z. B. Strandbilder) können den Filter mit auslösen
+          if (blocked >= 2) neutral = `A natural candid everyday photo of her at ${plan.ort || 'a nice place'}, daytime, relaxed and friendly, standing or sitting, face clearly visible.`;
           retry = ['Relaxed, natural, friendly pose and expression.'];
           continue;
         }
@@ -376,10 +379,11 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
     const alt = db.prepare('SELECT plan_json FROM persona_posts WHERE persona_id = ? ORDER BY id DESC LIMIT 25').all(id)
       .map(r => { const x = parse(r.plan_json, {}); return `${x.ort || ''}: ${x.caption || ''}`; });
     const dessousOk = !!p.dessous && !!cfg.falKey;
+    const streng = engineOf(p, cfg) === 'openai';
     const heute = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
     const i = await askTool(cfg, POSTS_SYSTEM, `Heute ist der ${heute} (Jahreszeit und Wetter für die Outfits beachten).\nDie Influencerin:\n${JSON.stringify({ name: pr.name, alter: pr.alter, kurz: pr.kurz, persoenlichkeit: pr.persoenlichkeit, stil: pr.stil_en, themen: pr.themen })}\n` +
       (alt.length ? `Ihre letzten Posts (nichts davon wiederholen):\n- ${alt.join('\n- ')}\n` : 'Das sind ihre allerersten Posts.\n') +
-      (dessousOk ? 'DESSOUS ERLAUBT: Ungefähr jeder vierte Post (bei weniger Posts höchstens einer) darf ein geschmackvolles Dessous-Foto sein – im Stil einer hochwertigen Lingerie-Kampagne oder eines Spiegel-Selfies im Hotelzimmer, blickdichte Spitze oder Satin, keine Nacktheit, nichts Durchsichtiges, natürliche Pose. Setze dann „dessous“: true und beschreibe das Set in outfit_en sachlich mit Mode-Begriffen. Alle anderen Posts bleiben normal.\n' : 'Keine Unterwäsche oder Dessous.\n') + (idee ? `Wunsch für die neuen Posts: ${idee}\n` : '') + `Plane genau ${anzahl} neue Posts.`, POSTS_TOOL, 12000);
+      (streng ? 'ACHTUNG – die Bild-KI (OpenAI) hat einen sehr strengen Filter: keine Bademode, keine bauchfreien Tops, keine tiefen Ausschnitte, keine Szenen im Bett, am Pool oder im Wasser. Sexy nur über Passform, Eleganz, Beine, Schultern und Ausstrahlung (z. B. enges Strickkleid, Lederhose mit Blazer, schulterfreies Abendkleid).\n' : '') + (dessousOk ? 'DESSOUS ERLAUBT: Ungefähr jeder vierte Post (bei weniger Posts höchstens einer) darf ein geschmackvolles Dessous-Foto sein – im Stil einer hochwertigen Lingerie-Kampagne oder eines Spiegel-Selfies im Hotelzimmer, blickdichte Spitze oder Satin, keine Nacktheit, nichts Durchsichtiges, natürliche Pose. Setze dann „dessous“: true und beschreibe das Set in outfit_en sachlich mit Mode-Begriffen. Alle anderen Posts bleiben normal.\n' : 'Keine Unterwäsche oder Dessous.\n') + (idee ? `Wunsch für die neuen Posts: ${idee}\n` : '') + `Plane genau ${anzahl} neue Posts.`, POSTS_TOOL, 12000);
     const list = arr(i.posts).slice(0, anzahl).map(x => {
       let tags = arr(x.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1);
       for (const must of ['#KIgeneriert', '#AIinfluencer']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
