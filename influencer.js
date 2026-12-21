@@ -19,6 +19,7 @@ const GRENZEN = `GRENZEN – unbedingt einhalten:
 - Das Konto ist offen als KI gekennzeichnet. Nichts behaupten, was echte Menschen täuscht oder schadet (keine Spendenaufrufe, keine Gesundheitsversprechen, keine Werbung für echte Marken).`;
 
 const PROFIL_SYSTEM = `Du entwickelst eine erfundene KI-Influencerin für Instagram. Die Bilder sollen fotorealistisch und hochwertig sein, das Konto wird offen als KI-generiert gekennzeichnet.
+Kommen Vorgaben aus dem Baukasten, übernimm JEDE davon exakt (Alter, Herkunft, Hautton, Gesichtsform, Augen, Brauen, Nase, Lippen, Haare, Statur, Größe, Merkmale, Stil, Name) – die englischen Begriffe in Klammern gehören wörtlich in look_en bzw. stil_en. Nur was nicht vorgegeben ist, ergänzt du stimmig.
 Lege ein unverwechselbares Aussehen fest, das auf jedem Bild gleich bleibt, und eine glaubwürdige Persönlichkeit mit einem Leben, über das sie postet (Stadt, Beruf oder Leidenschaft, Lieblingsorte, Stil).
 look_en: sehr genaue englische Beschreibung NUR des Körpers und Gesichts (age, ethnicity, face shape, eyes and eye colour, eyebrows, nose, lips, skin tone and texture, freckles or beauty marks, hair colour, length and style, height and build) – keine Kleidung. Besondere, wiedererkennbare Merkmale helfen (z. B. ein kleines Muttermal über der Lippe).
 stil_en: englische Beschreibung ihres Kleidungsstils und der typischen Bildästhetik ihrer Posts (colours, light, locations).
@@ -310,7 +311,18 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
   });
   route('POST', '/api/personas', async (req, res, u) => {
     needUser(u); needKeys();
-    const b = await readJson(req), wunsch = str(b.wunsch, 2000), q = b.qualitaet === 'high' ? 'high' : 'medium';
+    const b = await readJson(req), q = b.qualitaet === 'high' ? 'high' : 'medium';
+    let wunsch = str(b.wunsch, 2000);
+    const bk = b.baukasten && typeof b.baukasten === 'object' ? b.baukasten : null;
+    if (bk) {
+      const zeilen = [];
+      if (str(bk.name, 60)) zeilen.push(`Name: ${str(bk.name, 60)}`);
+      const alter = Math.min(Math.max(Math.round(Number(bk.alter) || 28), 25), 45);
+      zeilen.push(`Alter: ${alter} (${alter} years old)`);
+      for (const m of arr(bk.merkmale).slice(0, 20)) if (m && str(m.feld, 60) && str(m.wahl, 300)) zeilen.push(`${str(m.feld, 60)}: ${str(m.wahl, 300)}${str(m.en, 500) ? ` (${str(m.en, 500)})` : ''}`);
+      if (str(bk.leben, 800)) zeilen.push(`Ihr Leben: ${str(bk.leben, 800)}`);
+      wunsch = 'Vorgaben aus dem Baukasten (exakt übernehmen):\n- ' + zeilen.join('\n- ');
+    }
     const anzahl = Math.min(Math.max(Math.round(Number(b.anzahl) || 0), 0), 6);
     const id = Number(db.prepare(`INSERT INTO personas (wunsch, quality, created_by, phase) VALUES (?, ?, ?, 'profil')`).run(wunsch, q, u.id).lastInsertRowid);
     createJob(id, wunsch, anzahl);
@@ -341,6 +353,24 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
     const ps = getP(Number(p.id));
     if (ps.phase || running.has(ps.id)) throw new HttpError(409, 'Bitte warten, bis die laufenden Bilder fertig sind.');
     makeRef(ps.id).catch(() => {});
+    return out(getP(ps.id));
+  });
+  // Gesicht/Aussehen auf Deutsch ändern lassen: Claude passt das Profil an, danach neues Referenzbild
+  route('POST', '/api/personas/:id/anpassen', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id)), b = await readJson(req), w = str(b.wunsch, 1000);
+    if (!w) throw new HttpError(400, 'Bitte schreib, was anders sein soll.');
+    if (ps.phase || running.has(ps.id)) throw new HttpError(409, 'Bitte warten, bis die laufenden Bilder fertig sind.');
+    db.prepare(`UPDATE personas SET phase = 'profil', phase_note = '' WHERE id = ?`).run(ps.id);
+    (async () => {
+      try {
+        const alt = parse(ps.profil_json, {});
+        const pr = await makeProfil(aiConfig(), `Ändere NUR das: ${w}\nAlles andere bleibt exakt wie im bisherigen Profil.`, alt);
+        db.prepare(`UPDATE personas SET name = ?, profil_json = ?, phase = '' WHERE id = ?`).run(pr.name, JSON.stringify(pr), ps.id);
+        await makeRef(ps.id);
+      } catch (e) { db.prepare(`UPDATE personas SET phase = '', phase_note = ? WHERE id = ?`).run('Anpassen fehlgeschlagen: ' + String(e.message).slice(0, 400), ps.id); }
+      finally { touch(ps.id); }
+    })();
     return out(getP(ps.id));
   });
   route('POST', '/api/personas/:id/posts', async (req, res, u, p) => {

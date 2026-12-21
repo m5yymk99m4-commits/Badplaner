@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>Badplaner VR</title>
+<title>KI-Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -98,9 +98,8 @@ details.more summary{cursor:pointer;font-weight:600;color:var(--pet);min-height:
 {
 const app=document.getElementById('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const STATUS={neu:'Neu',in_planung:'In Planung',angebot:'Angebot',auftrag:'Auftrag',abgeschlossen:'Abgeschlossen'};
 const fmt=d=>{try{return new Date(d.replace(' ','T')+'Z').toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return d}};
-let me=null,filter='alle',query='';
+let me=null;
 async function api(path,method='GET',body){
   const r=await fetch(path,{method,headers:body!==undefined||method!=='GET'?{'Content-Type':'application/json'}:{},body:body!==undefined?JSON.stringify(body):method!=='GET'?'{}':undefined,credentials:'same-origin'});
   const data=await r.json().catch(()=>({}));
@@ -108,16 +107,15 @@ async function api(path,method='GET',body){
   if(!r.ok)throw new Error(data.error||'Fehler '+r.status);
   return data}
 const IC={
-  logo:'<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--pet)"/><path d="M8 9h7v7H8zM17 9h7v7h-7zM8 18h7v5H8z" fill="#fff" opacity=".92"/><path d="M20.5 18.2c1.8 2.2 2.8 3.7 2.8 4.9a2.8 2.8 0 0 1-5.6 0c0-1.2 1-2.7 2.8-4.9z" fill="#e9c88a"/></svg>',
-  p:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>',
+  logo:'<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--pet)"/><path d="M16 6.5l2.3 6.2 6.2 2.3-6.2 2.3L16 23.5l-2.3-6.2L7.5 15l6.2-2.3z" fill="#fff"/><path d="M23.5 20.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="#e9c88a"/></svg>',
   t:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18.2 14.8c1.7.7 2.8 2.4 3.3 5.2"/></svg>',
   a:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
   g:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="13" height="16" rx="2.5"/><path d="M19 6.5v11M21.5 8.5v7"/><path d="M6 14.5l2.5-3 2 2.2 1.5-1.7 2 2.5"/></svg>',
   i:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg>',
   k:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c1.2-4 4.3-6 8-6s6.8 2 8 6"/></svg>'};
-const logoH=`<a class="logo" href="#/">${IC.logo}<span>Badplaner<small>Planung &amp; VR-Beratung</small></span></a>`;
+const logoH=`<a class="logo" href="/influencer.html">${IC.logo}<span>KI-Studio<small>Influencerin &amp; Geschichten</small></span></a>`;
 function shell(active,inner){
-  const tabs=[['p','#/','Projekte'],['g','/geschichten.html','Geschichten'],['i','/influencer.html','Influencerin'],...(me.role==='admin'?[['t','#/team','Team'],['a','#/ki','KI']]:[]),['k','#/konto','Konto']];
+  const tabs=[['i','/influencer.html','Influencerin'],['g','/geschichten.html','Geschichten'],...(me.role==='admin'?[['t','#/team','Team'],['a','#/ki','KI']]:[]),['k','#/konto','Konto']];
   const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${active===k?'on':''}">${IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
   app.innerHTML=`<header class="appbar">${logoH}<nav class="topnav2">${links()}</nav></header>${inner}<p class="muted" style="font-size:12.5px;margin-top:36px;text-align:center">Version ${esc(me.version||'?')}</p><nav class="tabbar">${links()}</nav>`}
@@ -130,153 +128,35 @@ function showLogin(){
   shp.onchange=()=>{pw.type=shp.checked?'text':'password'};
   document.getElementById('f').onsubmit=async e=>{e.preventDefault();try{me=await api('/api/login','POST',{email:em.value.trim(),password:pw.value});route()}catch(x){err.textContent=x.message}}}
 
-async function viewProjects(){
-  shell('p',`<div class="pagehead"><div><h1>Projekte</h1><p>Alle Kundenbäder auf einen Blick</p></div></div><div class="kpis" id="kp"></div><div class="search"><input id="q" type="search" placeholder="Kunde oder Adresse suchen" value="${esc(query)}"><a class="btn" href="#/neu">+ Neu</a></div>
-    <div class="filters" id="fl">${['alle',...Object.keys(STATUS)].map(s=>`<button data-s="${s}" class="${filter===s?'on':''}">${s==='alle'?'Alle':STATUS[s]}</button>`).join('')}</div><div class="list" id="ls"><p class="muted">Lädt …</p></div>`);
-  const all=await api('/api/projects');
-  const cnt=k=>all.filter(p=>p.status===k).length;kp.innerHTML=`<div><b>${all.length}</b>Projekte</div><div><b>${cnt('in_planung')+cnt('neu')}</b>in Planung</div><div><b>${cnt('angebot')+cnt('auftrag')}</b>Angebote</div>`;
-  const draw=()=>{const q=query.toLowerCase(),rows=all.filter(p=>(filter==='alle'||p.status===filter)&&(p.customer_name+' '+p.address).toLowerCase().includes(q));
-    ls.innerHTML=rows.length?rows.map(p=>`<a class="item" href="#/projekt/${p.id}"><span class="av">${esc(p.customer_name.split(/[\s,]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><b>${esc(p.customer_name)}</b><span class="pill ${p.status}">${STATUS[p.status]}</span><small>${esc(p.address||'Keine Adresse')} · ${p.variant_count} Variante${p.variant_count===1?'':'n'} · ${fmt(p.updated_at)}</small></a>`).join('')
-      :`<div class="empty">${all.length?'Keine Treffer.':'Noch keine Projekte. Legen Sie das erste Kundenprojekt an.'}</div>`};
-  draw();q.oninput=()=>{query=q.value;draw()};
-  fl.onclick=e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.s;fl.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));draw()}}
-
-const custForm=(p={})=>`<div class="grid2"><div><label for="cn">Name *</label><input id="cn" required value="${esc(p.customer_name)}"></div><div><label for="ad">Adresse</label><input id="ad" value="${esc(p.address)}" autocomplete="street-address"></div>
-  <div><label for="ph">Telefon</label><input id="ph" type="tel" value="${esc(p.phone)}"></div><div><label for="ml">E-Mail</label><input id="ml" type="email" value="${esc(p.email)}"></div></div>
-  <label for="nt">Notizen</label><textarea id="nt" placeholder="z. B. Bad im OG, Fenster bleibt, Kunde möchte bodengleiche Dusche">${esc(p.notes)}</textarea>`;
-const custData=()=>({customer_name:cn.value,address:ad.value,phone:ph.value,email:ml.value,notes:nt.value});
-function viewNew(){
-  shell('p',`<h1>Neues Projekt</h1><form class="card" id="f">${custForm()}<div class="acts"><button class="btn">Projekt anlegen</button><a class="btn line" href="#/">Abbrechen</a></div><p class="err" id="err"></p></form>`);
-  f.onsubmit=async e=>{e.preventDefault();try{const p=await api('/api/projects','POST',custData());location.hash='#/projekt/'+p.id}catch(x){err.textContent=x.message}}}
-
-const WISH={
-  stil:{l:'Stil',o:['Modern','Natürlich & warm','Skandinavisch','Industrial','Klassisch','Wie im Hotel']},
-  nutzung:{l:'Dusche oder Wanne',o:['Nur Dusche','Nur Wanne','Dusche und Wanne']},
-  barrierefrei:{l:'Barrierefrei / altersgerecht',o:['Nein','Ja, altersgerecht','Ja, rollstuhlgerecht']},
-  waschtisch:{l:'Waschtisch',o:['Einzel','Doppel','Egal']},
-  wc:{l:'WC',o:['Wand-WC','Dusch-WC','Egal']},
-  stauraum:{l:'Stauraum',o:['Wenig','Normal','Viel']}};
-// Mini-Grundriss als Vorschaubild
-const DIM={wc:{wand:[.37,.54],stand:[.37,.68],dusch:[.4,.58],bidet:[.37,.54]},wt:{h45:[.45,.32],w60:[.6,.46],w80:[.8,.48],w100:[1,.48],w120:[1.2,.48],w140:[1.4,.48],auf:[1,.5],auf2:[1.4,.5]},du:{flex:[1.2,.9],walk:[1.2,.9],walk140:[1.4,.9],eck:[.9,.9],nische:[1,.9]},wa:{r170:[1.7,.75],r180:[1.8,.8],frei:[1.7,.95]},hk:{hk:[.5,.1],hk60:[.6,.1]},vw:{v:[1.2,.2]},tw:{halb:[.12,.9],hoch:[.12,.9]},mo:{hoch:[.4,.35],seite:[.4,.35],wm:[.62,.62]}};
-const FLOORC={eiche:'#c79a6a',eichehell:'#d6b88f',nuss:'#7a5539',anthrazit:'#55585c',schwarzf:'#2e2e2f',terrazzo:'#e3ddd2',marmorb:'#eeebe5',weissf:'#ebe9e4',grauf:'#cfcdc8',greigef:'#bdb3a4',sandf:'#d0c0a3',betonf:'#8f8c86'},WALLC={weiss:'#3b4544',mattweiss:'#5a554c',hellgrau:'#8f8d88',greige:'#9c9282',sand:'#a8987b',anthw:'#57595c',schwarzw:'#2a2a2b',beton:'#8d8b85',marmor:'#a9a59d',travertin:'#a99a83',salbei:'#6f8c70',creme:'#b9ab8c',rosa:'#b98b7f',hellblau:'#7d9cb0',navy:'#23395b'},FURNC={eiche:'#a57a4f',eichehell:'#cfae86',nuss:'#6a4732',weiss:'#f3f3f1',weissm:'#ecebe6',beige:'#d7cbb8',anth:'#3a3c40',gruen:'#7d917d'};
-function planThumb(pl){
-  if(!pl||!pl.pts||pl.pts.length<3)return'<svg viewBox="0 0 1 1"></svg>';
-  const P=pl.pts,xs=P.map(p=>p[0]),zs=P.map(p=>p[1]),pad=.25,x0=Math.min(...xs)-pad,z0=Math.min(...zs)-pad,vw=Math.max(...xs)-x0+pad,vh=Math.max(...zs)-z0+pad;
-  const W=P.map((A,i)=>{const B=P[(i+1)%P.length],dx=B[0]-A[0],dz=B[1]-A[1],l=Math.hypot(dx,dz)||.001;return{A,d:[dx/l,dz/l],n:[-dz/l,dx/l],l}});
-  const wc=WALLC[pl.wall]||'#3b4544';let s=`<polygon points="${P.map(p=>p.join(',')).join(' ')}" fill="${FLOORC[pl.floor]||'#eee'}" stroke="${wc}" stroke-width=".09" stroke-linejoin="miter"/>`;
-  const FACES={};(pl.items||[]).forEach(f=>{if(f.type!=='fw'||!f.a||!f.b)return;const dx=f.b[0]-f.a[0],dz=f.b[1]-f.a[1],l=Math.hypot(dx,dz)||.001,d=[dx/l,dz/l],n=[-d[1],d[0]],hh=.06;
-    FACES['f'+f.id+'p']={A:[f.a[0]+n[0]*hh,f.a[1]+n[1]*hh],d,n};FACES['f'+f.id+'m']={A:[f.b[0]-n[0]*hh,f.b[1]-n[1]*hh],d:[-d[0],-d[1]],n:[-n[0],-n[1]]}});
-  (pl.items||[]).forEach(it=>{if(it.type==='fw'&&it.a&&it.b){s+=`<line x1="${it.a[0]}" y1="${it.a[1]}" x2="${it.b[0]}" y2="${it.b[1]}" stroke="${wc}" stroke-width=".12"/>`;return}const w=it.host?FACES[it.host]:W[it.wall];if(!w)return;const f=it.flip?-1:1,o=it.off||0,px=w.A[0]+w.d[0]*it.t+w.n[0]*o,pz=w.A[1]+w.d[1]*it.t+w.n[1]*o,m=`matrix(${w.d[0]*f},${w.d[1]*f},${w.n[0]},${w.n[1]},${px},${pz})`;
-    if(it.type==='tu'){const tw=it.w||.86;s+=`<g transform="${m}"><rect x="${-tw/2}" y="-.06" width="${tw}" height=".1" fill="${FLOORC[pl.floor]||'#eee'}"/><path d="M${-tw/2} 0V${tw}A${tw} ${tw} 0 0 0 ${tw/2} 0" fill="none" stroke="#7d8a88" stroke-width=".025"/></g>`;return}
-    if(it.type==='fe'){const tw=it.w||.9;s+=`<rect transform="${m}" x="${-tw/2}" y="-.06" width="${tw}" height=".08" fill="#9fd0e8"/>`;return}
-    const dm=(DIM[it.type]||{})[it.v];if(!dm)return;const ww=it.w||dm[0],dd=it.d||dm[1];
-    if(it.type==='tw'){s+=`<rect transform="${m}" x="${-ww/2}" y="0" width="${ww}" height="${dd}" fill="${wc}"/>`;return}
-    const fill=it.type==='wt'||it.type==='mo'&&it.v!=='wm'?(FURNC[pl.furn]||'#a57a4f'):it.type==='du'?'#cfe8ee':it.type==='hk'||it.type==='vw'?'#b9bfc0':'#ffffff';
-    const rx=it.type==='wa'&&it.v==='frei'?.3:.03;s+=`<rect transform="${m}" x="${-ww/2}" y="0" width="${ww}" height="${dd}" rx="${rx}" fill="${fill}" stroke="#55605e" stroke-width=".02"/>`;
-    if(it.type==='wc')s+=`<ellipse transform="${m}" cx="0" cy="${dd*.6}" rx=".14" ry="${dd*.33}" fill="none" stroke="#55605e" stroke-width=".02"/>`;});
-  return`<svg viewBox="${x0} ${z0} ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${s}</svg>`}
-let aiTimer=0,ideaCount=4;
-async function viewProject(id){
-  const p=await api('/api/projects/'+id),w=p.wishes||{},rooms=p.variants.filter(v=>v.has_room&&v.source!=='ki');
-  const ideas=p.variants.filter(v=>v.source==='ki').reverse(),own=p.variants.filter(v=>v.source!=='ki');
-  const chipRow=k=>`<label>${WISH[k].l}</label><div class="chips" data-w="${k}">${WISH[k].o.map(o=>`<button type="button" class="${w[k]===o?'on':''}">${esc(o)}</button>`).join('')}</div>`;
-  const base=rooms[0];
-  shell('p',`<p style="margin:0"><a href="#/" class="muted">← Alle Projekte</a></p><h1>${esc(p.customer_name)}</h1>
-    <div class="card ai" id="wf">
-      <div class="stepc"><span class="n">1</span><div><h3>Raum</h3>
-        ${base?`<div class="room">${planThumb(base.plan)}<div>${rooms.length>1?`<label for="abase" style="margin-top:0">Grundriss aus</label><select id="abase">${rooms.map(v=>`<option value="${v.id}" ${v===base?'selected':''}>${esc(v.name)}</option>`).join('')}</select>`:`<input type="hidden" id="abase" value="${base.id}">`}
-          <div class="acts" style="margin-top:10px"><a class="btn line" id="aedit" href="planner.html?variant=${base.id}">Raum bearbeiten</a></div></div></div>`
-        :`<p style="margin:0 0 10px">Zeichne den Raum mit dem Finger und trag die Maße ein. Tür und Fenster setzt du unter „Einrichten“.</p><a class="btn" href="planner.html?variant=${own[0]?own[0].id:p.variants[0].id}">Raum aufnehmen</a>`}
-      </div></div>
-      <div class="stepc"><span class="n">2</span><div><h3>Was wünscht sich der Kunde?</h3>
-        <textarea id="wft" style="min-height:120px" placeholder="z. B. Helles, modernes Bad mit bodengleicher Dusche und viel Holz. Die Waschmaschine soll rein. Zwei Personen, eher wenig Stauraum.">${esc(w.freitext)}</textarea>
-        <p class="muted" style="font-size:13.5px;margin:6px 0 0">Tipp: Auf der iPhone-Tastatur das Mikrofon antippen und einfach sprechen.</p>
-        <label for="wbu">Budget für Material (€, optional)</label><input id="wbu" type="number" inputmode="numeric" min="0" step="500" value="${esc(w.budget)}" placeholder="z. B. 10000">
-        <details class="more"><summary>Mehr Angaben (optional)</summary>
-          ${chipRow('stil')}<label for="wfa">Farben und Materialien</label><input id="wfa" value="${esc(w.farben)}" placeholder="z. B. hell, Holz, etwas Grün">
-          <label for="wpe">Personen im Haushalt</label><input id="wpe" type="number" inputmode="numeric" min="1" max="12" value="${esc(w.personen)}">
-          ${chipRow('nutzung')}${chipRow('barrierefrei')}${chipRow('waschtisch')}${chipRow('wc')}${chipRow('stauraum')}
-          <label for="wso">Sonstiges</label><textarea id="wso">${esc(w.sonstiges)}</textarea></details>
-      </div></div>
-      <div class="stepc" style="margin-bottom:0"><span class="n">3</span><div><h3>Ideen erstellen</h3>
-        <div class="count">Anzahl Ideen:<div class="chips" id="acnt">${[3,4,5].map(n=>`<button type="button" class="${n===ideaCount?'on':''}">${n}</button>`).join('')}</div></div>
-        <button class="btn big" id="ago" type="button" ${base?'':'disabled'}>✦ Ideen erstellen</button>
-        ${base?'':'<p class="muted" style="font-size:13.5px;margin:6px 0 0">Zuerst den Raum aufnehmen (Schritt 1).</p>'}
-        <p class="prog" id="aprog"></p><p class="err" id="aerr"></p></div></div>
-    </div>
-    <h2 id="ih">Ideen der KI${ideas.length?` (${ideas.length})`:''}</h2>
-    ${ideas.length?`<div class="ideas" id="il">${ideas.map(v=>`<div class="idea">${v.photo_id?`<a class="pic" href="planner.html?variant=${v.id}"><img src="/api/photos/${v.photo_id}" alt="KI-Foto: ${esc(v.name)}" loading="lazy"><span class="tag2">KI-Foto</span>${planThumb(v.plan)}</a>`:planThumb(v.plan)}<div class="in"><b>${esc(v.name)}</b>${v.note?`<p>${esc(v.note)}</p>`:''}
-      <div class="acts"><a class="btn" href="planner.html?variant=${v.id}">Ansehen &amp; anpassen</a>${v.pano_count?`<a class="btn ghost" href="planner.html?variant=${v.id}#rundgang">360°-Rundgang</a>`:''}<button class="btn warn" data-del="${v.id}">Löschen</button></div></div></div>`).join('')}</div><p class="muted" style="font-size:13.5px;margin:10px 0 0">Echte Fotos und 360°-Rundgang: Idee öffnen, unten „Zwischenstand ansehen“ und dann „Echtes Foto“ oder „360° hier aufnehmen“.</p>`
-      :'<p class="muted">Noch keine Ideen. Raum aufnehmen, Wunsch eintragen und auf „Ideen erstellen“ tippen.</p>'}
-    <h2>Eigene Planungen</h2><div class="card" id="vs">${own.map(v=>`<div class="var"><div><b>${esc(v.name)}</b><small>${v.has_room?'':'Noch kein Grundriss · '}Geändert ${fmt(v.updated_at)}</small></div>
-      <div class="acts"><a class="btn" href="planner.html?variant=${v.id}">Planen</a><button class="btn ghost" data-copy="${v.id}">Kopieren</button><button class="btn line" data-ren="${v.id}" data-name="${esc(v.name)}">Umbenennen</button>${p.variants.length>1?`<button class="btn warn" data-del="${v.id}">Löschen</button>`:''}</div></div>`).join('')}
-      <div class="acts"><button class="btn ghost" id="nv">+ Leere Variante</button></div><p class="err" id="verr"></p></div>
-    <h2>Kunde</h2><div class="card"><label for="st" style="margin-top:0">Status</label><select id="st">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${p.status===k?'selected':''}>${v}</option>`).join('')}</select>
-    <details class="more"><summary>Kundendaten bearbeiten</summary><form id="f">${custForm(p)}<div class="acts"><button class="btn">Speichern</button></div><p class="err" id="err"></p></form></details></div>
-    <div class="acts"><button class="btn warn" id="dp">Projekt löschen</button></div>`);
-  st.onchange=()=>api('/api/projects/'+id,'PUT',{status:st.value});
-  wf.querySelectorAll('.chips[data-w]').forEach(c=>c.onclick=e=>{const b=e.target.closest('button');if(!b)return;const on=!b.classList.contains('on');c.querySelectorAll('button').forEach(x=>x.classList.remove('on'));if(on)b.classList.add('on')});
-  acnt.onclick=e=>{const b=e.target.closest('button');if(!b)return;ideaCount=+b.textContent;acnt.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
-  if(window.abase&&abase.tagName==='SELECT')abase.onchange=()=>{aedit.href='planner.html?variant='+abase.value;const v=rooms.find(r=>r.id==abase.value);wf.querySelector('.room svg').outerHTML=planThumb(v.plan)};
-  const wishes=()=>{const o={freitext:wft.value.trim(),budget:wbu.value,farben:wfa.value.trim(),personen:wpe.value,sonstiges:wso.value.trim()};wf.querySelectorAll('.chips[data-w]').forEach(c=>{const b=c.querySelector('.on');o[c.dataset.w]=b?b.textContent:''});return o};
-  let saveT=0;wf.addEventListener('input',()=>{clearTimeout(saveT);saveT=setTimeout(()=>api('/api/projects/'+id,'PUT',{wishes:wishes()}).catch(()=>{}),800)});
-  ago.onclick=async()=>{if(ago.disabled)return;aerr.textContent='';ago.disabled=true;const t0=Date.now();clearInterval(aiTimer);
-    const tick=()=>{if(!document.getElementById('aprog')){clearInterval(aiTimer);return}const s=Math.round((Date.now()-t0)/1000);aprog.innerHTML=`<b>Die KI plant ${ideaCount} Ideen …</b> ${s} s · dauert meist 1 bis 3 Minuten. Bitte die Seite offen lassen.`};tick();aiTimer=setInterval(tick,1000);
-    try{await api('/api/projects/'+id,'PUT',{wishes:wishes()});const r=await api(`/api/projects/${id}/ai-design`,'POST',{base_variant_id:+abase.value,count:ideaCount});clearInterval(aiTimer);
-      await viewProject(id);const warn=(r.hinweise||[]).filter(h=>h.length).length;
-      aprog.innerHTML=`<b>${r.created.length} neue Ideen ✓</b>`+(warn?`<span class="warnbox" style="display:block">Bei ${warn} Idee${warn>1?'n':''} stehen Objekte eventuell zu eng. Bitte beim Ansehen prüfen.</span>`:'');
-      document.getElementById('ih').scrollIntoView({behavior:'smooth',block:'start'})}
-    catch(x){clearInterval(aiTimer);if(document.getElementById('aprog')){aprog.textContent='';aerr.className='err';aerr.textContent=x.message;ago.disabled=false}}};
-  f.onsubmit=async e=>{e.preventDefault();try{await api('/api/projects/'+id,'PUT',custData());err.className='ok';err.textContent='Gespeichert ✓'}catch(x){err.className='err';err.textContent=x.message}};
-  nv.onclick=async()=>{await api(`/api/projects/${id}/variants`,'POST',{});viewProject(id)};
-  const onList=async e=>{const b=e.target.closest('button');if(!b)return;try{
-    if(b.dataset.copy){await api(`/api/projects/${id}/variants`,'POST',{copy_from:+b.dataset.copy});viewProject(id)}
-    if(b.dataset.ren){const row=b.closest('.var'),cur=b.dataset.name;row.innerHTML=`<input value="${esc(cur)}" style="flex:1;min-width:160px" aria-label="Neuer Name"><div class="acts"><button class="btn" data-save="${b.dataset.ren}">OK</button></div>`;row.querySelector('input').focus()}
-    if(b.dataset.save){await api('/api/variants/'+b.dataset.save,'PUT',{name:b.closest('.var').querySelector('input').value});viewProject(id)}
-    if(b.dataset.del){if(b.dataset.sure){await api('/api/variants/'+b.dataset.del,'DELETE');viewProject(id)}else{b.dataset.sure=1;b.textContent='Wirklich löschen?'}}
-  }catch(x){verr.textContent=x.message}};
-  vs.onclick=onList;if(window.il)il.onclick=onList;
-  dp.onclick=async()=>{if(!dp.dataset.sure){dp.dataset.sure=1;dp.textContent='Wirklich das ganze Projekt löschen?';return}await api('/api/projects/'+id,'DELETE');location.hash='#/'}}
-
 async function viewAi(){
   const s=await api('/api/settings');
-  shell('a',`<h1>KI-Einstellungen</h1><p class="muted">Nur für Admins sichtbar. Kundenname und Adresse werden nie an die KI geschickt, nur Grundriss und Wünsche.</p>
+  shell('a',`<h1>KI-Einstellungen</h1><p class="muted">Nur für Admins sichtbar. Claude schreibt die Texte und prüft die Bilder, OpenAI erstellt die Bilder.</p>
     <h2>Zugang zur KI</h2><form class="card" id="kf">
-      <p style="margin:0">${s.has_key?`Schlüssel hinterlegt: <b>${esc(s.key_hint)}</b>`:'<b>Noch kein Schlüssel hinterlegt.</b> Ohne Schlüssel kann die KI nicht planen.'}</p>
+      <p style="margin:0">${s.has_key?`Schlüssel hinterlegt: <b>${esc(s.key_hint)}</b>`:'<b>Noch kein Schlüssel hinterlegt.</b> Ohne Schlüssel kann die KI nichts schreiben.'}</p>
       <label for="kk">${s.has_key?'Neuen Schlüssel einfügen (optional)':'Schlüssel einfügen'}</label><input id="kk" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-ant-…">
       <p class="muted" style="font-size:13.5px;margin:6px 0 0">Den Schlüssel erstellst du unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.</p>
       <label for="km">KI-Modell</label><input id="km" value="${esc(s.model)}" autocapitalize="off" autocorrect="off" spellcheck="false">
       <div class="acts"><button class="btn">Speichern</button><button class="btn ghost" type="button" id="kt">Verbindung testen</button></div><p class="err" id="kerr"></p></form>
-    <h2>Echte Fotos (Bild-KI)</h2><form class="card" id="of">
-      <p style="margin:0">${s.has_openai?`Schlüssel hinterlegt: <b>${esc(s.openai_hint)}</b>`:'<b>Noch kein Schlüssel hinterlegt.</b> Ohne ihn kann die App keine echten Fotos erstellen.'}</p>
+    <h2>Bild-KI (OpenAI)</h2><form class="card" id="of">
+      <p style="margin:0">${s.has_openai?`Schlüssel hinterlegt: <b>${esc(s.openai_hint)}</b>`:'<b>Noch kein Schlüssel hinterlegt.</b> Ohne ihn kann die App keine Bilder erstellen.'}</p>
       <label for="ok">${s.has_openai?'Neuen Schlüssel einfügen (optional)':'OpenAI-Schlüssel einfügen'}</label><input id="ok" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-…">
-      <p class="muted" style="font-size:13.5px;margin:6px 0 0">Den Schlüssel erstellst du unter <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com</a>. Die 3D-Ansicht wird dort in ein Foto verwandelt, Kundendaten werden nicht übertragen.</p>
+      <p class="muted" style="font-size:13.5px;margin:6px 0 0">Den Schlüssel erstellst du unter <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com</a>.</p>
       <label for="oq">Fotoqualität</label><select id="oq"><option value="medium" ${s.image_quality==='medium'?'selected':''}>Standard (schneller, günstiger)</option><option value="high" ${s.image_quality!=='medium'&&s.image_quality!=='low'?'selected':''}>Hoch (empfohlen)</option></select>
       <label for="om">Bild-Modell (optional)</label><input id="om" value="${esc(s.image_model)}" placeholder="leer lassen = aktuelles Standardmodell von OpenAI" autocapitalize="off" autocorrect="off" spellcheck="false">
       <div class="acts"><button class="btn">Speichern</button><button class="btn ghost" type="button" id="ot">Verbindung testen</button></div><p class="err" id="oerr"></p></form>
-    <h2>Trends aus dem Internet</h2><div class="card">
-      <p style="margin:0">${s.web_trends_at?`Zuletzt recherchiert: <b>${new Date(s.web_trends_at).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}</b>. Die KI sucht einmal pro Woche selbst nach neuen Trends.`:'Noch keine Trends recherchiert. Die KI holt sie automatisch, sobald ein Schlüssel hinterlegt ist, oder du startest es hier.'}</p>
-      <div class="acts"><button class="btn ghost" type="button" id="tr">Trends jetzt recherchieren</button></div><p class="err" id="trerr"></p>
-      ${s.web_trends?`<div class="trend">${esc(s.web_trends)}</div>`:''}
-      ${(s.web_trends_sources||[]).length?`<details class="more"><summary>Quellen (${s.web_trends_sources.length})</summary><ul class="src">${s.web_trends_sources.map(x=>`<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`).join('')}</ul></details>`:''}</div>
-    <h2>Hausregeln</h2><form class="card" id="tf">
-      <p class="muted" style="margin:0 0 8px;font-size:14px">Was die KI immer beachten soll, egal was gerade Trend ist: eure Lieblingsprodukte und Regeln aus der Praxis. Kurze Stichpunkte reichen.</p>
-      <textarea id="tt" style="min-height:180px" maxlength="6000" placeholder="- Bei Bädern unter 5 m² immer Wand-WC&#10;- Schwarze Armaturen nur zu hellen Fliesen&#10;- Duschtassen nur auf Wunsch">${esc(s.trends)}</textarea>
-      <div class="acts"><button class="btn">Speichern</button></div><p class="err" id="terr"></p></form>`);
+`);
   const osave=()=>api('/api/settings','PUT',{openai_key:ok.value,image_quality:oq.value,image_model:om.value});
   of.onsubmit=async e=>{e.preventDefault();oerr.className='err';try{const r=await osave();oerr.className='ok';oerr.textContent=r.moved==='anthropic'?'Das war ein Anthropic-Schlüssel. Ich habe ihn automatisch oben bei „Zugang zur KI“ gespeichert ✓':'Gespeichert ✓';if(ok.value)setTimeout(viewAi,r.moved?2500:700)}catch(x){oerr.textContent=x.message}};
   ot.onclick=async()=>{oerr.className='muted';oerr.textContent='Teste …';try{await osave();const r=await api('/api/settings/test-image','POST');oerr.className='ok';oerr.textContent='Verbindung klappt ✓'+(r.models&&r.models.length?' · Bild-Modelle: '+r.models.slice(0,6).join(', '):'')}catch(x){oerr.className='err';oerr.textContent=x.message}};
-  tr.onclick=async()=>{tr.disabled=true;trerr.className='muted';const t0=Date.now(),iv=setInterval(()=>{trerr.textContent=`Die KI durchsucht das Internet … ${Math.round((Date.now()-t0)/1000)} s (dauert meist 1 bis 2 Minuten)`},1000);
-    try{const r=await api('/api/settings/trends','POST');clearInterval(iv);trerr.className='ok';trerr.textContent=`Fertig ✓ ${r.sources} Quellen ausgewertet.`;setTimeout(viewAi,900)}catch(x){clearInterval(iv);trerr.className='err';trerr.textContent=x.message;tr.disabled=false}};
-  kf.onsubmit=async e=>{e.preventDefault();kerr.className='err';try{const r=await api('/api/settings','PUT',{key:kk.value,model:km.value});kerr.className='ok';kerr.textContent=r.moved==='openai'?'Das war ein OpenAI-Schlüssel. Ich habe ihn automatisch bei „Echte Fotos“ gespeichert ✓':'Gespeichert ✓';if(kk.value)setTimeout(viewAi,r.moved?2500:700)}catch(x){kerr.textContent=x.message}};
+  kf.onsubmit=async e=>{e.preventDefault();kerr.className='err';try{const r=await api('/api/settings','PUT',{key:kk.value,model:km.value});kerr.className='ok';kerr.textContent=r.moved==='openai'?'Das war ein OpenAI-Schlüssel. Ich habe ihn automatisch bei „Bild-KI“ gespeichert ✓':'Gespeichert ✓';if(kk.value)setTimeout(viewAi,r.moved?2500:700)}catch(x){kerr.textContent=x.message}};
   kt.onclick=async()=>{kerr.className='muted';kerr.textContent='Teste …';try{if(kk.value||km.value!==s.model)await api('/api/settings','PUT',{key:kk.value,model:km.value});const r=await api('/api/settings/test','POST');kerr.className='ok';kerr.textContent='Verbindung klappt ✓ Modell: '+r.model+(r.models&&r.models.length?' · verfügbar: '+r.models.slice(0,8).join(', '):'');if(r.model!==s.model)km.value=r.model}catch(x){kerr.className='err';kerr.textContent=x.message}};
-  tf.onsubmit=async e=>{e.preventDefault();try{await api('/api/settings','PUT',{trends:tt.value});terr.className='ok';terr.textContent='Gespeichert ✓'}catch(x){terr.className='err';terr.textContent=x.message}}}
+}
 
 async function viewTeam(){
   const users=await api('/api/users');
-  shell('t',`<h1>Team</h1><div class="card">${users.map(u=>`<div class="var"><div><b>${esc(u.name)}</b><small>${esc(u.email)} · ${u.role==='admin'?'Admin':'Berater'}</small></div>${u.id!==me.id?`<div class="acts"><button class="btn warn" data-del="${u.id}">Entfernen</button></div>`:''}</div>`).join('')}</div>
+  shell('t',`<h1>Team</h1><div class="card">${users.map(u=>`<div class="var"><div><b>${esc(u.name)}</b><small>${esc(u.email)} · ${u.role==='admin'?'Admin':'Mitglied'}</small></div>${u.id!==me.id?`<div class="acts"><button class="btn warn" data-del="${u.id}">Entfernen</button></div>`:''}</div>`).join('')}</div>
     <h2>Mitarbeiter hinzufügen</h2><form class="card" id="f"><div class="grid2"><div><label for="un">Name</label><input id="un" required></div><div><label for="ue">E-Mail</label><input id="ue" type="email" required></div>
-    <div><label for="up">Startpasswort (mind. 10 Zeichen)</label><input id="up" type="text" minlength="10" required></div><div><label for="ur">Rolle</label><select id="ur"><option value="berater">Berater</option><option value="admin">Admin</option></select></div></div>
+    <div><label for="up">Startpasswort (mind. 10 Zeichen)</label><input id="up" type="text" minlength="10" required></div><div><label for="ur">Rolle</label><select id="ur"><option value="berater">Mitglied</option><option value="admin">Admin</option></select></div></div>
     <div class="acts"><button class="btn">Hinzufügen</button></div><p class="err" id="err"></p></form>`);
   f.onsubmit=async e=>{e.preventDefault();try{await api('/api/users','POST',{name:un.value,email:ue.value,password:up.value,role:ur.value});viewTeam()}catch(x){err.textContent=x.message}};
   app.querySelector('.card').onclick=async e=>{const b=e.target.closest('[data-del]');if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich?';return}await api('/api/users/'+b.dataset.del,'DELETE');viewTeam()}}
@@ -302,9 +182,9 @@ function viewAccount(){
 
 async function route(){
   if(!me){try{me=await api('/api/me')}catch(e){return showLogin()}}
-  const h=location.hash.slice(1)||'/',m=h.match(/^\/projekt\/(\d+)$/);
-  try{if(m)await viewProject(+m[1]);else if(h==='/neu')viewNew();else if(h==='/team'&&me.role==='admin')await viewTeam();else if(h==='/ki'&&me.role==='admin')await viewAi();else if(h==='/konto')viewAccount();else await viewProjects()}
-  catch(e){if(me)shell('p',`<p class="err">${esc(e.message)}</p><a class="btn line" href="#/">Zur Übersicht</a>`)}}
+  const h=location.hash.slice(1)||'/';
+  try{if(h==='/team'&&me.role==='admin')await viewTeam();else if(h==='/ki'&&me.role==='admin')await viewAi();else if(h==='/konto')viewAccount();else location.replace('/influencer.html')}
+  catch(e){if(me)shell('k',`<p class="err">${esc(e.message)}</p><a class="btn line" href="/influencer.html">Zur Übersicht</a>`)}}
 addEventListener('hashchange',route);route();
 }
 </script>

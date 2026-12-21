@@ -1,4 +1,4 @@
-// Badplaner VR – Server-Grundgerüst
+// KI-Studio – Server (Bildgeschichten und KI-Influencerin)
 // Läuft mit Node.js 22.13+ ohne zusätzliche Pakete (eingebautes SQLite, HTTP, Krypto).
 'use strict';
 const http = require('node:http');
@@ -15,7 +15,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const COOKIE_SECURE = process.env.COOKIE_SECURE === '1'; // auf 1 setzen, sobald HTTPS läuft
 const TRUST_PROXY = process.env.TRUST_PROXY === '1'; // 1 = hinter Caddy, echte Besucher-IP aus X-Forwarded-For
 const SESSION_DAYS = 30;
-const APP_VERSION = '2026-12-01.1';
+const APP_VERSION = '2026-12-21.1';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new DatabaseSync(path.join(DATA_DIR, 'badplaner.db'));
@@ -35,67 +35,17 @@ CREATE TABLE IF NOT EXISTS sessions (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS projects (
-  id INTEGER PRIMARY KEY,
-  customer_name TEXT NOT NULL,
-  address TEXT NOT NULL DEFAULT '',
-  phone TEXT NOT NULL DEFAULT '',
-  email TEXT NOT NULL DEFAULT '',
-  notes TEXT NOT NULL DEFAULT '',
-  wishes_json TEXT NOT NULL DEFAULT '{}',
-  status TEXT NOT NULL DEFAULT 'neu' CHECK (status IN ('neu','in_planung','angebot','auftrag','abgeschlossen')),
-  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-CREATE TABLE IF NOT EXISTS variants (
-  id INTEGER PRIMARY KEY,
-  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
-  plan_json TEXT NOT NULL DEFAULT '{}',
-  source TEXT NOT NULL DEFAULT 'manuell' CHECK (source IN ('manuell','ki')),
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-CREATE INDEX IF NOT EXISTS idx_variants_project ON variants(project_id);
-CREATE TABLE IF NOT EXISTS photos (
-  id INTEGER PRIMARY KEY,
-  variant_id INTEGER NOT NULL REFERENCES variants(id) ON DELETE CASCADE,
-  file TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
 `);
-try { db.exec(`ALTER TABLE variants ADD COLUMN note TEXT NOT NULL DEFAULT ''`); } catch { /* Spalte existiert schon */ }
-for (const col of [`kind TEXT NOT NULL DEFAULT 'foto'`, 'x REAL', 'z REAL', 'yaw REAL']) { try { db.exec('ALTER TABLE photos ADD COLUMN ' + col); } catch { /* existiert schon */ } }
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const getSetting = (k, d = '') => { const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(k); return r ? r.value : d; };
 const setSetting = (k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
-const aiConfig = () => ({ key: getSetting('anthropic_key') || process.env.ANTHROPIC_API_KEY || '', model: getSetting('ai_model') || DEFAULT_MODEL, trends: getSetting('ai_trends'), webTrends: getSetting('web_trends'),
+const aiConfig = () => ({ key: getSetting('anthropic_key') || process.env.ANTHROPIC_API_KEY || '', model: getSetting('ai_model') || DEFAULT_MODEL,
   openaiKey: getSetting('openai_key') || process.env.OPENAI_API_KEY || '', imageModel: getSetting('image_model'), imageQuality: getSetting('image_quality') || 'high',
   onModel: m => { setSetting('ai_model', m); console.log('KI-Modell automatisch gewechselt zu ' + m); } });
-let trendsBusy = false;
-async function runTrendRefresh() {
-  if (trendsBusy) throw new ai.AiError(429, 'Die Trend-Recherche läuft gerade schon.');
-  trendsBusy = true;
-  try {
-    const r = await ai.refreshTrends(aiConfig());
-    setSetting('web_trends', r.text); setSetting('web_trends_sources', JSON.stringify(r.sources)); setSetting('web_trends_at', String(Date.now()));
-    console.log(`Trends aktualisiert (${r.sources.length} Quellen)`);
-    return r;
-  } finally { trendsBusy = false; }
-}
-// Einmal pro Woche automatisch frische Trends holen (geprüft beim Start und alle 6 Stunden)
-const trendCheck = () => {
-  const c = aiConfig(), at = Number(getSetting('web_trends_at', '0'));
-  if (c.key && Date.now() - at > 7 * 864e5) runTrendRefresh().catch(e => console.warn('Trend-Recherche fehlgeschlagen:', e.message));
-};
-setTimeout(trendCheck, 60000).unref();
-setInterval(trendCheck, 6 * 36e5).unref();
-
 // ---------- Passwörter & Sitzungen ----------
 function hashPassword(pw) {
   const salt = crypto.randomBytes(16);
@@ -169,23 +119,8 @@ function readJson(req, limit = 2e6) {
   });
 }
 const str = (v, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-const STATUS = ['neu', 'in_planung', 'angebot', 'auftrag', 'abgeschlossen'];
 function needUser(u) { if (!u) throw new HttpError(401, 'Bitte anmelden'); return u; }
 function needAdmin(u) { needUser(u); if (u.role !== 'admin') throw new HttpError(403, 'Nur für Admins'); return u; }
-function getProject(id) {
-  const p = db.prepare('SELECT * FROM projects WHERE id = ?').get(id);
-  if (!p) throw new HttpError(404, 'Projekt nicht gefunden');
-  return p;
-}
-function projectOut(p) {
-  const { wishes_json, ...rest } = p;
-  return { ...rest, wishes: JSON.parse(wishes_json || '{}') };
-}
-function variantOut(v, withPlan) {
-  const { plan_json, ...rest } = v;
-  return withPlan ? { ...rest, plan: JSON.parse(plan_json || '{}') } : rest;
-}
-
 // ---------- API-Routen ----------
 const routes = [];
 const route = (method, pattern, fn) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>\\d+)') + '$'), fn });
@@ -243,98 +178,6 @@ route('DELETE', '/api/users/:id', (req, res, u, p) => {
 });
 
 // Kundenprojekte
-route('GET', '/api/projects', (req, res, u) => {
-  needUser(u);
-  return db.prepare(`SELECT p.id, p.customer_name, p.address, p.status, p.updated_at,
-      (SELECT COUNT(*) FROM variants v WHERE v.project_id = p.id) AS variant_count
-    FROM projects p ORDER BY p.updated_at DESC`).all();
-});
-route('POST', '/api/projects', async (req, res, u) => {
-  needUser(u);
-  const b = await readJson(req), name = str(b.customer_name, 200);
-  if (!name) throw new HttpError(400, 'Kundenname fehlt');
-  const r = db.prepare(`INSERT INTO projects (customer_name, address, phone, email, notes, created_by) VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(name, str(b.address), str(b.phone, 60), str(b.email, 200), str(b.notes, 5000), u.id);
-  const id = Number(r.lastInsertRowid);
-  db.prepare('INSERT INTO variants (project_id, name) VALUES (?, ?)').run(id, 'Variante 1');
-  return projectOut(getProject(id));
-});
-route('GET', '/api/projects/:id', (req, res, u, p) => {
-  needUser(u);
-  const proj = projectOut(getProject(Number(p.id)));
-  proj.variants = db.prepare('SELECT * FROM variants WHERE project_id = ? ORDER BY id').all(proj.id).map(v => {
-    let room = false; try { const pl = JSON.parse(v.plan_json || '{}'); room = Array.isArray(pl.pts) && pl.pts.length >= 3; } catch {}
-    let plan = null; if (room) { try { plan = JSON.parse(v.plan_json); } catch {} }
-    const ph = db.prepare(`SELECT id FROM photos WHERE variant_id = ? AND kind = 'foto' ORDER BY id DESC LIMIT 1`).get(v.id);
-    const pc = db.prepare(`SELECT COUNT(*) AS n FROM photos WHERE variant_id = ? AND kind = 'pano'`).get(v.id).n;
-    return { ...variantOut(v, false), has_room: room, plan, photo_id: ph ? ph.id : null, pano_count: pc };
-  });
-  return proj;
-});
-route('PUT', '/api/projects/:id', async (req, res, u, p) => {
-  needUser(u);
-  const cur = getProject(Number(p.id)), b = await readJson(req);
-  const next = {
-    customer_name: 'customer_name' in b ? str(b.customer_name, 200) || cur.customer_name : cur.customer_name,
-    address: 'address' in b ? str(b.address) : cur.address,
-    phone: 'phone' in b ? str(b.phone, 60) : cur.phone,
-    email: 'email' in b ? str(b.email, 200) : cur.email,
-    notes: 'notes' in b ? str(b.notes, 5000) : cur.notes,
-    status: STATUS.includes(b.status) ? b.status : cur.status,
-    wishes_json: b.wishes && typeof b.wishes === 'object' ? JSON.stringify(b.wishes) : cur.wishes_json,
-  };
-  db.prepare(`UPDATE projects SET customer_name=?, address=?, phone=?, email=?, notes=?, status=?, wishes_json=?, updated_at=datetime('now') WHERE id=?`)
-    .run(next.customer_name, next.address, next.phone, next.email, next.notes, next.status, next.wishes_json, cur.id);
-  return projectOut(getProject(cur.id));
-});
-route('DELETE', '/api/projects/:id', (req, res, u, p) => {
-  needUser(u); getProject(Number(p.id));
-  db.prepare('DELETE FROM projects WHERE id = ?').run(Number(p.id));
-  return { ok: true };
-});
-
-// Varianten (Planungsstände)
-function getVariant(id) {
-  const v = db.prepare('SELECT * FROM variants WHERE id = ?').get(id);
-  if (!v) throw new HttpError(404, 'Variante nicht gefunden');
-  return v;
-}
-function touch(projectId) { db.prepare(`UPDATE projects SET updated_at = datetime('now') WHERE id = ?`).run(projectId); }
-route('POST', '/api/projects/:id/variants', async (req, res, u, p) => {
-  needUser(u);
-  const proj = getProject(Number(p.id)), b = await readJson(req);
-  let plan = b.plan && typeof b.plan === 'object' ? b.plan : {};
-  if (b.copy_from) plan = JSON.parse(getVariant(Number(b.copy_from)).plan_json);
-  const n = db.prepare('SELECT COUNT(*) AS n FROM variants WHERE project_id = ?').get(proj.id).n;
-  const r = db.prepare('INSERT INTO variants (project_id, name, plan_json) VALUES (?, ?, ?)')
-    .run(proj.id, str(b.name, 100) || `Variante ${n + 1}`, JSON.stringify(plan));
-  touch(proj.id);
-  return variantOut(getVariant(Number(r.lastInsertRowid)), false);
-});
-route('GET', '/api/variants/:id', (req, res, u, p) => {
-  needUser(u);
-  const v = getVariant(Number(p.id)), proj = getProject(v.project_id);
-  return { ...variantOut(v, true), customer_name: proj.customer_name };
-});
-route('PUT', '/api/variants/:id', async (req, res, u, p) => {
-  needUser(u);
-  const v = getVariant(Number(p.id)), b = await readJson(req);
-  const name = 'name' in b ? str(b.name, 100) || v.name : v.name;
-  const plan = b.plan && typeof b.plan === 'object' ? JSON.stringify(b.plan) : v.plan_json;
-  db.prepare(`UPDATE variants SET name=?, plan_json=?, updated_at=datetime('now') WHERE id=?`).run(name, plan, v.id);
-  touch(v.project_id);
-  return variantOut(getVariant(v.id), false);
-});
-route('DELETE', '/api/variants/:id', (req, res, u, p) => {
-  needUser(u);
-  const v = getVariant(Number(p.id));
-  if (db.prepare('SELECT COUNT(*) AS n FROM variants WHERE project_id = ?').get(v.project_id).n <= 1) throw new HttpError(400, 'Die letzte Variante kann nicht gelöscht werden');
-  db.prepare('DELETE FROM variants WHERE id = ?').run(v.id);
-  touch(v.project_id);
-  return { ok: true };
-});
-
-// Server-Status: Update-Prüfung (Datei vom Host, schreibgeschützt eingebunden)
 route('GET', '/api/system', (req, res, u) => {
   needAdmin(u);
   const dir = process.env.STATUS_DIR || '/app/status';
@@ -348,9 +191,7 @@ route('GET', '/api/system', (req, res, u) => {
 route('GET', '/api/settings', (req, res, u) => {
   needAdmin(u);
   const c = aiConfig();
-  let sources = []; try { sources = JSON.parse(getSetting('web_trends_sources', '[]')); } catch {}
-  return { has_key: !!c.key, key_hint: c.key ? c.key.slice(0, 10) + '…' + c.key.slice(-4) : '', model: c.model, trends: c.trends,
-    web_trends: c.webTrends, web_trends_sources: sources, web_trends_at: Number(getSetting('web_trends_at', '0')) || null,
+  return { has_key: !!c.key, key_hint: c.key ? c.key.slice(0, 10) + '…' + c.key.slice(-4) : '', model: c.model,
     has_openai: !!c.openaiKey, openai_hint: c.openaiKey ? c.openaiKey.slice(0, 7) + '…' + c.openaiKey.slice(-4) : '', image_model: c.imageModel, image_quality: c.imageQuality };
 });
 route('PUT', '/api/settings', async (req, res, u) => {
@@ -364,7 +205,6 @@ route('PUT', '/api/settings', async (req, res, u) => {
     const k = b.key.trim();
     if (!/^sk-ant-[A-Za-z0-9_\-]{20,}$/.test(k)) throw new HttpError(400, 'Der Schlüssel muss mit sk-ant- beginnen.');
     setSetting('anthropic_key', k);
-    if (!getSetting('web_trends')) setTimeout(() => runTrendRefresh().catch(e => console.warn('Trend-Recherche fehlgeschlagen:', e.message)), 2000);
   }
   if (b.remove_key === true) setSetting('anthropic_key', '');
   if (typeof b.openai_key === 'string' && b.openai_key.trim()) {
@@ -375,12 +215,7 @@ route('PUT', '/api/settings', async (req, res, u) => {
   if (typeof b.image_model === 'string') setSetting('image_model', str(b.image_model, 80));
   if (['low', 'medium', 'high'].includes(b.image_quality)) setSetting('image_quality', b.image_quality);
   if (typeof b.model === 'string') setSetting('ai_model', str(b.model, 80) || DEFAULT_MODEL);
-  if (typeof b.trends === 'string') setSetting('ai_trends', b.trends.slice(0, 6000));
   return { ok: true, moved };
-});
-route('POST', '/api/settings/trends', async (req, res, u) => {
-  needAdmin(u);
-  try { const r = await runTrendRefresh(); return { ok: true, sources: r.sources.length }; } catch (e) { throw new HttpError(e.status || 500, e.message); }
 });
 route('POST', '/api/settings/test-image', async (req, res, u) => {
   needAdmin(u);
@@ -389,91 +224,6 @@ route('POST', '/api/settings/test-image', async (req, res, u) => {
 route('POST', '/api/settings/test', async (req, res, u) => {
   needAdmin(u);
   try { return await ai.test(aiConfig()); } catch (e) { throw new HttpError(e.status || 500, e.message); }
-});
-
-// KI-Planung: Entwürfe aus Kundenwünschen und Grundriss
-let aiBusy = 0;
-route('POST', '/api/projects/:id/ai-design', async (req, res, u, p) => {
-  needUser(u);
-  const proj = getProject(Number(p.id)), b = await readJson(req);
-  const v = getVariant(Number(b.base_variant_id));
-  if (v.project_id !== proj.id) throw new HttpError(400, 'Variante gehört nicht zu diesem Projekt');
-  const base = JSON.parse(v.plan_json || '{}');
-  if (aiBusy >= 3) throw new HttpError(429, 'Es laufen gerade schon mehrere KI-Planungen. Bitte kurz warten.');
-  aiBusy++;
-  let drafts;
-  try { drafts = await ai.design(aiConfig(), base, JSON.parse(proj.wishes_json || '{}'), Math.min(Math.max(Number(b.count) || 3, 1), 5)); }
-  catch (e) { throw new HttpError(e.status || 500, e.message || 'KI-Fehler'); }
-  finally { aiBusy--; }
-  const ins = db.prepare(`INSERT INTO variants (project_id, name, plan_json, source, note) VALUES (?, ?, ?, 'ki', ?)`);
-  const created = drafts.map(d => Number(ins.run(proj.id, d.name, JSON.stringify(d.plan), d.note).lastInsertRowid));
-  if (proj.status === 'neu') db.prepare(`UPDATE projects SET status = 'in_planung' WHERE id = ?`).run(proj.id);
-  touch(proj.id);
-  return { created, hinweise: drafts.map(d => d.hinweise) };
-});
-// KI-Aufteilungs-Vorschläge für den aktuellen Grundriss im Planer (ändert nichts, liefert nur Vorschläge)
-route('POST', '/api/variants/:id/layouts', async (req, res, u, p) => {
-  needUser(u);
-  const v = getVariant(Number(p.id)), b = await readJson(req, 2e6), proj = getProject(v.project_id);
-  const plan = b.plan && Array.isArray(b.plan.pts) && b.plan.pts.length >= 3 && b.plan.pts.length <= 40 && b.plan.pts.every(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)) ? b.plan : JSON.parse(v.plan_json || '{}');
-  if (!Array.isArray(plan.items)) plan.items = [];
-  const wishes = { ...JSON.parse(proj.wishes_json || '{}') };
-  if (typeof b.wunsch === 'string' && b.wunsch.trim()) wishes.sonstiges = [wishes.sonstiges, b.wunsch.trim().slice(0, 1500)].filter(Boolean).join(' · ');
-  if (Array.isArray(b.chips) && b.chips.length) wishes.freitext = [wishes.freitext, 'Gewünscht: ' + b.chips.map(String).slice(0, 12).join(', ')].filter(Boolean).join(' · ');
-  if (aiBusy >= 3) throw new HttpError(429, 'Es laufen gerade schon mehrere KI-Planungen. Bitte kurz warten.');
-  aiBusy++;
-  try { return { vorschlaege: await ai.layouts(aiConfig(), plan, wishes, Math.min(Math.max(Number(b.count) || 5, 2), 6)) }; }
-  catch (e) { throw new HttpError(e.status || 500, e.message || 'KI-Fehler'); }
-  finally { aiBusy--; }
-});
-// KI-Fotos
-const PHOTO_DIR = path.join(DATA_DIR, 'photos');
-fs.mkdirSync(PHOTO_DIR, { recursive: true });
-let photoBusy = 0;
-// Aufräumen: Fotodateien ohne Eintrag (z. B. nach gelöschten Projekten) entfernen
-setTimeout(() => { try {
-  const known = new Set(db.prepare('SELECT file FROM photos').all().map(r => r.file));
-  fs.readdirSync(PHOTO_DIR).forEach(f => { if (!known.has(f)) fs.rm(path.join(PHOTO_DIR, f), () => {}); });
-} catch (e) { console.warn('Foto-Aufräumen:', e.message); } }, 30000).unref();
-async function makePhoto(req, u, p, kind) {
-  needUser(u);
-  const v = getVariant(Number(p.id)), b = await readJson(req, 12e6);
-  if (photoBusy >= 2) throw new HttpError(429, 'Es werden gerade schon Fotos erstellt. Bitte kurz warten.');
-  photoBusy++;
-  let buf;
-  const view = { x: Number(b.x), z: Number(b.z), yaw: Number(b.yaw) };
-  try { buf = await ai.photo(aiConfig(), b.image, JSON.parse(v.plan_json || '{}'), kind, view); }
-  catch (e) { throw new HttpError(e.status || 500, e.message || 'Fehler bei der Bild-KI'); }
-  finally { photoBusy--; }
-  const file = `v${v.id}-${kind}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
-  fs.writeFileSync(path.join(PHOTO_DIR, file), buf);
-  const num = x => (Number.isFinite(Number(x)) ? Number(x) : null);
-  const id = Number(db.prepare('INSERT INTO photos (variant_id, file, kind, x, z, yaw) VALUES (?, ?, ?, ?, ?, ?)').run(v.id, file, kind, num(b.x), num(b.z), num(b.yaw)).lastInsertRowid);
-  touch(v.project_id);
-  return { id };
-}
-route('POST', '/api/variants/:id/photo', (req, res, u, p) => makePhoto(req, u, p, 'foto'));
-route('POST', '/api/variants/:id/pano', (req, res, u, p) => makePhoto(req, u, p, 'pano'));
-route('GET', '/api/variants/:id/photos', (req, res, u, p) => {
-  needUser(u); getVariant(Number(p.id));
-  return db.prepare('SELECT id, kind, x, z, yaw, created_at FROM photos WHERE variant_id = ? ORDER BY id DESC').all(Number(p.id));
-});
-route('GET', '/api/photos/:id', (req, res, u, p) => {
-  needUser(u);
-  const ph = db.prepare('SELECT * FROM photos WHERE id = ?').get(Number(p.id));
-  if (!ph) throw new HttpError(404, 'Foto nicht gefunden');
-  const f = path.join(PHOTO_DIR, path.basename(ph.file));
-  if (!fs.existsSync(f)) throw new HttpError(404, 'Fotodatei fehlt');
-  res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
-  fs.createReadStream(f).pipe(res);
-});
-route('DELETE', '/api/photos/:id', (req, res, u, p) => {
-  needUser(u);
-  const ph = db.prepare('SELECT * FROM photos WHERE id = ?').get(Number(p.id));
-  if (!ph) throw new HttpError(404, 'Foto nicht gefunden');
-  db.prepare('DELETE FROM photos WHERE id = ?').run(ph.id);
-  fs.rm(path.join(PHOTO_DIR, path.basename(ph.file)), () => {});
-  return { ok: true };
 });
 
 // Bildgeschichten (Instagram-Karussells) – eigener Teil in story.js
@@ -523,4 +273,4 @@ const server = http.createServer(async (req, res) => {
   }
   send(res, 404, { error: 'Unbekannte Adresse' });
 });
-server.listen(PORT, () => console.log(`Badplaner läuft auf http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`KI-Studio läuft auf http://localhost:${PORT}`));

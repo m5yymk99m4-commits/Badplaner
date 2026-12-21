@@ -1,19 +1,12 @@
-# Badplaner VR – Grundgerüst (Schritt 1)
+# KI-Studio
 
-Interne Web-App für die Badberatung beim Endkunden: Login nur für das eigene Team,
-Kundenprojekte mit mehreren Planungsvarianten und der 3D/VR-Planer, der seine Daten
-auf dem Server speichert.
+Interne Web-App mit Login für das eigene Team:
 
-## Was drin ist
+- **KI-Influencerin** (`influencer.js`, Seite `influencer.html`, Startseite): Baukasten zum Zusammenstellen einer erfundenen Frau (Herkunft, Gesicht, Augen, Nase, Lippen, Haare, Statur, Merkmale, Stil). Claude erstellt daraus das Profil, die Bild-KI ein Referenzbild. Jeder Post wird mit Referenzbild und bis zu 2 Gesichtsvorlagen erstellt; Claude vergleicht das Gesicht Merkmal für Merkmal (Ähnlichkeit 1–10, unter 9 neu). Beim Teilen wird „KI-generiert“ sichtbar ins Bild gesetzt (EU AI Act, Instagram). Automatik: 1–3 Posts pro Tag.
+- **Bildgeschichten** (`story.js`, Seite `geschichten.html`): erfundene, sexy, aber jugendfreie Geschichten als Instagram-Karussell, mit Automatik.
+- **Team, KI-Schlüssel, Konto** (`index.html`).
 
-| Datei | Zweck |
-|---|---|
-| `server.js` | Server: Login, Team, Kundenprojekte, Varianten, Datenbank (SQLite) |
-| `public/index.html` | App: Anmeldung, Projektliste, Projektseite, Team, Konto |
-| `public/planner.html` | Planer: Zeichnen, Maße, Einrichten, Material, Angebot, 3D/VR |
-| `Dockerfile` | Zum Betrieb auf einem Server mit Docker |
-
-Keine zusätzlichen Pakete nötig – nur **Node.js 22.13 oder neuer**.
+Keine zusätzlichen Pakete nötig – nur **Node.js 22.13 oder neuer**. Der frühere Badplaner (Projekte, 3D-Planer) wurde entfernt; alte Daten bleiben in der Datenbank unberührt.
 
 ## Einstellungen (Umgebungsvariablen)
 
@@ -32,7 +25,7 @@ Keine zusätzlichen Pakete nötig – nur **Node.js 22.13 oder neuer**.
 ADMIN_EMAIL=du@firma.de ADMIN_PASSWORD=EinLangesPasswort1 node server.js
 ```
 
-Dann `http://localhost:8080` öffnen und anmelden. Weitere Mitarbeiter legst du unter **Team** an.
+Dann `http://localhost:8080` öffnen und anmelden. Weitere Personen legst du unter **Team** an.
 
 ## Auf einem Server betreiben (Docker)
 
@@ -61,19 +54,3 @@ App und Caddy für HTTPS. Danach:
 - **Passwort vergessen:** in der Hetzner-Konsole `badplaner-passwort` eingeben
 - **Daten:** liegen im Docker-Volume `badplaner_daten`; Hetzner-Backups sichern den ganzen Server
 
-## Planer-Funktionen (Auszug)
-
-- Raum startet leer; Teile über Kategorien hinzufügen, automatische Platzierung
-- Freistehende Wände (T-Lösung) mit einrastenden Enden; Montage an Trennwänden (beide Seiten), Wanne frei im Raum
-- Dusche bodengleich/Duschwanne, Abläufe (Rinne Edelstahl/befliesbar/schwarz, Wandablauf, Punkt), Abtrennungen (Glas, Rahmen, Milchglas, gemauert)
-- Technik: Fußbodenheizung, Lüfter; Licht: LED-Leiste, Wandleuchte
-
-## Fahrplan
-
-1. ✅ Grundgerüst: Login, Team, Kundenprojekte, Varianten, Planer speichert auf dem Server
-2. ✅ Online stellen: Hetzner-Server mit HTTPS (eigene Domain folgt)
-3. ✅ KI-Planung: Raum → Kundenwunsch (Freitext/Diktat) → 3–5 Ideen mit Vorschau (`ai.js`). Trends recherchiert die KI wöchentlich selbst im Internet; Hausregeln unter „KI“
-4. ✅ KI-Fotos: 3D-Ansicht → fotorealistisches Foto per OpenAI-Bild-KI (`ai.photo`, Schlüssel unter „KI“). 360°-Rundgang: Standpunkte manuell oder automatisch über den ganzen Raum verteilt (auch hinter Trennwänden), Rundum-Fotos (2048×1024), Sprungpunkte nur mit freiem Weg, Vorwärts gehen, Bewegungssensor, VR. Jedes KI-Foto bekommt die genaue Lage aller Teile aus dem 3D-Modell mit und wird danach von Claude gegen den 3D-Render geprüft; passt es nicht, wird es bis zu 2-mal mit Fehlerhinweis neu erzeugt, sonst nicht gespeichert
-5. ✅ Bildgeschichten (`story.js`, Seite `geschichten.html`): Claude schreibt eine erfundene, sexy, aber jugendfreie Geschichte (Figuren, Szenen, Sprechblasen, Beitragstext), die Bild-KI zeichnet erst ein Figurenblatt und dann jedes Bild mit diesem Blatt als Vorlage. Claude prüft Sprechblasentexte und Figuren und lässt bis zu 2-mal neu zeichnen. Läuft im Hintergrund auf dem Server. Automatik: jeden Tag 1–4 neue Geschichten zu festen Uhrzeiten (Standard 2: 7 und 15 Uhr), mit Tageslimit für Bilder; Download/Teilen im Instagram-Format 4:5
-6. ✅ KI-Influencerin (`influencer.js`, Seite `influencer.html`): erfundene Frau mit festem Gesicht (Referenzbild), realistische Posts mit Bildunterschrift, Prüfung durch Claude, Automatik; beim Teilen wird „KI-generiert“ sichtbar ins Bild gesetzt (EU AI Act, Instagram)
-7. Produktkatalog: echte Produkte, Bilder und 3D-Modelle von Großhandel und Herstellern
