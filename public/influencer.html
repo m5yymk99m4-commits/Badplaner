@@ -161,6 +161,11 @@ const BK=[
  {k:'haarart',l:'Haarstruktur',o:[['Glatt','sleek straight'],['Wellig','soft wavy'],['Lockig','curly'],['Krause Locken','tight coily curls']]},
  {k:'statur',l:'Statur',o:[['Zierlich','petite slim build'],['Schlank','slim build'],['Sportlich','athletic toned build'],['Durchschnittlich','average build'],['Kurvig','curvy hourglass build']]},
  {k:'groesse',l:'Größe',o:[['Klein (1,60 m)','160 cm tall'],['Mittel (1,68 m)','168 cm tall'],['Groß (1,76 m)','176 cm tall']]},
+ {k:'schultern',l:'Schultern',o:[['Schmal','narrow delicate shoulders'],['Normal','average shoulders'],['Breiter, sportlich','broader athletic shoulders']]},
+ {k:'taille',l:'Taille',o:[['Sehr schmal','very narrow defined waist'],['Schmal','slim waist'],['Normal','natural average waist']]},
+ {k:'huefte',l:'Hüften',o:[['Schmal','narrow hips'],['Mittel','medium hips'],['Breit, kurvig','wide curvy hips']]},
+ {k:'beine',l:'Beine',o:[['Sehr lang','very long slim legs'],['Lang & sportlich','long toned athletic legs'],['Normal','average-length legs'],['Kräftig','strong shapely legs']]},
+ {k:'koerpermerkmale',l:'Merkmale am Körper',multi:1,o:[['Tattoo Schulterblatt','small fine-line floral tattoo on the right shoulder blade'],['Tattoo Knöchel','tiny tattoo on the outer left ankle'],['Tattoo Unterarm','small script tattoo on the inner right forearm'],['Bauchnabelpiercing','small navel piercing'],['Sommersprossen Schultern','freckles on the shoulders']]},
  {k:'merkmale',l:'Besondere Merkmale',multi:1,o:[['Sommersprossen','light freckles across nose and cheeks'],['Muttermal über der Lippe','small beauty mark above the upper left lip'],['Grübchen','dimples when smiling'],['Zahnlücke','small gap between front teeth'],['Brille','thin gold-rimmed glasses'],['Nasenpiercing','tiny nose stud on the left nostril'],['Kleines Tattoo','small fine-line tattoo on the inner left wrist']]},
  {k:'stil',l:'Kleidungsstil',multi:1,o:[['Elegant','elegant chic'],['Sportlich','sporty athleisure'],['Streetwear','streetwear'],['Boho','boho'],['Business','business'],['Luxus','luxury designer look'],['Minimalistisch','minimalist neutral tones'],['Sexy','figure-hugging glamorous outfits']]}];
 let bk={alter:28};
@@ -202,7 +207,7 @@ async function viewList(){
     catch(x){nw.innerHTML=keep;viewList().then(()=>{$('err').textContent=x.message;$('err').scrollIntoView({block:'center'})})}}}
 
 /* ---------- Eine Influencerin ---------- */
-const PHASE={profil:'Die KI entwirft Aussehen, Persönlichkeit und Bio …',referenz:'Das Referenzbild entsteht (mit Prüfung, 1–3 Minuten) …',plant:'Die KI plant die nächsten Posts …'};
+const PHASE={profil:'Die KI entwirft Aussehen, Persönlichkeit und Bio …',referenz:'Referenzbild, Gesicht und Körper entstehen (mit Prüfung, 3–6 Minuten) …',plant:'Die KI plant die nächsten Posts …'};
 const STATE={warten:'Wartet …',laeuft:'Foto entsteht …',fertig:'',warnung:'Bitte prüfen',fehler:'Fehler'};
 const busyNow=()=>!!cur&&(!!cur.phase&&cur.phase!=='fehler'||cur.running||cur.posts.some(q=>q.state==='warten'||q.state==='laeuft'));
 async function viewPersona(id,keep){const y=scrollY;cur=await api('/api/personas/'+id);render();if(keep)scrollTo(0,y);poll()}
@@ -215,7 +220,7 @@ function render(){
   ${p.phase_note&&p.phase!=='fehler'?`<div class="note bad">${esc(p.phase_note)}</div>`:''}
   <p class="err" id="err"></p>
   ${P.look_en?`<div class="card"><div class="persona"><div><div class="ref ${p.has_ref?'':'empty'}" id="refpic" style="${p.has_ref?`background-image:url(${refImg(p)})`:''}">${p.has_ref?'':p.phase==='referenz'?'<span class="spin"></span>':'Noch kein Referenzbild'}</div>
-    ${p.has_face?`<div class="ref" id="facepic" style="aspect-ratio:1;margin-top:8px;background-image:url(/api/persona-face/${p.id}?v=${p.ref_version})"></div><p class="small" style="margin:4px 0 0">Gesichts-Vorlage</p>`:''}
+    ${p.has_face||p.has_body?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">${p.has_face?`<div><div class="ref" id="facepic" style="aspect-ratio:1;background-image:url(/api/persona-face/${p.id}?v=${p.ref_version})"></div><p class="small" style="margin:4px 0 0">Gesicht</p></div>`:''}${p.has_body?`<div><div class="ref" id="bodypic" style="aspect-ratio:1;background-image:url(/api/persona-body/${p.id}?v=${p.ref_version})"></div><p class="small" style="margin:4px 0 0">Körper</p></div>`:''}</div>`:''}
     ${p.ref_note?`<div class="note ${/Fehler/.test(p.ref_note)?'bad':''}">${esc(p.ref_note)}</div>`:''}
     ${!working&&!busy?`<div class="acts"><button class="btn ghost sm" id="newref">${p.has_ref?'Neues Gesicht':'Referenzbild erstellen'}</button></div>`:''}
     ${p.has_ref&&!working&&!busy?`<label for="anp">Etwas ändern?</label><textarea id="anp" style="min-height:64px" placeholder="z. B. Haare etwas heller, vollere Lippen, Sommersprossen weg"></textarea><div class="acts" style="margin-top:8px"><button class="btn ghost sm" id="anpgo">✦ Ändern und neu erstellen</button></div>`:''}</div>
@@ -229,9 +234,10 @@ function render(){
      <label>Persönlichkeit und Leben</label><textarea data-p="persoenlichkeit">${esc(P.persoenlichkeit)}</textarea>
      <label>Post-Themen (mit Komma getrennt)</label><input data-p="themen" value="${esc((P.themen||[]).join(', '))}">
      <label>Aussehen für die Bild-KI (englisch)</label><textarea data-p="look_en" style="min-height:120px">${esc(P.look_en)}</textarea>
+     <label>Körper für die Bild-KI (englisch)</label><textarea data-p="koerper_en" style="min-height:100px">${esc(P.koerper_en||'')}</textarea>
      <label>Stil für die Bild-KI (englisch)</label><textarea data-p="stil_en">${esc(P.stil_en)}</textarea>
      <label>Bildqualität</label><div class="chips" id="pqual"><button type="button" data-v="medium" class="${p.quality==='medium'?'on':''}">Normal</button><button type="button" data-v="high" class="${p.quality==='high'?'on':''}">Beste</button></div>
-     <p class="hint">Änderst du das Aussehen, danach „Neues Gesicht“ tippen – sonst nutzt die Bild-KI weiter das alte Referenzbild. Ein neues Gesicht löscht auch die Gesichtsvorlagen.</p>
+     <p class="hint">Änderst du Aussehen oder Körper, danach „Neues Gesicht“ tippen – sonst nutzt die Bild-KI weiter das alte Referenzbild. Ein neues Gesicht löscht auch die Gesichtsvorlagen.</p>
      <div class="acts"><button class="btn" id="psave">Profil speichern</button></div></details></div></div></div>`:''}
 
   ${p.has_ref&&!p.posts.length&&!working?`<div class="legal" style="margin-top:16px"><b>Schritt 2:</b> Gefällt dir ihr Gesicht? Dann erstelle unten die ersten Posts. Wenn nicht: „Neues Gesicht“ oder oben schreiben, was anders sein soll.</div>`:''}
@@ -250,7 +256,7 @@ function render(){
      <div class="acts"><button class="btn" id="asave">Speichern</button></div></details>
     <p class="hint">Die Posts landen hier fertig zum Teilen – veröffentlichen musst du sie selbst.</p></div>`:''}
 
-  ${p.posts.length?`<h2>Posts</h2><p class="hint" style="margin-top:-4px">Jedes Foto wird mit Gesichts-Vorlage, Referenzblatt und den besten bisherigen Fotos gemacht und streng verglichen (Gesicht mind. 9/10, Realismus mind. 8/10). Noch genauer: 1–2 perfekte Fotos mit „☆ Genau so – als Vorlage“ markieren.</p><div class="posts">${p.posts.map(q=>{const Q=q.plan||{};
+  ${p.posts.length?`<h2>Posts</h2><p class="hint" style="margin-top:-4px">Jedes Foto wird mit Gesichts- und Körper-Vorlage, Referenzblatt und den besten bisherigen Fotos gemacht und streng verglichen (Gesicht mind. 9/10, Figur mind. 8/10, Realismus mind. 8/10). Noch genauer: 1–2 perfekte Fotos mit „☆ Genau so – als Vorlage“ markieren.</p><div class="posts">${p.posts.map(q=>{const Q=q.plan||{};
     const badge=q.state==='warnung'?`<div class="badge warn">${STATE.warnung}</div>`:q.state==='fehler'?`<div class="badge bad">${STATE.fehler} – Grund steht unten</div>`:(q.state==='warten'||q.state==='laeuft')&&q.has_image?`<div class="badge"><span class="spin sm"></span> ${STATE[q.state]}</div>`:'';
     const lk=q.state==='laeuft'||q.state==='warten';
     return `<div class="pp" id="q${q.id}"><div class="pic ${q.has_image?'':'empty'}" data-zoom="${q.id}" style="${q.has_image?`background-image:url(${postImg(q)})`:''}">${q.has_image?`<span class="ki">KI-generiert</span>${p.vorlagen.includes(q.id)?'<span class="nr">★ Gesichtsvorlage</span>':''}`:q.state==='laeuft'?'<div><span class="spin"></span><br>Foto entsteht …</div>':esc(STATE[q.state]||'')}${badge}</div>
@@ -272,6 +278,7 @@ function bind(){
   $('retry')&&($('retry').onclick=()=>act(()=>api(`/api/personas/${cur.id}/retry`,'POST')));
   $('newref')&&($('newref').onclick=e=>{const b=e.target;if(cur.has_ref&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich? Neue Posts sehen dann anders aus.';return}act(()=>api(`/api/personas/${cur.id}/referenz`,'POST'))});
   $('anpgo')&&($('anpgo').onclick=()=>{const w=$('anp').value.trim();if(!w){fail(new Error('Bitte schreib, was anders sein soll.'));return}act(()=>api(`/api/personas/${cur.id}/anpassen`,'POST',{wunsch:w}))});
+  $('bodypic')&&($('bodypic').onclick=()=>{$('dimg').src=`/api/persona-body/${cur.id}?v=${cur.ref_version}`;$('dlg').showModal()});
   $('facepic')&&($('facepic').onclick=()=>{$('dimg').src=`/api/persona-face/${cur.id}?v=${cur.ref_version}`;$('dlg').showModal()});
   $('refpic')&&($('refpic').onclick=()=>{if(!cur.has_ref)return;$('dimg').src=refImg(cur);$('dlg').showModal()});
   $('copybio')&&($('copybio').onclick=async()=>{try{await navigator.clipboard.writeText(cur.profil.bio||'');$('copybio').textContent='Kopiert ✓'}catch(e){}});
