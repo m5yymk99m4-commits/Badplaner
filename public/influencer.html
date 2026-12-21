@@ -251,7 +251,7 @@ function render(){
     <p class="hint">Die Posts landen hier fertig zum Teilen – veröffentlichen musst du sie selbst.</p></div>`:''}
 
   ${p.posts.length?`<h2>Posts</h2><p class="hint" style="margin-top:-4px">Jedes Foto wird mit Gesichts-Vorlage, Referenzblatt und den besten bisherigen Fotos gemacht und streng verglichen (Gesicht mind. 9/10, Realismus mind. 8/10). Noch genauer: 1–2 perfekte Fotos mit „☆ Genau so – als Vorlage“ markieren.</p><div class="posts">${p.posts.map(q=>{const Q=q.plan||{};
-    const badge=q.state==='warnung'?`<div class="badge warn">${STATE.warnung}</div>`:q.state==='fehler'?`<div class="badge bad">${STATE.fehler}</div>`:(q.state==='warten'||q.state==='laeuft')&&q.has_image?`<div class="badge"><span class="spin sm"></span> ${STATE[q.state]}</div>`:'';
+    const badge=q.state==='warnung'?`<div class="badge warn">${STATE.warnung}</div>`:q.state==='fehler'?`<div class="badge bad">${STATE.fehler} – Grund steht unten</div>`:(q.state==='warten'||q.state==='laeuft')&&q.has_image?`<div class="badge"><span class="spin sm"></span> ${STATE[q.state]}</div>`:'';
     const lk=q.state==='laeuft'||q.state==='warten';
     return `<div class="pp" id="q${q.id}"><div class="pic ${q.has_image?'':'empty'}" data-zoom="${q.id}" style="${q.has_image?`background-image:url(${postImg(q)})`:''}">${q.has_image?`<span class="ki">KI-generiert</span>${p.vorlagen.includes(q.id)?'<span class="nr">★ Gesichtsvorlage</span>':''}`:q.state==='laeuft'?'<div><span class="spin"></span><br>Foto entsteht …</div>':esc(STATE[q.state]||'')}${badge}</div>
      <div class="small">${q.auto?'<span class="tagauto">Auto</span> ':''}${esc(Q.ort||'')}</div>
