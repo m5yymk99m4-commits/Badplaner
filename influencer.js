@@ -859,7 +859,7 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
 
   // ---------- Stimme und sprechende Reels ----------
   const STIMME_TOOL = { name: 'stimme', description: 'Die Stimme beschreiben.', input_schema: { type: 'object', required: ['prompt_en', 'probe_de', 'kurz_de'], properties: {
-    prompt_en: { type: 'string', description: 'Englische Beschreibung der Stimme für eine Stimm-KI: Alter, Klangfarbe, Tonhöhe, Tempo, Ausstrahlung, Akzent (deutsche Muttersprachlerin), Sprechweise wie in Instagram-Stories. Frei erfunden, keine echte Person nachahmen.' },
+    prompt_en: { type: 'string', description: 'Englische Beschreibung der Stimme für eine Stimm-KI: Alter, Klangfarbe, Tonhöhe, Tempo, Ausstrahlung, Sprechweise wie in Instagram-Stories. Sie ist deutsche Muttersprachlerin und spricht akzentfreies Hochdeutsch – keinen amerikanischen, englischen oder sonstigen Akzent, keinen Dialekt. Frei erfunden, keine echte Person nachahmen.' },
     probe_de: { type: 'string', description: 'Deutscher Probetext in ihrer Art, 200–350 Zeichen, natürlich und lebendig' },
     kurz_de: { type: 'string', description: 'Ein deutscher Satz: wie die Stimme klingt' } } } };
   const SKRIPT_TOOL = { name: 'reel', description: 'Das Reel speichern.', input_schema: { type: 'object', required: ['skript', 'bewegung_en'], properties: {
@@ -869,8 +869,10 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
   async function stimmeErstellen(id, wunsch) {
     const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig(), l = lebenOf(id);
     const i = await askTool(cfg, 'Du entwirfst die Stimme einer erfundenen KI-Influencerin. Speichere mit dem Werkzeug „stimme“.',
-      `Sie: ${pr.name}, ${pr.alter} Jahre. ${pr.kurz || ''} ${pr.persoenlichkeit || ''} Wohnort: ${l.basis?.wohnort || ''}.\n${wunsch ? `Wunsch für die Stimme: ${wunsch}\n` : ''}Die Stimme soll warm, sympathisch und ein bisschen sexy wirken und perfekt zu ihr passen. Sie ist frei erfunden und darf keiner echten Person ähneln.`, STIMME_TOOL, 2000);
-    const v = await falVoiceDesign(cfg, s(i.prompt_en, 1500), s(i.probe_de, 500));
+      `Sie: ${pr.name}, ${pr.alter} Jahre. ${pr.kurz || ''} ${pr.persoenlichkeit || ''} Wohnort: ${l.basis?.wohnort || ''}.\n${wunsch ? `Wunsch für die Stimme: ${wunsch}\n` : ''}Die Stimme soll warm, sympathisch und ein bisschen sexy wirken und perfekt zu ihr passen – immer akzentfreies Hochdeutsch einer deutschen Muttersprachlerin. Sie ist frei erfunden und darf keiner echten Person ähneln.`, STIMME_TOOL, 2000);
+    // Hochdeutsch fest vorgeben, sonst klingt die Stimme leicht amerikanisch
+    const HOCHDEUTSCH = 'A native German woman from Germany speaking perfect, accent-free standard High German (Hochdeutsch) with natural German pronunciation, vowels and intonation, like a German radio or TV presenter in casual mode. Absolutely NO American, English or other foreign accent, no anglicised R or vowels, no regional dialect. Eine deutsche Muttersprachlerin, akzentfreies Hochdeutsch. ';
+    const v = await falVoiceDesign(cfg, HOCHDEUTSCH + s(i.prompt_en, 1200), s(i.probe_de, 500));
     // Stimme sofort einmal benutzen, damit fal.ai/MiniMax sie dauerhaft behält
     let probe = v.preview;
     try { const sp = await falSpeech(cfg, v.voiceId, s(i.probe_de, 500)); probe = sp.buf; } catch (e) { console.warn('Stimm-Test:', e.message); }
