@@ -239,22 +239,32 @@ function vorschlaege(p,working){const v=p.posts.filter(q=>q.state==='vorschlag')
     <label>Foto-Technik</label><textarea data-q="${q.id}" data-k="foto_en" style="min-height:70px">${esc(Q.foto_en||'')}</textarea></details>
    <div class="acts" style="margin-top:0"><button class="btn sm" data-frei="${q.id}">✓ Diesen nehmen</button></div></div>`}).join('')}</div>
   <div class="acts"><button class="btn ghost" id="neu3" ${working?'disabled':''}>↻ 3 andere Vorschläge</button></div>`}
+const STIMME_AN=false; // Reels mit Stimme vorerst ausgeblendet – Trend-Reels ohne Sprechen stehen im Vordergrund
 function stimmeCard(p,working){const S=p.stimme||{};
   if(!p.has_fal)return `<h2>🎙 Stimme</h2><div class="card"><p style="margin:0">Für Stimme und sprechende Reels braucht es den fal.ai-Schlüssel (unter „KI“).</p></div>`;
   return `<h2>🎙 Stimme</h2><div class="card">${S.hat?`<p style="margin:0">${esc(S.kurz||'Ihre eigene Stimme')}</p>${S.probe?`<audio controls preload="none" src="/api/persona-voice/${p.id}?v=${encodeURIComponent(S.at||'')}" style="width:100%;margin-top:8px"></audio>`:''}`:'<p style="margin:0">Leni bekommt eine <b>eigene, erfundene Stimme</b>, die in allen Reels gleich bleibt. Einmalig ca. 3 $.</p>'}
    <details ${S.hat?'':'open'}><summary>${S.hat?'Andere Stimme erstellen':'Stimme erstellen'}</summary><label for="stw">Wie soll sie klingen? <span class="muted" style="font-weight:500">(optional)</span></label><textarea id="stw" style="min-height:60px" placeholder="z. B. Hochdeutsch, warm, leicht rauchig, frech"></textarea>
    <div class="acts"><button class="btn ${S.hat?'ghost ':''}sm" id="stgo" ${working?'disabled':''}>🎙 ${S.hat?'Neue Stimme erstellen':'Stimme erstellen'}</button></div>${S.hat?'<p class="hint">Eine neue Stimme ersetzt die alte – alte Reels behalten ihre Stimme.</p>':''}</details></div>`}
 function reelsCard(p){const R=p.reels||[];if(!R.length)return '';
-  const ST={text:'Text prüfen',warten:'Wartet …',laeuft:'Video entsteht (2–6 Minuten) …',fertig:'',fehler:'Fehler'};
-  return `<h2>🎬 Reels</h2><div class="posts">${R.map(r=>`<div class="pp" id="r${r.id}">
-   ${r.has_video?`<video controls playsinline preload="metadata" src="/api/persona-reel-video/${r.id}?v=${encodeURIComponent(r.created_at+r.state)}" style="width:100%;border-radius:12px;background:#000"></video>`:r.state==='laeuft'||r.state==='warten'?`<div class="busy"><span class="spin sm"></span><span>${ST[r.state]}</span></div>`:''}
-   ${r.state==='text'||r.state==='fehler'||r.state==='fertig'?`<label style="margin:4px 0 0">Was sie sagt</label><textarea data-reel="${r.id}" style="min-height:90px">${esc(r.skript)}</textarea>`:`<p class="small" style="margin:0">„${esc(r.skript)}“</p>`}
+  const ST={text:'Text prüfen',warten:'Wartet …',laeuft:'Video entsteht (meist 3–10 Minuten) …',fertig:'',fehler:'Fehler'};
+  const ideen=R.filter(r=>r.state==='idee').sort((a,b)=>a.id-b.id),rest=R.filter(r=>r.state!=='idee');
+  const ideenH=ideen.length?`<h2>🎬 Wähle eine Reel-Idee</h2><p class="hint" style="margin-top:-4px">Aus den gerade angesagten Reel-Formaten. Musik und Text legst du danach in Instagram drüber.</p><div class="posts">${ideen.map((r,n)=>{const I=r.idee||{};return `<div class="pp">
+    <div class="small"><span class="tagauto">Idee ${n+1}</span> <span class="tagauto">${esc(I.format||'')}</span> <span class="tagauto">${I.dauer||6} Sek. · ca. ${((I.dauer||6)*(I.ton?0.168:0.112)).toFixed(2).replace('.',',')} $</span></div>
+    <p style="margin:0">${esc(I.beschreibung||'')}</p>
+    ${I.text_im_video?`<p class="small" style="margin:0">✍️ Text im Video: „${esc(I.text_im_video)}“</p>`:''}${I.musik?`<p class="small" style="margin:0">🎵 Musik: ${esc(I.musik)}</p>`:''}
+    <details><summary>Bewegung &amp; Kamera (englisch, bearbeitbar)</summary><textarea data-ridee="${r.id}" style="min-height:90px;margin-top:8px">${esc(I.bewegung_en||'')}</textarea></details>
+    <div class="acts" style="margin-top:0"><button class="btn sm" data-rwahl="${r.id}">✓ Diese nehmen</button></div></div>`}).join('')}</div>`:'';
+  const restH=rest.length?`<h2>🎬 Reels</h2><div class="posts">${rest.map(r=>{const I=r.idee||{};return `<div class="pp" id="r${r.id}">
+   ${r.has_video?`<video controls playsinline loop preload="metadata" src="/api/persona-reel-video/${r.id}?v=${encodeURIComponent(r.created_at+r.state)}" style="width:100%;border-radius:12px;background:#000"></video>`:r.state==='laeuft'||r.state==='warten'?`<div class="busy"><span class="spin sm"></span><span>${ST[r.state]}</span></div>`:''}
+   ${r.art==='bewegt'?`<div class="small">${I.format?`<span class="tagauto">${esc(I.format)}</span> `:''}${esc(I.beschreibung||'')}</div>${I.text_im_video?`<p class="small" style="margin:0">✍️ In Instagram als Text: „${esc(I.text_im_video)}“ <button class="btn ghost sm" data-rcopy="${esc(I.text_im_video)}">kopieren</button></p>`:''}${I.musik?`<p class="small" style="margin:0">🎵 In Instagram Musik wählen: ${esc(I.musik)}</p>`:''}`
+     :(r.state==='text'||r.state==='fehler'||r.state==='fertig'?`<label style="margin:4px 0 0">Was sie sagt</label><textarea data-reel="${r.id}" style="min-height:90px">${esc(r.skript)}</textarea>`:`<p class="small" style="margin:0">„${esc(r.skript)}“</p>`)}
    ${r.note?`<div class="note ${r.state==='fehler'?'bad':''}">${esc(r.note)}</div>`:''}
-   <div class="acts" style="margin-top:0">${r.state==='text'?`<button class="btn sm" data-rstart="${r.id}">🎬 Reel erstellen (ca. 1,50–2 $)</button>`:''}
+   <div class="acts" style="margin-top:0">${r.state==='text'?`<button class="btn sm" data-rstart="${r.id}">🎬 Reel erstellen</button>`:''}
     ${r.has_video?`<button class="btn sm" data-rshare="${r.id}">Video teilen / speichern</button>`:''}
     ${r.state==='fertig'||r.state==='fehler'?`<button class="btn ghost sm" data-rstart="${r.id}">Neu erstellen</button>`:''}
     ${r.state==='laeuft'||r.state==='warten'?'':`<button class="btn warn sm" data-rdel="${r.id}">Löschen</button>`}</div>
-   <p class="ok" id="rok${r.id}"></p></div>`).join('')}</div>`}
+   <p class="ok" id="rok${r.id}"></p></div>`}).join('')}</div>`:'';
+  return ideenH+restH}
 function lebenCard(p,working){const L=p.leben||{},K=L.kapitel,B=L.basis||{};
   const basis=`<details><summary>Wohnort &amp; Beruf</summary><label>Wohnort</label><input id="wohnort" value="${esc(B.wohnort||'')}" placeholder="z. B. Frankfurt am Main"><label>Beruf</label><input id="beruf" value="${esc(B.beruf||'')}" placeholder="z. B. Autoverkäuferin"><p class="hint">Leer lassen = die KI legt es beim ersten Kapitel fest.</p><div class="acts"><button class="btn ghost sm" id="basissave">Speichern</button></div></details>`;
   const wunsch=`<details><summary>Nächstes Kapitel selbst bestimmen</summary><textarea id="kapw" style="min-height:64px" placeholder="z. B. Zwei Wochen Urlaub in Thailand (Krabi, Koh Lanta) · Wochenende in Paris · Zurück im Autohaus">${esc(L.wunsch||'')}</textarea><div class="acts"><button class="btn ghost sm" id="kapjetzt" ${working?'disabled':''}>Jetzt starten</button><button class="btn ghost sm" id="kapspaeter" ${working?'disabled':''}>Als Nächstes</button></div>${L.wunsch?`<p class="hint">Vorgemerkt: ${esc(L.wunsch)}</p>`:''}</details>`;
@@ -302,7 +312,7 @@ function render(){
      <div class="acts"><button class="btn" id="psave">Profil speichern</button></div></details></div></div></div>`:''}
 
   ${p.has_ref&&!p.posts.length&&!working?`<div class="legal" style="margin-top:16px"><b>Schritt 2:</b> Gefällt dir ihr Gesicht? Dann tipp unten auf „Neues Bild“ – du bekommst 3 Vorschläge zur Auswahl. Wenn nicht: „Neues Gesicht“ oder oben schreiben, was anders sein soll.</div>`:''}
-  ${p.has_ref?`${lebenCard(p,working)}${stimmeCard(p,working)}<h2>Neues Bild</h2><div class="card"><p style="margin:0 0 4px">Du bekommst <b>3 Vorschläge</b> für ihren nächsten Post – passend zu dem, was gerade in ihrem Leben passiert, mit aktuellen Trends. Du wählst einen, dann entsteht das Bild.</p>
+  ${p.has_ref?`${lebenCard(p,working)}${STIMME_AN?stimmeCard(p,working):''}<h2>Neues Bild</h2><div class="card"><p style="margin:0 0 4px">Du bekommst <b>3 Vorschläge</b> für ihren nächsten Post – passend zu dem, was gerade in ihrem Leben passiert, mit aktuellen Trends. Du wählst einen, dann entsteht das Bild.</p>
    <label for="idee">Wunsch für heute <span class="muted" style="font-weight:500">(optional)</span></label><textarea id="idee" placeholder="z. B. abends beim Essen, mit Freundin, Selfie im Spiegel"></textarea>
    <label class="check"><input type="checkbox" id="dess" ${p.dessous?'checked':''} ${p.has_fal?'':'disabled'}> Ab und zu Dessous-Posts (Mode-Katalog-Stil, ohne Nacktheit)</label>
    <p class="hint">${p.has_fal?'Instagram zeigt solche Fotos Nicht-Followern seltener – sparsam einsetzen.':'Nur mit FLUX möglich – zuerst unter „KI“ den fal.ai-Schlüssel eintragen.'}</p>
@@ -335,7 +345,8 @@ function render(){
      ${q.note?`<div class="note ${q.state==='fehler'?'bad':''}">${esc(q.note)}</div>`:''}
      <div class="acts" style="margin-top:0">${q.has_image?`<button class="btn sm" data-share="${q.id}">Bild + Text teilen</button>`:''}
       <button class="btn ghost sm" data-qsave="${q.id}">Text speichern</button>
-      ${q.has_image&&!lk&&p.stimme&&p.stimme.hat?`<button class="btn ghost sm" data-reel-neu="${q.id}">🎬 Reel mit Stimme</button>`:''}
+      ${q.has_image&&!lk&&p.has_fal?`<button class="btn sm" data-trend-reel="${q.id}">🎬 Trend-Reel daraus</button>`:''}
+      ${q.has_image&&!lk&&STIMME_AN&&p.stimme&&p.stimme.hat?`<button class="btn ghost sm" data-reel-neu="${q.id}">🎬 Reel mit Stimme</button>`:''}
       ${q.has_image&&!lk?`<button class="btn ghost sm" data-stil="${q.id}">${p.stil_post===q.id?'📷 Foto-Look entfernen':'📷 So soll jedes Foto aussehen'}</button>`:''}
       ${q.has_image&&!lk?`<button class="btn ghost sm" data-vorl="${q.id}">${p.vorlagen.includes(q.id)?'★ Vorlage entfernen':'☆ Genau so – als Vorlage'}</button>`:''}
       ${lk?'':`<button class="btn ghost sm" data-redo="${q.id}">${q.has_image?'Neu':'Erstellen'}</button><button class="btn ghost sm" data-hint="${q.id}">Mit Wunsch …</button><button class="btn warn sm" data-del="${q.id}">Löschen</button>`}</div>
@@ -378,6 +389,9 @@ function bind(){
   app.querySelectorAll('[data-zoom]').forEach(el=>el.onclick=()=>{const q=cur.posts.find(x=>x.id===+el.dataset.zoom);if(!q||!q.has_image)return;$('dimg').src=postImg(q);$('dlg').showModal()});
   $('stgo')&&($('stgo').onclick=()=>act(()=>api(`/api/personas/${cur.id}/stimme`,'POST',{wunsch:$('stw').value.trim()})));
   app.querySelectorAll('[data-reel-neu]').forEach(b=>b.onclick=()=>{b.disabled=true;b.textContent='Claude schreibt den Text …';act(async()=>{const r=await api(`/api/persona-posts/${b.dataset.reelNeu}/reel`,'POST',{});setTimeout(()=>{const e=document.querySelector('[data-reel]');e&&e.scrollIntoView({block:'center'})},50);return r})});
+  app.querySelectorAll('[data-trend-reel]').forEach(b=>b.onclick=()=>{b.disabled=true;b.textContent='Claude sucht 3 Trend-Ideen …';act(async()=>{const r=await api(`/api/persona-posts/${b.dataset.trendReel}/reel-ideen`,'POST',{});setTimeout(()=>{const e=document.querySelector('[data-rwahl]');e&&e.scrollIntoView({block:'center'})},50);return r})});
+  app.querySelectorAll('[data-rwahl]').forEach(b=>b.onclick=()=>{const ta=app.querySelector(`[data-ridee="${b.dataset.rwahl}"]`);act(()=>api(`/api/persona-reels/${b.dataset.rwahl}/waehlen`,'POST',{bewegung_en:ta?ta.value:''}))});
+  app.querySelectorAll('[data-rcopy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.rcopy);b.textContent='kopiert ✓'}catch(e){}});
   app.querySelectorAll('[data-rstart]').forEach(b=>b.onclick=()=>{const ta=app.querySelector(`[data-reel="${b.dataset.rstart}"]`);act(()=>api(`/api/persona-reels/${b.dataset.rstart}/start`,'POST',{skript:ta?ta.value:''}))});
   app.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicher?';return}act(()=>api('/api/persona-reels/'+b.dataset.rdel,'DELETE'))});
   app.querySelectorAll('[data-rshare]').forEach(b=>b.onclick=()=>shareReel(+b.dataset.rshare));

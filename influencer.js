@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ai = require('./ai');
-const { falImage, falVoiceDesign, falSpeech, falVoiceClone, falTalkingVideo } = require('./fal');
+const { falImage, falVoiceDesign, falSpeech, falVoiceClone, falTalkingVideo, falImageToVideo } = require('./fal');
 const { spawn } = require('node:child_process');
 const { AiError } = ai;
 
@@ -52,10 +52,11 @@ Finde heraus:
 2. Welche Foto- und Content-Formate Influencerinnen gerade posten (z. B. Photo-Dump, Spiegel-Selfies, Blitzlicht-Fotos bei Nacht, 0,5x-Weitwinkel von unten, Outfit-Check im Aufzug, Detailaufnahmen) und welche Bildästhetik gerade echt und modern wirkt.
 3. Angesagte Orte, Anlässe und Situationen für Posts in dieser Jahreszeit (Feiertage, Events, Reiseziele).
 4. Was gerade out ist und vermieden werden sollte.
+5. Welche kurzen Reel-Formate OHNE Sprechen auf Instagram und TikTok bei Fashion- und Lifestyle-Influencerinnen gerade am meisten Aufrufe bekommen (z. B. Outfit-Transition, Walk-by in Zeitlupe, Hair-Flip, Kamera dreht sich um sie, Blick über die Schulter, Spiegel-Outfit-Check, POV-Clips, „Photo dump in motion“) – mit konkreter Bewegung, Kameraführung, Länge, typischem Text im Bild und welcher Musik-Stil dazu gerade läuft.
 Schreibe danach eine gründliche Zusammenfassung auf Deutsch mit konkreten Stichpunkten zu allen vier Punkten. Keine Einleitung.`;
 const TRENDS_TOOL = {
   name: 'trends', description: 'Die recherchierten Trends strukturiert speichern.',
-  input_schema: { type: 'object', required: ['mode', 'content', 'foto', 'orte', 'vermeiden'], properties: {
+  input_schema: { type: 'object', required: ['mode', 'content', 'foto', 'orte', 'vermeiden', 'reels'], properties: {
     mode: { type: 'array', minItems: 4, maxItems: 14, items: { type: 'object', required: ['name', 'beschreibung', 'teile_en'], properties: {
       name: { type: 'string', description: 'Kurzer deutscher Name des Trends' },
       beschreibung: { type: 'string', description: 'Ein deutscher Satz: was genau und wie man es trägt' },
@@ -63,7 +64,11 @@ const TRENDS_TOOL = {
     content: { type: 'array', items: { type: 'object', required: ['format', 'beschreibung'], properties: { format: { type: 'string' }, beschreibung: { type: 'string' } } } },
     foto: { type: 'array', items: { type: 'string' }, description: 'Englische Hinweise zur aktuell angesagten, echt wirkenden Foto-Ästhetik (Kamera, Licht, Perspektive)' },
     orte: { type: 'array', items: { type: 'string' }, description: 'Deutsch: angesagte Orte, Anlässe, Situationen' },
-    vermeiden: { type: 'array', items: { type: 'string' }, description: 'Deutsch: was gerade out ist' } } },
+    vermeiden: { type: 'array', items: { type: 'string' }, description: 'Deutsch: was gerade out ist' },
+    reels: { type: 'array', minItems: 3, maxItems: 10, description: 'Gerade angesagte Reel-Formate ohne Sprechen', items: { type: 'object', required: ['format', 'beschreibung', 'bewegung_en'], properties: {
+      format: { type: 'string', description: 'Kurzer Name, z. B. „Slow-Mo Walk-by“' },
+      beschreibung: { type: 'string', description: 'Deutsch: was passiert und warum es gerade zieht' },
+      bewegung_en: { type: 'string', description: 'Englisch: Bewegung der Person und Kameraführung, so dass man es direkt als Video-Prompt nutzen kann' } } } } } },
 };
 
 const KAPITEL_RECHERCHE = (heute, pr, basis, verlauf, wunsch) => `Heute ist der ${heute}. Du schreibst das Leben einer erfundenen Influencerin wie eine glaubwürdige Serie weiter.
@@ -185,6 +190,9 @@ CREATE TABLE IF NOT EXISTS persona_posts (
     state TEXT NOT NULL DEFAULT 'text',
     file TEXT, note TEXT NOT NULL DEFAULT '', gelabelt INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+  try { db.exec("ALTER TABLE persona_reels ADD COLUMN art TEXT NOT NULL DEFAULT 'stimme'"); } catch { /* existiert schon */ }
+  try { db.exec('ALTER TABLE persona_reels ADD COLUMN wahl INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
+  try { db.exec("ALTER TABLE persona_reels ADD COLUMN idee_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
   db.prepare(`UPDATE persona_reels SET state = 'fehler', note = 'Unterbrochen (Server-Neustart). Bitte noch einmal starten.' WHERE state IN ('warten','laeuft')`).run();
   try { db.exec('ALTER TABLE persona_posts ADD COLUMN wahl INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE persona_posts ADD COLUMN score INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
@@ -201,7 +209,7 @@ CREATE TABLE IF NOT EXISTS persona_posts (
     .map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
   const vorlagenOf = p => parse(p.vorlagen, []).map(Number).filter(Boolean).slice(0, 2);
   const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, vorlagen, trends_json, leben_json, stimme_json, ...rest } = p;
-    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), stimme: (({ voiceId, ...x }) => ({ ...x, hat: !!voiceId }))(parse(stimme_json, {})), reels: db.prepare('SELECT id, post_id, skript, bewegung, state, note, gelabelt, created_at, file IS NOT NULL AS has_video FROM persona_reels WHERE persona_id = ? ORDER BY id DESC').all(p.id), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
+    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), stimme: (({ voiceId, ...x }) => ({ ...x, hat: !!voiceId }))(parse(stimme_json, {})), reels: db.prepare('SELECT id, post_id, skript, bewegung, state, note, gelabelt, art, wahl, idee_json, created_at, file IS NOT NULL AS has_video FROM persona_reels WHERE persona_id = ? ORDER BY id DESC').all(p.id).map(({ idee_json, ...r }) => ({ ...r, idee: parse(idee_json, {}) })), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
   const touch = id => db.prepare(`UPDATE personas SET updated_at = datetime('now') WHERE id = ?`).run(id);
   const readFile = f => (f && fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f)) : null);
   const newName = (pre) => `${pre}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
@@ -482,6 +490,7 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
       foto: arr(t.foto).map(x => s(String(x), 300)).filter(Boolean).slice(0, 10),
       orte: arr(t.orte).map(x => s(String(x), 200)).filter(Boolean).slice(0, 12),
       vermeiden: arr(t.vermeiden).map(x => s(String(x), 200)).filter(Boolean).slice(0, 10),
+      reels: arr(t.reels).map(r => ({ format: s(r.format, 80), beschreibung: s(r.beschreibung, 300), bewegung_en: s(r.bewegung_en, 500) })).filter(r => r.format).slice(0, 10),
       quellen: [...seen.values()].slice(0, 15),
     };
     db.prepare('UPDATE personas SET trends_json = ? WHERE id = ?').run(JSON.stringify(trends), id);
@@ -489,7 +498,7 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
   }
   async function trendsFresh(id) {
     const t = parse(getP(id).trends_json, {});
-    if (t.at && Date.now() - Date.parse(t.at) < TREND_TAGE * 864e5) return t;
+    if (t.at && t.reels && Date.now() - Date.parse(t.at) < TREND_TAGE * 864e5) return t; // ältere Recherchen ohne Reel-Formate werden erneuert
     try { db.prepare(`UPDATE personas SET phase = 'trends' WHERE id = ?`).run(id); return await researchTrends(id); }
     catch (e) { console.warn('Trend-Recherche fehlgeschlagen:', e.message); return t; } // ohne frische Trends trotzdem planen
   }
@@ -902,9 +911,16 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
     db.prepare(`UPDATE persona_reels SET state = 'laeuft', note = '' WHERE id = ?`).run(reelId);
     try {
       const cfg = aiConfig(), st = stimmeOf(rl.persona_id);
-      if (!st.voiceId) throw new AiError(409, 'Zuerst ihre Stimme erstellen.');
-      const post = db.prepare('SELECT file FROM persona_posts WHERE id = ?').get(rl.post_id), img = post && readFile(post.file);
+      const post = db.prepare('SELECT file, plan_json FROM persona_posts WHERE id = ?').get(rl.post_id), img = post && readFile(post.file);
       if (!img) throw new AiError(409, 'Das Foto zu diesem Reel fehlt.');
+      let vid;
+      if (rl.art === 'bewegt') {
+        // Trend-Reel ohne Sprechen: das Foto wird zum echten Handyvideo
+        const idee = parse(rl.idee_json, {}), plan = parse(post.plan_json, {});
+        vid = await falImageToVideo(cfg, img, `A real, unedited smartphone video for an Instagram Reel, filmed like a genuine handheld phone clip – NOT CGI, NOT an animation. It starts exactly from the given photo: the SAME woman with the same face, hair, body, outfit, makeup and the same place and light. ${idee.bewegung_en || rl.bewegung}
+Natural real-world motion and physics: hair and fabric move naturally, realistic walking, blinking and facial expressions, her face stays clearly the same person the whole time and keeps sharp and in focus. Real light and depth of field like a phone camera, slight natural handheld shake. Setting: ${plan.szene_en || ''}`, idee.dauer || 6, !!idee.ton);
+      } else {
+      if (!st.voiceId) throw new AiError(409, 'Zuerst ihre Stimme erstellen.');
       let sp;
       try { sp = await falSpeech(cfg, st.voiceId, rl.skript); }
       catch (e) { // Stimm-ID nicht mehr gültig: aus der gespeicherten Probe neu anlegen
@@ -915,7 +931,8 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
         db.prepare('UPDATE personas SET stimme_json = ? WHERE id = ?').run(JSON.stringify(st), rl.persona_id);
         sp = await falSpeech(cfg, st.voiceId, rl.skript);
       }
-      const vid = await falTalkingVideo(cfg, img, sp.url, `She talks naturally and casually straight into the phone camera like in an Instagram story, ${rl.bewegung || 'small natural head movements, blinking, warm smile'}. Real smartphone video, natural lighting, realistic skin and teeth, steady handheld framing.`);
+      vid = await falTalkingVideo(cfg, img, sp.url, `She talks naturally and casually straight into the phone camera like in an Instagram story, ${rl.bewegung || 'small natural head movements, blinking, warm smile'}. Real smartphone video, natural lighting, realistic skin and teeth, steady handheld framing.`);
+      }
       const DIRR = path.join(DIR, 'reels'); fs.mkdirSync(DIRR, { recursive: true });
       const roh = path.join(DIRR, `r${reelId}-roh-${Date.now()}.mp4`), fertig = path.join(DIRR, `r${reelId}-${Date.now()}.mp4`);
       fs.writeFileSync(roh, vid.buf);
@@ -961,6 +978,45 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
       `Sie: ${pr.name}, ${pr.alter}. ${pr.persoenlichkeit || ''}\nWohnort/Beruf: ${l.basis?.wohnort || ''} ${l.basis?.beruf || ''}\nDas Foto zum Reel: ${plan.ort || ''} – ${plan.szene_de || plan.szene_en || ''}. Outfit: ${plan.outfit_de || ''}.\n${plan.kapitel ? `Aktuelles Kapitel ihres Lebens: ${plan.kapitel}, Tag ${plan.tag}.\n` : ''}Bildunterschrift des Posts: ${plan.caption || ''}\n${str(b.wunsch, 500) ? `Wunsch: ${str(b.wunsch, 500)}\n` : ''}Schreib, was sie in diesem Moment in die Kamera sagt.`, SKRIPT_TOOL, 1500);
     db.prepare(`INSERT INTO persona_reels (persona_id, post_id, skript, bewegung, state) VALUES (?, ?, ?, ?, 'text')`).run(ps.id, r.id, s(i.skript, 600), s(i.bewegung_en, 600));
     return out(getP(ps.id));
+  });
+  // Trend-Reel: 3 Ideen aus den gerade angesagten Reel-Formaten, passend zum Foto
+  const REEL_IDEEN_TOOL = { name: 'reel_ideen', description: 'Drei Reel-Ideen speichern.', input_schema: { type: 'object', required: ['ideen'], properties: { ideen: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object',
+    required: ['format', 'beschreibung', 'bewegung_en', 'dauer', 'text_im_video', 'musik'], properties: {
+      format: { type: 'string', description: 'Name des Trend-Formats' },
+      beschreibung: { type: 'string', description: 'Deutsch, ein Satz: was im Reel passiert' },
+      bewegung_en: { type: 'string', description: 'Englischer Video-Prompt: genaue Bewegung von ihr (Gehen, Drehen, Haare, Blick, Lächeln, Hände) und Kameraführung (z. B. slow push-in, orbit around her, low angle tracking, slow motion), passend zum Ort auf dem Foto. Nur Bewegungen, die vom Foto aus realistisch möglich sind; Outfit und Ort bleiben gleich.' },
+      dauer: { type: 'integer', minimum: 4, maximum: 10, description: 'Sekunden – trendige Reels sind kurz (meist 5–8)' },
+      text_im_video: { type: 'string', description: 'Deutscher Text-Hook, den man in Instagram ins Video legt, z. B. „POV: Glühwein-Date mit mir selbst“' },
+      musik: { type: 'string', description: 'Welcher Musik-/Sound-Stil gerade zu diesem Format trendet (in Instagram auswählen)' },
+      ton: { type: 'boolean', description: 'true nur, wenn Umgebungsgeräusche (Meer, Stadt, Markt) wichtig sind; meist false, weil die Musik in Instagram dazukommt' } } } } } } };
+  route('POST', '/api/persona-posts/:id/reel-ideen', async (req, res, u, p) => {
+    needUser(u); needKeys(); needFal();
+    const r = getPost(Number(p.id)), ps = getP(r.persona_id), pr = parse(ps.profil_json, {}), plan = parse(r.plan_json, {}), b = await readJson(req);
+    if (!r.file) throw new HttpError(409, 'Dieser Post hat noch kein Bild.');
+    const tr = parse(ps.trends_json, {});
+    if (!tr.reels && !ps.phase) researchTrends(ps.id).catch(e => console.warn('Trend-Recherche (Reels):', e.message)); // fürs nächste Mal
+    const formate = (tr.reels || []).map(x => `- ${x.format}: ${x.beschreibung} [${x.bewegung_en}]`).join('\n');
+    const i = await askToolHttp(aiConfig(), 'Du bist Reel-Expertin für Fashion- und Lifestyle-Influencerinnen und weißt, welche kurzen Reels ohne Sprechen gerade die meisten Aufrufe holen. Speichere mit dem Werkzeug „reel_ideen“.',
+      [imgBlock(readFile(r.file)), { type: 'text', text: `Das ist ein Foto von ${pr.name} (${pr.alter}), einer offen als KI gekennzeichneten Influencerin. Ort: ${plan.ort || ''}. Szene: ${plan.szene_de || ''}. Outfit: ${plan.outfit_de || ''}.\n${formate ? `Gerade angesagte Reel-Formate (Recherche vom ${tr.stand}):\n${formate}\n` : ''}${str(b.wunsch, 500) ? `Wunsch: ${str(b.wunsch, 500)}\n` : ''}Gib 3 verschiedene Reel-Ideen OHNE Sprechen, die aus genau diesem Foto als echtes Handyvideo entstehen können und gerade trenden. Bewegungen sollen sexy-selbstbewusst und blickfangend sein, aber natürlich und realistisch. Die ersten 1–2 Sekunden müssen sofort fesseln.` }], REEL_IDEEN_TOOL, 3000);
+    db.prepare(`DELETE FROM persona_reels WHERE persona_id = ? AND state = 'idee'`).run(ps.id);
+    const wahl = Date.now(), ins = db.prepare(`INSERT INTO persona_reels (persona_id, post_id, skript, bewegung, state, art, wahl, idee_json) VALUES (?, ?, ?, ?, 'idee', 'bewegt', ?, ?)`);
+    for (const x of arr(i.ideen).slice(0, 3)) {
+      const idee = { format: s(x.format, 80), beschreibung: s(x.beschreibung, 400), bewegung_en: s(x.bewegung_en, 1200), dauer: Math.min(Math.max(Math.round(Number(x.dauer) || 6), 4), 10), text_im_video: s(x.text_im_video, 120), musik: s(x.musik, 200), ton: x.ton === true };
+      ins.run(ps.id, r.id, idee.beschreibung, idee.bewegung_en, wahl, JSON.stringify(idee));
+    }
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/persona-reels/:id/waehlen', async (req, res, u, p) => {
+    needUser(u); needFal();
+    const rl = getReel(Number(p.id)), b = await readJson(req), idee = parse(rl.idee_json, {});
+    if (rl.state !== 'idee') throw new HttpError(409, 'Diese Idee wurde schon gewählt.');
+    if (typeof b.bewegung_en === 'string' && b.bewegung_en.trim()) idee.bewegung_en = b.bewegung_en.trim().slice(0, 1200);
+    if (b.dauer) idee.dauer = Math.min(Math.max(Math.round(Number(b.dauer) || idee.dauer || 6), 3), 15);
+    if (typeof b.ton === 'boolean') idee.ton = b.ton;
+    db.prepare(`UPDATE persona_reels SET idee_json = ?, bewegung = ?, state = 'warten' WHERE id = ?`).run(JSON.stringify(idee), idee.bewegung_en, rl.id);
+    db.prepare(`DELETE FROM persona_reels WHERE persona_id = ? AND wahl = ? AND state = 'idee'`).run(rl.persona_id, rl.wahl);
+    reelMachen(rl.id);
+    return out(getP(rl.persona_id));
   });
   route('PUT', '/api/persona-reels/:id', async (req, res, u, p) => {
     needUser(u);

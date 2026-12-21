@@ -111,4 +111,18 @@ async function falTalkingVideo(cfg, imageJpg, audioUrl, prompt) {
   return { buf: await download(url, 'Das Video'), sekunden: d.duration || 0 };
 }
 
-module.exports = { falImage, falVoiceDesign, falSpeech, falVoiceClone, falTalkingVideo };
+// ---------- Foto → kurzes Video ohne Sprechen (Kling v3 Pro über fal.ai) ----------
+async function falImageToVideo(cfg, imageJpg, prompt, sekunden, ton) {
+  const d = await falQueue(cfg, 'fal-ai/kling-video/v3/pro/image-to-video', {
+    start_image_url: 'data:image/jpeg;base64,' + imageJpg.toString('base64'),
+    prompt: prompt.slice(0, 2400),
+    duration: String(Math.min(Math.max(Math.round(sekunden || 6), 3), 15)),
+    generate_audio: !!ton,
+    negative_prompt: 'blur, distort, low quality, face change, different person, morphing face, deformed hands, extra fingers, plastic skin, cartoon, CGI look, text, watermark, logo',
+  }, 'Das Video', 25 * 60000);
+  const url = d.video?.url;
+  if (!url) throw new AiError(502, 'fal.ai hat kein Video geliefert.');
+  return { buf: await download(url, 'Das Video') };
+}
+
+module.exports = { falImage, falVoiceDesign, falSpeech, falVoiceClone, falTalkingVideo, falImageToVideo };
