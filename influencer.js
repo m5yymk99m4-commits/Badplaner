@@ -44,10 +44,36 @@ const PROFIL_TOOL = {
     themen: { type: 'array', items: { type: 'string' }, description: '5–8 wiederkehrende Post-Themen' } } },
 };
 
-const POSTS_SYSTEM = `Du bist die Social-Media-Managerin einer erfundenen, offen als KI gekennzeichneten Influencerin. Du planst ihre nächsten Instagram-Posts: abwechslungsreich, glaubwürdig, mit einem echten Leben (Alltag, Reisen, Ausgehen, Sport, Essen, Stadt, Natur), und so, dass Follower gern wiederkommen.
+const TREND_RECHERCHE = (heute, pr) => `Heute ist der ${heute}. Recherchiere im Internet gründlich, was JETZT gerade in Damenmode und bei Mode- und Lifestyle-Influencerinnen auf Instagram und TikTok angesagt ist – für eine Influencerin mit diesem Stil: ${pr.stil_en || 'modern, feminin, sexy-elegant'}${pr.kurz ? ` (${pr.kurz})` : ''}.
+Nutze aktuelle Quellen der letzten Wochen: Vogue, Harper's Bazaar, Elle, Glamour, InStyle, Who What Wear, Highsnobiety, Business of Fashion, Pinterest Predicts, Instagram- und TikTok-Trendberichte, Laufsteg-Berichte der aktuellen Saison, große Modehändler.
+Finde heraus:
+1. Die wichtigsten Mode-Trends für die aktuelle Jahreszeit und die nächsten Wochen: konkrete Teile, Schnitte, Silhouetten, Stoffe, Farben, Muster, Schuhe, Taschen, Schmuck, Frisuren und Make-up – so konkret, dass man ein Outfit daraus beschreiben kann.
+2. Welche Foto- und Content-Formate Influencerinnen gerade posten (z. B. Photo-Dump, Spiegel-Selfies, Blitzlicht-Fotos bei Nacht, 0,5x-Weitwinkel von unten, Outfit-Check im Aufzug, Detailaufnahmen) und welche Bildästhetik gerade echt und modern wirkt.
+3. Angesagte Orte, Anlässe und Situationen für Posts in dieser Jahreszeit (Feiertage, Events, Reiseziele).
+4. Was gerade out ist und vermieden werden sollte.
+Schreibe danach eine gründliche Zusammenfassung auf Deutsch mit konkreten Stichpunkten zu allen vier Punkten. Keine Einleitung.`;
+const TRENDS_TOOL = {
+  name: 'trends', description: 'Die recherchierten Trends strukturiert speichern.',
+  input_schema: { type: 'object', required: ['mode', 'content', 'foto', 'orte', 'vermeiden'], properties: {
+    mode: { type: 'array', minItems: 4, maxItems: 14, items: { type: 'object', required: ['name', 'beschreibung', 'teile_en'], properties: {
+      name: { type: 'string', description: 'Kurzer deutscher Name des Trends' },
+      beschreibung: { type: 'string', description: 'Ein deutscher Satz: was genau und wie man es trägt' },
+      teile_en: { type: 'string', description: 'Die konkreten Teile/Farben/Stoffe auf Englisch, so dass man sie direkt in ein Bild-Prompt schreiben kann' } } } },
+    content: { type: 'array', items: { type: 'object', required: ['format', 'beschreibung'], properties: { format: { type: 'string' }, beschreibung: { type: 'string' } } } },
+    foto: { type: 'array', items: { type: 'string' }, description: 'Englische Hinweise zur aktuell angesagten, echt wirkenden Foto-Ästhetik (Kamera, Licht, Perspektive)' },
+    orte: { type: 'array', items: { type: 'string' }, description: 'Deutsch: angesagte Orte, Anlässe, Situationen' },
+    vermeiden: { type: 'array', items: { type: 'string' }, description: 'Deutsch: was gerade out ist' } } },
+};
+
+const POSTS_SYSTEM = `Du bist die Social-Media-Managerin einer erfundenen, offen als KI gekennzeichneten Influencerin. Du planst ihre nächsten Instagram-Posts: abwechslungsreich, glaubwürdig, mit einem echten Leben (Alltag, Reisen, Ausgehen, Sport, Essen, Stadt, Natur), und so, dass Follower gern wiederkommen. Die Posts sind Vorschläge, die eine Person vor dem Erstellen freigibt – also klar und vollständig beschreiben.
+Wenn aktuelle Trends mitgegeben sind: Jeder Post setzt mindestens einen davon konkret um (Outfit-Trend und/oder Content-Format und/oder Foto-Ästhetik) – so, dass Follower sofort sehen, dass sie topaktuell ist. Nichts, was unter „vermeiden“ steht.
 Für jeden Post:
+- trend: Deutsch, kurz: welcher aktuelle Trend hier umgesetzt wird.
+- outfit_de: das Outfit in einem deutschen Satz für die Freigabe.
+- szene_de: Ort, Situation und Bildidee in einem deutschen Satz für die Freigabe.
+- foto_en: die Foto-Technik auf Englisch, passend zum Trend und zur Situation, damit das Bild wie ein echtes Foto wirkt: Kamera (z. B. iPhone 16 Pro main camera 24 mm / 0.5x ultra-wide / front camera selfie / compact digital camera with direct flash), Perspektive und Abstand, wer fotografiert (selbst, Freundin, Spiegel), Licht und typische kleine Unperfektheiten (leichte Bewegungsunschärfe, Blitz-Reflexe, Körnung bei Nacht).
 - szene_en: genaue englische Beschreibung des Fotos wie für einen Fotografen: Ort, Tageszeit, echtes Licht (z. B. golden hour, overcast daylight, warm restaurant light, city lights at night), Pose, Gesichtsausdruck, Bildausschnitt (close-up selfie / half body / full body / candid shot by a friend / mirror selfie), Kameraperspektive, Hintergrund mit echten Details. OHNE Outfit (das steht in outfit_en). Natürlich und echt wirkend wie ein spontanes Handyfoto, nicht gestellt wie im Katalog. Ihr Gesicht muss gut erkennbar und scharf sein.
-- outfit_en: das Outfit ganz genau auf Englisch – jedes Teil mit Schnitt, Material, Farbe und Passform, dazu Schuhe, Schmuck, Tasche, Frisur-Styling (z. B. „black satin slip midi dress with thigh-high slit and thin straps, strappy gold heeled sandals, small gold hoop earrings, hair in loose waves“). Das Outfit MUSS zu Ort, Anlass, Tageszeit, Jahreszeit und Wetter passen (Dezember in Europa: Mäntel, Stiefel, Strick – außer sie ist gerade an einem warmen Urlaubsort; Strand = Bikini, Restaurant am Abend = Kleid, Sport = Sportoutfit) und zu ihrem Stil. Sexy und figurbetont im Rahmen der Grenzen, aber so beschrieben, dass der Sicherheitsfilter der Bild-KI es durchlässt (Mode-Begriffe statt Körper-Begriffe, keine Wörter wie sheer, see-through, revealing, skimpy, lingerie), stylisch wie bei einer echten Mode-Influencerin, jedes Mal ein anderes Outfit.
+- outfit_en: das Outfit ganz genau auf Englisch – jedes Teil mit Schnitt, Material, Farbe und Passform, dazu Schuhe, Schmuck, Tasche, Frisur-Styling (z. B. „black satin slip midi dress with thigh-high slit and thin straps, strappy gold heeled sandals, small gold hoop earrings, hair in loose waves“). Nutze dabei die konkreten Trend-Teile, -Farben und -Stoffe aus der Recherche. Das Outfit MUSS zu Ort, Anlass, Tageszeit, Jahreszeit und Wetter passen (Dezember in Europa: Mäntel, Stiefel, Strick – außer sie ist gerade an einem warmen Urlaubsort; Strand = Bikini, Restaurant am Abend = Kleid, Sport = Sportoutfit) und zu ihrem Stil. Sexy und figurbetont im Rahmen der Grenzen, aber so beschrieben, dass der Sicherheitsfilter der Bild-KI es durchlässt (Mode-Begriffe statt Körper-Begriffe, keine Wörter wie sheer, see-through, revealing, skimpy, lingerie), stylisch wie bei einer echten Mode-Influencerin, jedes Mal ein anderes Outfit.
 - ort: kurzer deutscher Ortsname.
 - caption: Bildunterschrift auf Deutsch in ihrer Stimme (Ich-Form), 1–3 Sätze, natürlich, höchstens 2 Emojis, oft mit einer Frage an die Follower. Fehlerfreies Deutsch, keine Floskeln.
 - hashtags: 6–10 passende Hashtags, darunter immer #KIgeneriert und #AIinfluencer.
@@ -57,7 +83,8 @@ Speichere mit dem Werkzeug „posts“.`;
 const POSTS_TOOL = {
   name: 'posts', description: 'Die geplanten Posts speichern.',
   input_schema: { type: 'object', required: ['posts'], properties: { posts: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object',
-    required: ['szene_en', 'outfit_en', 'ort', 'caption', 'hashtags'], properties: {
+    required: ['trend', 'outfit_de', 'szene_de', 'szene_en', 'outfit_en', 'foto_en', 'ort', 'caption', 'hashtags'], properties: {
+      trend: { type: 'string' }, outfit_de: { type: 'string' }, szene_de: { type: 'string' }, foto_en: { type: 'string' },
       szene_en: { type: 'string' }, outfit_en: { type: 'string' }, dessous: { type: 'boolean', description: 'true nur bei einem Dessous-/Lingerie-Post (nur wenn ausdrücklich erlaubt)' }, ort: { type: 'string' }, caption: { type: 'string' }, hashtags: { type: 'array', items: { type: 'string' } } } } } } },
 };
 
@@ -123,21 +150,22 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   try { db.exec('ALTER TABLE personas ADD COLUMN body_file TEXT'); } catch { /* existiert schon */ }
   try { db.exec("ALTER TABLE personas ADD COLUMN engine TEXT NOT NULL DEFAULT ''"); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE personas ADD COLUMN dessous INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
+  try { db.exec("ALTER TABLE personas ADD COLUMN trends_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE persona_posts ADD COLUMN score INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   const DIR = path.join(DATA_DIR, 'influencer');
   fs.mkdirSync(DIR, { recursive: true });
   db.prepare(`UPDATE persona_posts SET state = 'warten' WHERE state = 'laeuft'`).run();
-  db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE phase IN ('profil','plant')`).run();
+  db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE phase IN ('profil','plant','trends')`).run();
   db.prepare(`UPDATE personas SET phase = '', ref_note = 'Unterbrochen (Server-Neustart). Bitte neu erstellen.' WHERE phase = 'referenz'`).run();
 
-  const AUTO_DEF = { an: false, proTag: 1, zeiten: ['18:00'], maxBilder: 10 };
+  const AUTO_DEF = { an: false, proTag: 1, zeiten: ['18:00'], maxBilder: 10, freigabe: true };
   const parse = (t, d) => { try { return JSON.parse(t || '') ?? d; } catch { return d; } };
   const getP = id => { const p = db.prepare('SELECT * FROM personas WHERE id = ?').get(id); if (!p) throw new HttpError(404, 'Influencerin nicht gefunden'); return p; };
   const posts = id => db.prepare('SELECT id, plan_json, state, note, hint, version, auto, score, created_at, file IS NOT NULL AS has_image FROM persona_posts WHERE persona_id = ? ORDER BY id DESC').all(id)
     .map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
   const vorlagenOf = p => parse(p.vorlagen, []).map(Number).filter(Boolean).slice(0, 2);
-  const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, vorlagen, ...rest } = p;
-    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
+  const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, vorlagen, trends_json, ...rest } = p;
+    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, trends: parse(trends_json, {}), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
   const touch = id => db.prepare(`UPDATE personas SET updated_at = datetime('now') WHERE id = ?`).run(id);
   const readFile = f => (f && fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f)) : null);
   const newName = (pre) => `${pre}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
@@ -192,7 +220,7 @@ She is clearly an adult, ${pr.alter} years old: ${pr.look_en}
 Her body (identical in every photo – same height, build, shoulders, waist, hips and legs as in the body reference, do not make her slimmer, curvier, taller or shorter): ${pr.koerper_en || 'exactly as in the reference images'}
 Her usual style: ${pr.stil_en}
 Photo: ${plan.szene_en}
-Outfit (exactly this, fitted perfectly to her body, realistic fabric): ${plan.outfit_en || 'a stylish, figure-flattering outfit that fits the place, season and occasion'}
+${plan.foto_en ? `Photo technique (makes it look real): ${plan.foto_en}\n` : ''}Outfit (exactly this, fitted perfectly to her body, realistic fabric): ${plan.outfit_en || 'a stylish, figure-flattering outfit that fits the place, season and occasion'}
 ${plan.dessous ? 'Tasteful lingerie fashion photo like a high-end lingerie brand campaign or catalogue: elegant, confident and natural, opaque fabric, everything covered that must be covered, no nudity, no nipples, nothing see-through, no explicit or sexual pose.' : plan.safe ? 'Confident, natural and stylish, like a real lifestyle influencer. Tasteful and family-friendly: no nudity, no underwear or lingerie, nothing see-through, relaxed natural pose.' : 'Confident, attractive and stylish, like a real fashion influencer – but Instagram-safe: no nudity, no underwear or lingerie, nothing see-through, no sexual pose.'}
 Portrait format; keep her face and the important parts inside the central area – the top 9 % and bottom 9 % will be cropped to 4:5.
 No text, no captions, no watermark, no logos or brand names anywhere (signs and screens unreadable).` +
@@ -374,24 +402,67 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
   }
   setTimeout(() => db.prepare(`SELECT DISTINCT persona_id FROM persona_posts WHERE state = 'warten'`).all().forEach(r => run(r.persona_id)), 6000).unref();
 
-  async function planPosts(id, anzahl, idee, auto) {
+  // Trend-Recherche im Netz (Claude mit Websuche), danach strukturiert gespeichert; höchstens einmal pro Woche automatisch
+  const TREND_TAGE = 7;
+  async function researchTrends(id) {
+    const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig();
+    const heute = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+    const messages = [{ role: 'user', content: TREND_RECHERCHE(heute, pr) }];
+    const tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10, user_location: { type: 'approximate', country: 'DE', timezone: 'Europe/Berlin' } }];
+    let content = [];
+    for (let round = 0; round < 6; round++) {
+      const data = await ai.request(cfg, { max_tokens: 8000, tools, messages }, 300000, 'Die Trend-Recherche hat zu lange gedauert. Bitte später noch einmal.');
+      content = content.concat(data.content || []);
+      if (data.stop_reason !== 'pause_turn') break;
+      messages.push({ role: 'assistant', content: data.content });
+    }
+    const texts = content.filter(c => c.type === 'text');
+    const text = texts.map(c => c.text).join('').trim();
+    if (text.length < 200) throw new AiError(502, 'Die Trend-Recherche hat nichts Brauchbares gefunden. Bitte noch einmal versuchen.');
+    const seen = new Map();
+    texts.forEach(c => (c.citations || []).forEach(x => { if (x.url && !seen.has(x.url)) seen.set(x.url, { url: x.url, titel: x.title || x.url }); }));
+    if (!seen.size) content.filter(c => c.type === 'web_search_tool_result' && Array.isArray(c.content)).forEach(c => c.content.forEach(x => { if (x.url && !seen.has(x.url)) seen.set(x.url, { url: x.url, titel: x.title || x.url }); }));
+    const t = await askTool(cfg, 'Fasse die Recherche strukturiert zusammen. Übernimm nur, was in der Recherche steht. Speichere mit dem Werkzeug „trends“.', `Recherche vom ${heute}:\n${text.slice(0, 20000)}`, TRENDS_TOOL, 6000);
+    const trends = {
+      at: new Date().toISOString(), stand: heute,
+      mode: arr(t.mode).map(m => ({ name: s(m.name, 80), beschreibung: s(m.beschreibung, 300), teile_en: s(m.teile_en, 400) })).filter(m => m.name).slice(0, 14),
+      content: arr(t.content).map(c => ({ format: s(c.format, 80), beschreibung: s(c.beschreibung, 300) })).filter(c => c.format).slice(0, 10),
+      foto: arr(t.foto).map(x => s(String(x), 300)).filter(Boolean).slice(0, 10),
+      orte: arr(t.orte).map(x => s(String(x), 200)).filter(Boolean).slice(0, 12),
+      vermeiden: arr(t.vermeiden).map(x => s(String(x), 200)).filter(Boolean).slice(0, 10),
+      quellen: [...seen.values()].slice(0, 15),
+    };
+    db.prepare('UPDATE personas SET trends_json = ? WHERE id = ?').run(JSON.stringify(trends), id);
+    return trends;
+  }
+  async function trendsFresh(id) {
+    const t = parse(getP(id).trends_json, {});
+    if (t.at && Date.now() - Date.parse(t.at) < TREND_TAGE * 864e5) return t;
+    try { db.prepare(`UPDATE personas SET phase = 'trends' WHERE id = ?`).run(id); return await researchTrends(id); }
+    catch (e) { console.warn('Trend-Recherche fehlgeschlagen:', e.message); return t; } // ohne frische Trends trotzdem planen
+  }
+
+  async function planPosts(id, anzahl, idee, auto, state = 'vorschlag') {
+    const trends = await trendsFresh(id);
+    db.prepare(`UPDATE personas SET phase = 'plant' WHERE id = ?`).run(id);
     const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig();
     const alt = db.prepare('SELECT plan_json FROM persona_posts WHERE persona_id = ? ORDER BY id DESC LIMIT 25').all(id)
       .map(r => { const x = parse(r.plan_json, {}); return `${x.ort || ''}: ${x.caption || ''}`; });
     const dessousOk = !!p.dessous && !!cfg.falKey;
     const streng = engineOf(p, cfg) === 'openai';
     const heute = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
-    const i = await askTool(cfg, POSTS_SYSTEM, `Heute ist der ${heute} (Jahreszeit und Wetter für die Outfits beachten).\nDie Influencerin:\n${JSON.stringify({ name: pr.name, alter: pr.alter, kurz: pr.kurz, persoenlichkeit: pr.persoenlichkeit, stil: pr.stil_en, themen: pr.themen })}\n` +
+    const trendText = trends.mode?.length ? `AKTUELLE TRENDS (Recherche vom ${trends.stand}):\nMode:\n${trends.mode.map(m => `- ${m.name}: ${m.beschreibung} [${m.teile_en}]`).join('\n')}\nContent-Formate:\n${(trends.content || []).map(c => `- ${c.format}: ${c.beschreibung}`).join('\n')}\nFoto-Ästhetik:\n${(trends.foto || []).map(x => '- ' + x).join('\n')}\nOrte und Anlässe:\n${(trends.orte || []).map(x => '- ' + x).join('\n')}\nVermeiden:\n${(trends.vermeiden || []).map(x => '- ' + x).join('\n')}\n` : '';
+    const i = await askTool(cfg, POSTS_SYSTEM, `Heute ist der ${heute} (Jahreszeit und Wetter für die Outfits beachten).\n${trendText}Die Influencerin:\n${JSON.stringify({ name: pr.name, alter: pr.alter, kurz: pr.kurz, persoenlichkeit: pr.persoenlichkeit, stil: pr.stil_en, themen: pr.themen })}\n` +
       (alt.length ? `Ihre letzten Posts (nichts davon wiederholen):\n- ${alt.join('\n- ')}\n` : 'Das sind ihre allerersten Posts.\n') +
       (streng ? 'ACHTUNG – die Bild-KI (OpenAI) hat einen sehr strengen Filter: keine Bademode, keine bauchfreien Tops, keine tiefen Ausschnitte, keine Szenen im Bett, am Pool oder im Wasser. Sexy nur über Passform, Eleganz, Beine, Schultern und Ausstrahlung (z. B. enges Strickkleid, Lederhose mit Blazer, schulterfreies Abendkleid).\n' : '') + (dessousOk ? 'DESSOUS ERLAUBT: Ungefähr jeder vierte Post (bei weniger Posts höchstens einer) darf ein geschmackvolles Dessous-Foto sein – im Stil einer hochwertigen Lingerie-Kampagne oder eines Spiegel-Selfies im Hotelzimmer, blickdichte Spitze oder Satin, keine Nacktheit, nichts Durchsichtiges, natürliche Pose. Setze dann „dessous“: true und beschreibe das Set in outfit_en sachlich mit Mode-Begriffen. Alle anderen Posts bleiben normal.\n' : 'Keine Unterwäsche oder Dessous.\n') + (idee ? `Wunsch für die neuen Posts: ${idee}\n` : '') + `Plane genau ${anzahl} neue Posts.`, POSTS_TOOL, 12000);
     const list = arr(i.posts).slice(0, anzahl).map(x => {
       let tags = arr(x.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1);
       for (const must of ['#KIgeneriert', '#AIinfluencer']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
-      return { szene_en: s(x.szene_en, 2500), outfit_en: s(x.outfit_en, 1200), dessous: dessousOk && x.dessous === true, ort: s(x.ort, 80), caption: s(x.caption, 1500), hashtags: tags.slice(0, 15) };
+      return { trend: s(x.trend, 160), outfit_de: s(x.outfit_de, 400), szene_de: s(x.szene_de, 400), foto_en: s(x.foto_en, 800), szene_en: s(x.szene_en, 2500), outfit_en: s(x.outfit_en, 1200), dessous: dessousOk && x.dessous === true, ort: s(x.ort, 80), caption: s(x.caption, 1500), hashtags: tags.slice(0, 15) };
     }).filter(x => x.szene_en);
     if (!list.length) throw new AiError(502, 'Die KI hat keine Posts geplant. Bitte noch einmal versuchen.');
-    const ins = db.prepare(`INSERT INTO persona_posts (persona_id, plan_json, state, auto) VALUES (?, ?, 'warten', ?)`);
-    for (const x of list) ins.run(id, JSON.stringify(x), auto ? 1 : 0);
+    const ins = db.prepare(`INSERT INTO persona_posts (persona_id, plan_json, state, auto) VALUES (?, ?, ?, ?)`);
+    for (const x of list) ins.run(id, JSON.stringify(x), state === 'warten' ? 'warten' : 'vorschlag', auto ? 1 : 0);
     return list.length;
   }
 
@@ -402,7 +473,7 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
       const pr = alt.look_en ? alt : await makeProfil(aiConfig(), wunsch);
       db.prepare(`UPDATE personas SET name = ?, profil_json = ?, phase = '' WHERE id = ?`).run(pr.name, JSON.stringify(pr), id);
       await makeRef(id);
-      if (ersteAnzahl) { db.prepare(`UPDATE personas SET phase = 'plant' WHERE id = ?`).run(id); await planPosts(id, ersteAnzahl); db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(id); run(id); }
+      if (ersteAnzahl) { db.prepare(`UPDATE personas SET phase = 'plant' WHERE id = ?`).run(id); await planPosts(id, ersteAnzahl, '', false, 'vorschlag'); db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(id); run(id); }
     } catch (e) {
       console.warn(`Influencerin ${id}:`, e.message);
       db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 600), id);
@@ -502,10 +573,39 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
     if (ps.phase) throw new HttpError(409, 'Bitte kurz warten, es läuft gerade schon etwas.');
     const anzahl = Math.min(Math.max(Math.round(Number(b.anzahl) || 3), 1), 6);
     db.prepare(`UPDATE personas SET phase = 'plant', phase_note = '' WHERE id = ?`).run(ps.id);
-    planPosts(ps.id, anzahl, str(b.idee, 1000))
+    planPosts(ps.id, anzahl, str(b.idee, 1000), false, b.direkt === true ? 'warten' : 'vorschlag')
       .then(() => { db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(ps.id); run(ps.id); })
       .catch(e => db.prepare(`UPDATE personas SET phase = '', phase_note = ? WHERE id = ?`).run('Planen fehlgeschlagen: ' + String(e.message).slice(0, 400), ps.id))
       .finally(() => touch(ps.id));
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/personas/:id/trends', (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id));
+    if (ps.phase) throw new HttpError(409, 'Bitte kurz warten, es läuft gerade schon etwas.');
+    db.prepare(`UPDATE personas SET phase = 'trends', phase_note = '' WHERE id = ?`).run(ps.id);
+    researchTrends(ps.id)
+      .then(() => db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(ps.id))
+      .catch(e => db.prepare(`UPDATE personas SET phase = '', phase_note = ? WHERE id = ?`).run('Trend-Recherche fehlgeschlagen: ' + String(e.message).slice(0, 400), ps.id))
+      .finally(() => touch(ps.id));
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/persona-posts/:id/freigeben', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const r = getPost(Number(p.id)), b = await readJson(req);
+    if (r.state !== 'vorschlag') throw new HttpError(409, 'Dieser Post ist schon freigegeben.');
+    const plan = parse(r.plan_json, {});
+    for (const k of ['caption', 'outfit_en', 'szene_en', 'foto_en']) if (typeof b[k] === 'string' && b[k].trim()) plan[k] = b[k].trim().slice(0, 2500);
+    if (Array.isArray(b.hashtags)) plan.hashtags = b.hashtags.map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 15);
+    db.prepare(`UPDATE persona_posts SET plan_json = ?, state = 'warten' WHERE id = ?`).run(JSON.stringify(plan), r.id);
+    run(r.persona_id);
+    return out(getP(r.persona_id));
+  });
+  route('POST', '/api/personas/:id/freigeben', (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id));
+    db.prepare(`UPDATE persona_posts SET state = 'warten' WHERE persona_id = ? AND state = 'vorschlag'`).run(ps.id);
+    run(ps.id);
     return out(getP(ps.id));
   });
   route('PUT', '/api/personas/:id/auto', async (req, res, u, p) => {
@@ -517,6 +617,7 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
       proTag: Math.min(Math.max(Math.round(Number(b.proTag) || c.proTag), 1), 3),
       zeiten: times.length ? times.slice(0, 3) : c.zeiten,
       maxBilder: Math.min(Math.max(Math.round(Number(b.maxBilder) || c.maxBilder), 1), 50),
+      freigabe: typeof b.freigabe === 'boolean' ? b.freigabe : c.freigabe,
     };
     while (next.zeiten.length < next.proTag) next.zeiten.push(['18:00', '12:00', '08:00'].find(t => !next.zeiten.includes(t)));
     next.zeiten.sort();
@@ -545,6 +646,7 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
     if (Array.isArray(b.hashtags)) plan.hashtags = b.hashtags.map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 15);
     if (typeof b.szene_en === 'string' && b.szene_en.trim()) plan.szene_en = b.szene_en.trim().slice(0, 2500);
     if (typeof b.outfit_en === 'string' && b.outfit_en.trim()) plan.outfit_en = b.outfit_en.trim().slice(0, 1200);
+    if (typeof b.foto_en === 'string') plan.foto_en = b.foto_en.trim().slice(0, 800);
     db.prepare('UPDATE persona_posts SET plan_json = ? WHERE id = ?').run(JSON.stringify(plan), r.id);
     return out(getP(r.persona_id));
   });
@@ -600,7 +702,7 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
           st.bilder = (st.bilder || 0) + 1; st.fehler = ''; save();
           try {
             db.prepare(`UPDATE personas SET phase = 'plant' WHERE id = ?`).run(ps.id);
-            await planPosts(ps.id, 1, '', true);
+            await planPosts(ps.id, 1, '', true, c.freigabe ? 'vorschlag' : 'warten');
             st.letzte = new Date().toISOString(); save();
             run(ps.id);
           } catch (e) { st.fehler = `${new Date().toLocaleString('de-DE', { timeZone: TZ })}: ${e.message}`; save(); console.warn('Automatischer Post fehlgeschlagen:', e.message); }

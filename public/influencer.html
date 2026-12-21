@@ -207,10 +207,37 @@ async function viewList(){
     catch(x){nw.innerHTML=keep;viewList().then(()=>{$('err').textContent=x.message;$('err').scrollIntoView({block:'center'})})}}}
 
 /* ---------- Eine Influencerin ---------- */
-const PHASE={profil:'Die KI entwirft Aussehen, Persönlichkeit und Bio …',referenz:'Referenzbild, Gesicht und Körper entstehen (mit Prüfung, 3–6 Minuten) …',plant:'Die KI plant die nächsten Posts …'};
+const PHASE={trends:'Die KI recherchiert aktuelle Mode- und Instagram-Trends im Netz (1–3 Minuten) …',profil:'Die KI entwirft Aussehen, Persönlichkeit und Bio …',referenz:'Referenzbild, Gesicht und Körper entstehen (mit Prüfung, 3–6 Minuten) …',plant:'Die KI schreibt Vorschläge mit den aktuellen Trends …'};
 const STATE={warten:'Wartet …',laeuft:'Foto entsteht …',fertig:'',warnung:'Bitte prüfen',fehler:'Fehler'};
 const busyNow=()=>!!cur&&(!!cur.phase&&cur.phase!=='fehler'||cur.running||cur.posts.some(q=>q.state==='warten'||q.state==='laeuft'));
 async function viewPersona(id,keep){const y=scrollY;cur=await api('/api/personas/'+id);render();if(keep)scrollTo(0,y);poll()}
+function trendCard(p){const T=p.trends||{};
+  if(!T.mode||!T.mode.length)return `<h2>Aktuelle Trends</h2><div class="card"><p style="margin:0">Noch keine Trends recherchiert. Das passiert beim ersten Vorschlag automatisch – oder jetzt:</p><div class="acts"><button class="btn ghost sm" id="trnew" ${p.phase?'disabled':''}>🔎 Trends im Netz recherchieren</button></div></div>`;
+  const li=a=>`<ul style="margin:6px 0 0;padding-left:18px">${a.join('')}</ul>`;
+  return `<h2>Aktuelle Trends</h2><div class="card"><p class="small" style="margin:0">Stand: ${esc(T.stand||'')} · wird jede Woche automatisch erneuert</p>
+   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${T.mode.slice(0,8).map(m=>`<span class="tagauto">${esc(m.name)}</span>`).join('')}</div>
+   <details><summary>Alle Trends ansehen</summary>
+    <b style="display:block;margin-top:10px">Mode</b>${li(T.mode.map(m=>`<li><b>${esc(m.name)}</b> – ${esc(m.beschreibung)}</li>`))}
+    ${T.content&&T.content.length?`<b style="display:block;margin-top:10px">Formate auf Instagram</b>${li(T.content.map(c=>`<li><b>${esc(c.format)}</b> – ${esc(c.beschreibung)}</li>`))}`:''}
+    ${T.orte&&T.orte.length?`<b style="display:block;margin-top:10px">Orte &amp; Anlässe</b>${li(T.orte.map(x=>`<li>${esc(x)}</li>`))}`:''}
+    ${T.vermeiden&&T.vermeiden.length?`<b style="display:block;margin-top:10px">Gerade out</b>${li(T.vermeiden.map(x=>`<li>${esc(x)}</li>`))}`:''}
+    ${T.quellen&&T.quellen.length?`<b style="display:block;margin-top:10px">Quellen</b>${li(T.quellen.map(q=>`<li><a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.titel)}</a></li>`))}`:''}
+   </details>
+   <div class="acts"><button class="btn ghost sm" id="trnew" ${p.phase?'disabled':''}>🔎 Neu recherchieren</button></div></div>`}
+function vorschlaege(p){const v=p.posts.filter(q=>q.state==='vorschlag');if(!v.length)return '';
+  return `<h2>Vorschläge zum Freigeben (${v.length})</h2><p class="hint" style="margin-top:-4px">Prüfen, bei Bedarf ändern, dann freigeben – erst dann entsteht das Bild.</p>
+  ${v.length>1?`<div class="acts" style="margin-top:0;margin-bottom:12px"><button class="btn" id="alle">✓ Alle ${v.length} freigeben</button></div>`:''}
+  <div class="posts">${v.map(q=>{const Q=q.plan||{};return `<div class="pp" id="q${q.id}">
+   <div class="small">${q.auto?'<span class="tagauto">Auto</span> ':''}${Q.trend?`<span class="tagauto">Trend: ${esc(Q.trend)}</span> `:''}${Q.dessous?'<span class="tagauto">Dessous</span> ':''}</div>
+   <div><b>📍 ${esc(Q.ort||'')}</b><p style="margin:2px 0 0">${esc(Q.szene_de||'')}</p></div>
+   <div><b>👗 Outfit</b><p style="margin:2px 0 0">${esc(Q.outfit_de||'')}</p></div>
+   <label style="margin:4px 0 0">Bildunterschrift</label><textarea data-q="${q.id}" data-k="caption">${esc(Q.caption)}</textarea>
+   <input data-q="${q.id}" data-k="hashtags" value="${esc((Q.hashtags||[]).join(' '))}" aria-label="Hashtags">
+   <details><summary>Prompts für die Bild-KI (englisch, bearbeitbar)</summary>
+    <label style="margin-top:8px">Outfit</label><textarea data-q="${q.id}" data-k="outfit_en" style="min-height:80px">${esc(Q.outfit_en||'')}</textarea>
+    <label>Szene</label><textarea data-q="${q.id}" data-k="szene_en" style="min-height:100px">${esc(Q.szene_en||'')}</textarea>
+    <label>Foto-Technik</label><textarea data-q="${q.id}" data-k="foto_en" style="min-height:70px">${esc(Q.foto_en||'')}</textarea></details>
+   <div class="acts" style="margin-top:0"><button class="btn sm" data-frei="${q.id}">✓ Freigeben</button><button class="btn warn sm" data-del="${q.id}">Verwerfen</button></div></div>`}).join('')}</div>`}
 function render(){
   const p=cur,P=p.profil||{},busy=busyNow(),a=p.auto,st=p.autoState||{};
   const working=p.phase&&p.phase!=='fehler';
@@ -242,12 +269,12 @@ function render(){
      <p class="hint">Änderst du Aussehen oder Körper, danach „Neues Gesicht“ tippen – sonst nutzt die Bild-KI weiter das alte Referenzbild. Ein neues Gesicht löscht auch die Gesichtsvorlagen.</p>
      <div class="acts"><button class="btn" id="psave">Profil speichern</button></div></details></div></div></div>`:''}
 
-  ${p.has_ref&&!p.posts.length&&!working?`<div class="legal" style="margin-top:16px"><b>Schritt 2:</b> Gefällt dir ihr Gesicht? Dann erstelle unten die ersten Posts. Wenn nicht: „Neues Gesicht“ oder oben schreiben, was anders sein soll.</div>`:''}
-  ${p.has_ref?`<h2>Neue Posts</h2><div class="card"><label style="margin-top:0">Wie viele?</label><div class="row"><input type="range" id="nanz" min="1" max="6" value="3"><output id="nanzo">3</output></div>
+  ${p.has_ref&&!p.posts.length&&!working?`<div class="legal" style="margin-top:16px"><b>Schritt 2:</b> Gefällt dir ihr Gesicht? Dann lass dir unten die ersten Vorschläge machen. Wenn nicht: „Neues Gesicht“ oder oben schreiben, was anders sein soll.</div>`:''}
+  ${p.has_ref?`${trendCard(p)}<h2>Neue Vorschläge</h2><div class="card"><p style="margin:0 0 4px">Die KI nutzt die aktuellen Trends und schreibt detaillierte Vorschläge (Outfit, Szene, Foto-Technik, Text). <b>Bilder entstehen erst, wenn du sie freigibst.</b></p><label>Wie viele?</label><div class="row"><input type="range" id="nanz" min="1" max="6" value="3"><output id="nanzo">3</output></div>
    <label for="idee">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><textarea id="idee" placeholder="z. B. Wochenende in Paris, Abendkleid auf einer Rooftop-Party, Strandtag"></textarea>
    <label class="check"><input type="checkbox" id="dess" ${p.dessous?'checked':''} ${p.has_fal?'':'disabled'}> Ab und zu Dessous-Posts (Mode-Katalog-Stil, ohne Nacktheit)</label>
    <p class="hint">${p.has_fal?'Etwa jeder vierte Post. Instagram zeigt solche Fotos Nicht-Followern seltener – sparsam einsetzen.':'Nur mit FLUX möglich – zuerst unter „KI“ den fal.ai-Schlüssel eintragen.'}</p>
-   <div class="acts"><button class="btn" id="mk" ${working?'disabled':''}>✦ Posts erstellen</button></div></div>
+   <div class="acts"><button class="btn" id="mk" ${working?'disabled':''}>✦ Vorschläge erstellen</button></div></div>
 
    <div class="card auto" style="margin-top:16px"><div class="autohead"><div><h2 style="margin:0">Automatisch jeden Tag</h2>
     <p class="small" style="margin:4px 0 0">${a.an?`An · ${a.proTag} Post${a.proTag>1?'s':''} pro Tag um ${a.zeiten.slice(0,a.proTag).join(', ')} Uhr`:'Aus'}${st.bilder?` · heute ${st.bilder} von ${a.maxBilder}`:''}</p></div>
@@ -256,18 +283,20 @@ function render(){
     <details><summary>Einstellungen</summary>
      <label>Posts pro Tag</label><div class="chips" id="apro">${[1,2,3].map(n=>`<button type="button" data-v="${n}" class="${n===a.proTag?'on':''}">${n}</button>`).join('')}</div>
      <label>Uhrzeiten</label><div class="times" id="atimes">${a.zeiten.slice(0,a.proTag).map(t=>`<input type="time" value="${t}">`).join('')}</div>
+     <label class="check"><input type="checkbox" id="afrei" ${a.freigabe!==false?'checked':''}> Erst als Vorschlag – Bild entsteht nach meiner Freigabe</label>
      <label for="amax">Höchstens Bilder pro Tag</label><input id="amax" type="number" min="1" max="50" value="${a.maxBilder}" inputmode="numeric">
      <div class="acts"><button class="btn" id="asave">Speichern</button></div></details>
-    <p class="hint">Die Posts landen hier fertig zum Teilen – veröffentlichen musst du sie selbst.</p></div>`:''}
+    <p class="hint">${a.freigabe!==false?'Jeden Tag kommt ein neuer Vorschlag mit aktuellen Trends – du gibst ihn frei, dann entsteht das Bild.':'Die Posts landen hier fertig zum Teilen.'} Veröffentlichen musst du selbst.</p></div>`:''}
+  ${vorschlaege(p)}
 
-  ${p.posts.length?`<h2>Posts</h2><p class="hint" style="margin-top:-4px">Jedes Foto wird mit Gesichts- und Körper-Vorlage, Referenzblatt und den besten bisherigen Fotos gemacht und streng verglichen (Gesicht mind. 9/10, Figur mind. 8/10, Realismus mind. 8/10). Noch genauer: 1–2 perfekte Fotos mit „☆ Genau so – als Vorlage“ markieren.</p><div class="posts">${p.posts.map(q=>{const Q=q.plan||{};
+  ${p.posts.some(q=>q.state!=='vorschlag')?`<h2>Posts</h2><p class="hint" style="margin-top:-4px">Jedes Foto wird mit Gesichts- und Körper-Vorlage, Referenzblatt und den besten bisherigen Fotos gemacht und streng verglichen (Gesicht mind. 9/10, Figur mind. 8/10, Realismus mind. 8/10). Noch genauer: 1–2 perfekte Fotos mit „☆ Genau so – als Vorlage“ markieren.</p><div class="posts">${p.posts.filter(q=>q.state!=='vorschlag').map(q=>{const Q=q.plan||{};
     const badge=q.state==='warnung'?`<div class="badge warn">${STATE.warnung}</div>`:q.state==='fehler'?`<div class="badge bad">${STATE.fehler} – Grund steht unten</div>`:(q.state==='warten'||q.state==='laeuft')&&q.has_image?`<div class="badge"><span class="spin sm"></span> ${STATE[q.state]}</div>`:'';
     const lk=q.state==='laeuft'||q.state==='warten';
     return `<div class="pp" id="q${q.id}"><div class="pic ${q.has_image?'':'empty'}" data-zoom="${q.id}" style="${q.has_image?`background-image:url(${postImg(q)})`:''}">${q.has_image?`<span class="ki">KI-generiert</span>${p.vorlagen.includes(q.id)?'<span class="nr">★ Gesichtsvorlage</span>':''}`:q.state==='laeuft'?'<div><span class="spin"></span><br>Foto entsteht …</div>':esc(STATE[q.state]||'')}${badge}</div>
-     <div class="small">${q.auto?'<span class="tagauto">Auto</span> ':''}${Q.dessous?'<span class="tagauto">Dessous</span> ':''}${esc(Q.ort||'')}</div>
+     <div class="small">${q.auto?'<span class="tagauto">Auto</span> ':''}${Q.trend?`<span class="tagauto">${esc(Q.trend)}</span> `:''}${Q.dessous?'<span class="tagauto">Dessous</span> ':''}${esc(Q.ort||'')}</div>
      <textarea data-q="${q.id}" data-k="caption" aria-label="Bildunterschrift">${esc(Q.caption)}</textarea>
      <input data-q="${q.id}" data-k="hashtags" value="${esc((Q.hashtags||[]).join(' '))}" aria-label="Hashtags">
-     <details><summary>Outfit &amp; Szene (für „Neu“)</summary><label style="margin-top:8px">Outfit (englisch)</label><textarea data-q="${q.id}" data-k="outfit_en" style="min-height:70px">${esc(Q.outfit_en||'')}</textarea><label>Szene (englisch)</label><textarea data-q="${q.id}" data-k="szene_en" style="min-height:90px">${esc(Q.szene_en||'')}</textarea></details>
+     <details><summary>Outfit &amp; Szene (für „Neu“)</summary><label style="margin-top:8px">Outfit (englisch)</label><textarea data-q="${q.id}" data-k="outfit_en" style="min-height:70px">${esc(Q.outfit_en||'')}</textarea><label>Szene (englisch)</label><textarea data-q="${q.id}" data-k="szene_en" style="min-height:90px">${esc(Q.szene_en||'')}</textarea><label>Foto-Technik (englisch)</label><textarea data-q="${q.id}" data-k="foto_en" style="min-height:60px">${esc(Q.foto_en||'')}</textarea></details>
      ${q.note?`<div class="note ${q.state==='fehler'?'bad':''}">${esc(q.note)}</div>`:''}
      <div class="acts" style="margin-top:0">${q.has_image?`<button class="btn sm" data-share="${q.id}">Bild + Text teilen</button>`:''}
       <button class="btn ghost sm" data-qsave="${q.id}">Text speichern</button>
@@ -298,8 +327,11 @@ function bind(){
       const c=[...$('atimes').querySelectorAll('input')].map(i=>i.value),def=['18:00','12:00','08:00'];while(c.length<st.proTag)c.push(def.find(t=>!c.includes(t)));$('atimes').innerHTML=c.slice(0,st.proTag).map(t=>`<input type="time" value="${t}">`).join('')};
     const put=b=>act(()=>api(`/api/personas/${cur.id}/auto`,'PUT',b));
     $('aon').onchange=()=>put({an:$('aon').checked});
-    $('asave').onclick=()=>put({an:$('aon').checked,proTag:st.proTag,zeiten:[...$('atimes').querySelectorAll('input')].map(i=>i.value).filter(Boolean),maxBilder:+$('amax').value})}
-  const fields=id=>{const v=k=>app.querySelector(`[data-q="${id}"][data-k="${k}"]`).value;return{caption:v('caption'),hashtags:v('hashtags').split(/\s+/).filter(Boolean),outfit_en:v('outfit_en'),szene_en:v('szene_en')}};
+    $('asave').onclick=()=>put({freigabe:$('afrei').checked,an:$('aon').checked,proTag:st.proTag,zeiten:[...$('atimes').querySelectorAll('input')].map(i=>i.value).filter(Boolean),maxBilder:+$('amax').value})}
+  const fields=id=>{const v=k=>(app.querySelector(`[data-q="${id}"][data-k="${k}"]`)||{}).value||'';return{caption:v('caption'),hashtags:v('hashtags').split(/\s+/).filter(Boolean),outfit_en:v('outfit_en'),szene_en:v('szene_en'),foto_en:v('foto_en')}};
+  app.querySelectorAll('[data-frei]').forEach(b=>b.onclick=()=>act(()=>api(`/api/persona-posts/${b.dataset.frei}/freigeben`,'POST',fields(b.dataset.frei))));
+  $('alle')&&($('alle').onclick=()=>act(()=>api(`/api/personas/${cur.id}/freigeben`,'POST')));
+  $('trnew')&&($('trnew').onclick=()=>act(()=>api(`/api/personas/${cur.id}/trends`,'POST')));
   app.querySelectorAll('[data-qsave]').forEach(b=>b.onclick=()=>act(()=>api('/api/persona-posts/'+b.dataset.qsave,'PUT',fields(b.dataset.qsave))));
   app.querySelectorAll('[data-redo]').forEach(b=>b.onclick=()=>act(async()=>{await api('/api/persona-posts/'+b.dataset.redo,'PUT',fields(b.dataset.redo));return api(`/api/persona-posts/${b.dataset.redo}/redo`,'POST',{hinweis:''})}));
   app.querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>{const t=prompt('Was soll an diesem Foto anders sein?\n(z. B. „lacht in die Kamera“, „rotes Kleid“, „bei Sonnenuntergang“)');if(t&&t.trim())act(()=>api(`/api/persona-posts/${b.dataset.hint}/redo`,'POST',{hinweis:t.trim()}))});
