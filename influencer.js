@@ -65,6 +65,27 @@ const TRENDS_TOOL = {
     vermeiden: { type: 'array', items: { type: 'string' }, description: 'Deutsch: was gerade out ist' } } },
 };
 
+const KAPITEL_RECHERCHE = (heute, pr, basis, verlauf, wunsch) => `Heute ist der ${heute}. Du schreibst das Leben einer erfundenen Influencerin wie eine glaubwürdige Serie weiter.
+Sie: ${pr.kurz || ''} ${pr.persoenlichkeit || ''}
+Wohnort: ${basis.wohnort || '(noch offen – leg einen passenden fest)'} · Beruf: ${basis.beruf || '(noch offen – leg einen passenden, bodenständigen fest)'}
+Bisherige Kapitel ihres Lebens (alt → neu): ${verlauf.length ? verlauf.map(k => `${k.titel} (${k.ort}, ${k.tage} Tage)`).join(' → ') : 'noch keine'}
+${wunsch ? `WUNSCH für das nächste Kapitel: ${wunsch}\n` : ''}
+Plane das NÄCHSTE Kapitel. Realistischer Rhythmus wie bei einer echten Frau mit Job: meistens Alltag (Arbeit, Feierabend, Sport, Freundinnen, Shopping, Dates, Wochenende in der Stadt oder Umgebung), ab und zu ein Kurztrip, ein- bis zweimal im Jahr ein großer Urlaub (1–2 Wochen). Nach einem Urlaub kommt die Heimreise und das Zurückkommen in den Alltag. Feiertage, Jahreszeit und Wetter beachten (Weihnachten, Silvester, Karneval, Sommer …). Das Kapitel dauert 3–14 Tage; jeder Tag ist später ein Post.
+Recherchiere im Internet für genau dieses Kapitel KONKRETE, ECHTE Dinge, die sie dort erleben kann: echte Orte (Strände, Viertel, Märkte, Restaurants- und Bar-Typen, Sehenswürdigkeiten, Touren, Events in diesem Zeitraum), aktuelles Wetter und Klima zur Reisezeit, was Touristinnen dort gerade machen und posten, lokale Kleidungsregeln (z. B. Tempel: Schultern und Knie bedeckt). Bei Tieren nur seriöse, tierfreundliche Angebote (z. B. Elefanten-Auffangstationen ohne Reiten). Bei Alltags-Kapiteln: typische Situationen ihres Berufs und ihrer Stadt.
+Schreibe danach auf Deutsch: Titel, Ort, Dauer, Ablauf Tag für Tag und eine Liste konkreter Aktivitäten mit echten Namen.`;
+const KAPITEL_TOOL = {
+  name: 'kapitel', description: 'Das nächste Kapitel ihres Lebens speichern.',
+  input_schema: { type: 'object', required: ['titel', 'art', 'ort', 'tage', 'beschreibung', 'ablauf', 'wetter'], properties: {
+    titel: { type: 'string', description: 'z. B. „Zwei Wochen Krabi & Koh Lanta“, „Zurück im Autohaus“' },
+    art: { type: 'string', enum: ['alltag', 'arbeit', 'wochenende', 'kurztrip', 'urlaub', 'heimreise', 'feiertage', 'event'] },
+    ort: { type: 'string' }, tage: { type: 'integer', minimum: 2, maximum: 14 },
+    beschreibung: { type: 'string', description: 'Ein bis zwei deutsche Sätze' },
+    ablauf: { type: 'array', items: { type: 'string' }, description: 'Ein Eintrag pro Tag: was an diesem Tag passiert, mit echten Orts-/Aktivitätsnamen' },
+    wetter: { type: 'string', description: 'Wetter/Klima und was man dort anzieht (inkl. Kleidungsregeln)' },
+    wohnort: { type: 'string', description: 'Nur falls noch offen: ihr Wohnort' },
+    beruf: { type: 'string', description: 'Nur falls noch offen: ihr Beruf' } } },
+};
+
 const POSTS_SYSTEM = `Du bist die Social-Media-Managerin einer erfundenen, offen als KI gekennzeichneten Influencerin. Du planst ihre nächsten Instagram-Posts: abwechslungsreich, glaubwürdig, mit einem echten Leben (Alltag, Reisen, Ausgehen, Sport, Essen, Stadt, Natur), und so, dass Follower gern wiederkommen. Die Posts sind Vorschläge, die eine Person vor dem Erstellen freigibt – also klar und vollständig beschreiben.
 Wenn aktuelle Trends mitgegeben sind: Jeder Post setzt mindestens einen davon konkret um (Outfit-Trend und/oder Content-Format und/oder Foto-Ästhetik) – so, dass Follower sofort sehen, dass sie topaktuell ist. Nichts, was unter „vermeiden“ steht.
 Für jeden Post:
@@ -151,21 +172,23 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   try { db.exec("ALTER TABLE personas ADD COLUMN engine TEXT NOT NULL DEFAULT ''"); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE personas ADD COLUMN dessous INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   try { db.exec("ALTER TABLE personas ADD COLUMN trends_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
+  try { db.exec("ALTER TABLE personas ADD COLUMN leben_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
+  try { db.exec('ALTER TABLE persona_posts ADD COLUMN wahl INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE persona_posts ADD COLUMN score INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   const DIR = path.join(DATA_DIR, 'influencer');
   fs.mkdirSync(DIR, { recursive: true });
   db.prepare(`UPDATE persona_posts SET state = 'warten' WHERE state = 'laeuft'`).run();
-  db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE phase IN ('profil','plant','trends')`).run();
+  db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE phase IN ('profil','plant','trends','kapitel')`).run();
   db.prepare(`UPDATE personas SET phase = '', ref_note = 'Unterbrochen (Server-Neustart). Bitte neu erstellen.' WHERE phase = 'referenz'`).run();
 
   const AUTO_DEF = { an: false, proTag: 1, zeiten: ['18:00'], maxBilder: 10, freigabe: true };
   const parse = (t, d) => { try { return JSON.parse(t || '') ?? d; } catch { return d; } };
   const getP = id => { const p = db.prepare('SELECT * FROM personas WHERE id = ?').get(id); if (!p) throw new HttpError(404, 'Influencerin nicht gefunden'); return p; };
-  const posts = id => db.prepare('SELECT id, plan_json, state, note, hint, version, auto, score, created_at, file IS NOT NULL AS has_image FROM persona_posts WHERE persona_id = ? ORDER BY id DESC').all(id)
+  const posts = id => db.prepare('SELECT id, plan_json, state, note, hint, version, auto, score, wahl, created_at, file IS NOT NULL AS has_image FROM persona_posts WHERE persona_id = ? ORDER BY id DESC').all(id)
     .map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
   const vorlagenOf = p => parse(p.vorlagen, []).map(Number).filter(Boolean).slice(0, 2);
-  const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, vorlagen, trends_json, ...rest } = p;
-    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, trends: parse(trends_json, {}), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
+  const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, vorlagen, trends_json, leben_json, ...rest } = p;
+    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
   const touch = id => db.prepare(`UPDATE personas SET updated_at = datetime('now') WHERE id = ?`).run(id);
   const readFile = f => (f && fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f)) : null);
   const newName = (pre) => `${pre}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
@@ -404,24 +427,31 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
 
   // Trend-Recherche im Netz (Claude mit Websuche), danach strukturiert gespeichert; höchstens einmal pro Woche automatisch
   const TREND_TAGE = 7;
-  async function researchTrends(id) {
-    const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig();
-    const heute = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
-    const messages = [{ role: 'user', content: TREND_RECHERCHE(heute, pr) }];
-    const tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10, user_location: { type: 'approximate', country: 'DE', timezone: 'Europe/Berlin' } }];
+  const heuteDe = () => new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+  // Websuche mit Claude: liefert Text + Quellen
+  async function webResearch(cfg, prompt, maxUses, was) {
+    const messages = [{ role: 'user', content: prompt }];
+    const tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: maxUses, user_location: { type: 'approximate', country: 'DE', timezone: 'Europe/Berlin' } }];
     let content = [];
     for (let round = 0; round < 6; round++) {
-      const data = await ai.request(cfg, { max_tokens: 8000, tools, messages }, 300000, 'Die Trend-Recherche hat zu lange gedauert. Bitte später noch einmal.');
+      const data = await ai.request(cfg, { max_tokens: 8000, tools, messages }, 300000, `Die ${was} hat zu lange gedauert. Bitte später noch einmal.`);
       content = content.concat(data.content || []);
       if (data.stop_reason !== 'pause_turn') break;
       messages.push({ role: 'assistant', content: data.content });
     }
     const texts = content.filter(c => c.type === 'text');
     const text = texts.map(c => c.text).join('').trim();
-    if (text.length < 200) throw new AiError(502, 'Die Trend-Recherche hat nichts Brauchbares gefunden. Bitte noch einmal versuchen.');
+    if (text.length < 200) throw new AiError(502, `Die ${was} hat nichts Brauchbares gefunden. Bitte noch einmal versuchen.`);
     const seen = new Map();
     texts.forEach(c => (c.citations || []).forEach(x => { if (x.url && !seen.has(x.url)) seen.set(x.url, { url: x.url, titel: x.title || x.url }); }));
     if (!seen.size) content.filter(c => c.type === 'web_search_tool_result' && Array.isArray(c.content)).forEach(c => c.content.forEach(x => { if (x.url && !seen.has(x.url)) seen.set(x.url, { url: x.url, titel: x.title || x.url }); }));
+    return { text, quellen: [...seen.values()].slice(0, 15) };
+  }
+  async function researchTrends(id) {
+    const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig();
+    const heute = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+    const { text, quellen } = await webResearch(cfg, TREND_RECHERCHE(heute, pr), 10, 'Trend-Recherche');
+    const seen = new Map(quellen.map(q => [q.url, q]));
     const t = await askTool(cfg, 'Fasse die Recherche strukturiert zusammen. Übernimm nur, was in der Recherche steht. Speichere mit dem Werkzeug „trends“.', `Recherche vom ${heute}:\n${text.slice(0, 20000)}`, TRENDS_TOOL, 6000);
     const trends = {
       at: new Date().toISOString(), stand: heute,
@@ -442,27 +472,71 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
     catch (e) { console.warn('Trend-Recherche fehlgeschlagen:', e.message); return t; } // ohne frische Trends trotzdem planen
   }
 
-  async function planPosts(id, anzahl, idee, auto, state = 'vorschlag') {
+  // ---------- Ihr Leben in Kapiteln ----------
+  const lebenOf = id => parse(getP(id).leben_json, {});
+  const saveLeben = (id, l) => db.prepare('UPDATE personas SET leben_json = ? WHERE id = ?').run(JSON.stringify(l), id);
+  async function planKapitel(id, wunsch) {
+    const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig(), l = lebenOf(id);
+    l.basis = l.basis || {}; l.verlauf = l.verlauf || [];
+    if (l.kapitel) { l.verlauf.push({ titel: l.kapitel.titel, ort: l.kapitel.ort, tage: l.kapitel.erledigt || 0 }); l.verlauf = l.verlauf.slice(-30); }
+    db.prepare(`UPDATE personas SET phase = 'kapitel' WHERE id = ?`).run(id);
+    const { text, quellen } = await webResearch(cfg, KAPITEL_RECHERCHE(heuteDe(), pr, l.basis, l.verlauf, wunsch || l.wunsch || ''), 8, 'Recherche für das nächste Kapitel');
+    const k = await askTool(cfg, 'Übernimm das recherchierte Kapitel strukturiert. Nur echte Orte und Aktivitäten aus der Recherche. Speichere mit dem Werkzeug „kapitel“.', `Recherche:\n${text.slice(0, 20000)}`, KAPITEL_TOOL, 6000);
+    if (!l.basis.wohnort && s(k.wohnort, 80)) l.basis.wohnort = s(k.wohnort, 80);
+    if (!l.basis.beruf && s(k.beruf, 80)) l.basis.beruf = s(k.beruf, 80);
+    const tage = Math.min(Math.max(Math.round(Number(k.tage) || 5), 2), 14);
+    l.kapitel = { titel: s(k.titel, 100) || 'Neues Kapitel', art: s(k.art, 20), ort: s(k.ort, 120), tage, beschreibung: s(k.beschreibung, 500),
+      ablauf: arr(k.ablauf).map(x => s(String(x), 300)).filter(Boolean).slice(0, 14), wetter: s(k.wetter, 400), quellen, erledigt: 0, start: new Date().toISOString() };
+    l.wunsch = '';
+    saveLeben(id, l);
+    return l;
+  }
+  async function kapitelAktuell(id) {
+    const l = lebenOf(id);
+    if (l.kapitel && (l.kapitel.erledigt || 0) < l.kapitel.tage) return l;
+    return planKapitel(id);
+  }
+
+  // Neues Bild: 3 Vorschläge zur Auswahl, passend zum aktuellen Tag ihres Lebens
+  async function neueAuswahl(id, wunsch, auto) {
+    const trends = await trendsFresh(id);
+    const l = await kapitelAktuell(id), k = l.kapitel;
+    const tag = (k.erledigt || 0) + 1;
+    const kontext = `IHR LEBEN – aktuelles Kapitel: „${k.titel}“ in ${k.ort} (${k.beschreibung}). Heute ist Tag ${tag} von ${k.tage} dieses Kapitels.
+Geplanter Ablauf: ${k.ablauf.map((a, n) => `Tag ${n + 1}: ${a}`).join(' | ')}
+Wetter und Kleidung dort: ${k.wetter}
+Wohnort: ${l.basis?.wohnort || ''} · Beruf: ${l.basis?.beruf || ''}
+${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschließen (z. B. Abreise, Rückflug, letzter Abend).\n' : ''}`;
+    return planPosts(id, 3, wunsch, auto, 'vorschlag', { kontext, kapitel: k.titel, tag });
+  }
+
+  async function planPosts(id, anzahl, idee, auto, state = 'vorschlag', leben = null) {
     const trends = await trendsFresh(id);
     db.prepare(`UPDATE personas SET phase = 'plant' WHERE id = ?`).run(id);
     const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig();
-    const alt = db.prepare('SELECT plan_json FROM persona_posts WHERE persona_id = ? ORDER BY id DESC LIMIT 25').all(id)
-      .map(r => { const x = parse(r.plan_json, {}); return `${x.ort || ''}: ${x.caption || ''}`; });
+    const alt = db.prepare(`SELECT plan_json FROM persona_posts WHERE persona_id = ? AND state <> 'vorschlag' ORDER BY id DESC LIMIT 20`).all(id)
+      .map(r => { const x = parse(r.plan_json, {}); return `${x.kapitel ? `[${x.kapitel}, Tag ${x.tag}] ` : ''}${x.ort || ''}: ${x.szene_de || ''} – „${x.caption || ''}“`; });
     const dessousOk = !!p.dessous && !!cfg.falKey;
     const streng = engineOf(p, cfg) === 'openai';
     const heute = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
     const trendText = trends.mode?.length ? `AKTUELLE TRENDS (Recherche vom ${trends.stand}):\nMode:\n${trends.mode.map(m => `- ${m.name}: ${m.beschreibung} [${m.teile_en}]`).join('\n')}\nContent-Formate:\n${(trends.content || []).map(c => `- ${c.format}: ${c.beschreibung}`).join('\n')}\nFoto-Ästhetik:\n${(trends.foto || []).map(x => '- ' + x).join('\n')}\nOrte und Anlässe:\n${(trends.orte || []).map(x => '- ' + x).join('\n')}\nVermeiden:\n${(trends.vermeiden || []).map(x => '- ' + x).join('\n')}\n` : '';
-    const i = await askTool(cfg, POSTS_SYSTEM, `Heute ist der ${heute} (Jahreszeit und Wetter für die Outfits beachten).\n${trendText}Die Influencerin:\n${JSON.stringify({ name: pr.name, alter: pr.alter, kurz: pr.kurz, persoenlichkeit: pr.persoenlichkeit, stil: pr.stil_en, themen: pr.themen })}\n` +
-      (alt.length ? `Ihre letzten Posts (nichts davon wiederholen):\n- ${alt.join('\n- ')}\n` : 'Das sind ihre allerersten Posts.\n') +
+    const lebenText = leben ? `${leben.kontext}\nGIB GENAU 3 ALTERNATIVEN für den Post von HEUTE (Tag ${leben.tag}). Alle drei passen zu genau diesem Tag des Kapitels und knüpfen nahtlos an ihre letzten Posts an, zeigen aber verschiedene Momente oder Aktivitäten dieses Tages (z. B. morgens am Strand / mittags bei der Aktivität / abends beim Essen). Ort, Kleidung, Wetter und Uhrzeit müssen realistisch zusammenpassen. Die Bildunterschrift erzählt ihr Leben weiter (z. B. „Tag 3 auf Koh Lanta …“), ohne Tag-Nummern zu erzwingen.\n` : '';
+    const i = await askTool(cfg, POSTS_SYSTEM, `Heute ist der ${heute} (Jahreszeit und Wetter für die Outfits beachten).\n${lebenText}${trendText}Die Influencerin:\n${JSON.stringify({ name: pr.name, alter: pr.alter, kurz: pr.kurz, persoenlichkeit: pr.persoenlichkeit, stil: pr.stil_en, themen: pr.themen })}\n` +
+      (alt.length ? `Ihre letzten Posts, neueste zuerst (daran anknüpfen, nichts wiederholen):\n- ${alt.join('\n- ')}\n` : 'Das sind ihre allerersten Posts.\n') +
       (streng ? 'ACHTUNG – die Bild-KI (OpenAI) hat einen sehr strengen Filter: keine Bademode, keine bauchfreien Tops, keine tiefen Ausschnitte, keine Szenen im Bett, am Pool oder im Wasser. Sexy nur über Passform, Eleganz, Beine, Schultern und Ausstrahlung (z. B. enges Strickkleid, Lederhose mit Blazer, schulterfreies Abendkleid).\n' : '') + (dessousOk ? 'DESSOUS ERLAUBT: Ungefähr jeder vierte Post (bei weniger Posts höchstens einer) darf ein geschmackvolles Dessous-Foto sein – im Stil einer hochwertigen Lingerie-Kampagne oder eines Spiegel-Selfies im Hotelzimmer, blickdichte Spitze oder Satin, keine Nacktheit, nichts Durchsichtiges, natürliche Pose. Setze dann „dessous“: true und beschreibe das Set in outfit_en sachlich mit Mode-Begriffen. Alle anderen Posts bleiben normal.\n' : 'Keine Unterwäsche oder Dessous.\n') + (idee ? `Wunsch für die neuen Posts: ${idee}\n` : '') + `Plane genau ${anzahl} neue Posts.`, POSTS_TOOL, 12000);
     const list = arr(i.posts).slice(0, anzahl).map(x => {
       let tags = arr(x.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1);
       for (const must of ['#KIgeneriert', '#AIinfluencer']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
-      return { trend: s(x.trend, 160), outfit_de: s(x.outfit_de, 400), szene_de: s(x.szene_de, 400), foto_en: s(x.foto_en, 800), szene_en: s(x.szene_en, 2500), outfit_en: s(x.outfit_en, 1200), dessous: dessousOk && x.dessous === true, ort: s(x.ort, 80), caption: s(x.caption, 1500), hashtags: tags.slice(0, 15) };
+      return { trend: s(x.trend, 160), outfit_de: s(x.outfit_de, 400), szene_de: s(x.szene_de, 400), foto_en: s(x.foto_en, 800), szene_en: s(x.szene_en, 2500), outfit_en: s(x.outfit_en, 1200), dessous: dessousOk && x.dessous === true, ort: s(x.ort, 80), caption: s(x.caption, 1500), hashtags: tags.slice(0, 15), ...(leben ? { kapitel: leben.kapitel, tag: leben.tag } : {}) };
     }).filter(x => x.szene_en);
     if (!list.length) throw new AiError(502, 'Die KI hat keine Posts geplant. Bitte noch einmal versuchen.');
-    const ins = db.prepare(`INSERT INTO persona_posts (persona_id, plan_json, state, auto) VALUES (?, ?, ?, ?)`);
-    for (const x of list) ins.run(id, JSON.stringify(x), state === 'warten' ? 'warten' : 'vorschlag', auto ? 1 : 0);
+    // alte, nicht gewählte Auswahl verwerfen – es gibt immer nur eine offene Auswahl
+    if (leben) db.prepare(`DELETE FROM persona_posts WHERE persona_id = ? AND state = 'vorschlag'`).run(id);
+    const wahl = leben ? Date.now() : 0;
+    // version startet eindeutig, damit der Browser nie ein altes Bild einer wiederverwendeten Nummer zeigt
+    const ins = db.prepare(`INSERT INTO persona_posts (persona_id, plan_json, state, auto, wahl, version) VALUES (?, ?, ?, ?, ?, ?)`);
+    const v0 = Math.floor(Date.now() / 1000);
+    for (const x of list) ins.run(id, JSON.stringify(x), state === 'warten' ? 'warten' : 'vorschlag', auto ? 1 : 0, wahl, v0);
     return list.length;
   }
 
@@ -577,6 +651,60 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
       .then(() => { db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(ps.id); run(ps.id); })
       .catch(e => db.prepare(`UPDATE personas SET phase = '', phase_note = ? WHERE id = ?`).run('Planen fehlgeschlagen: ' + String(e.message).slice(0, 400), ps.id))
       .finally(() => touch(ps.id));
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/personas/:id/neu', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id)), b = await readJson(req);
+    if (!ps.ref_file) throw new HttpError(409, 'Zuerst muss das Referenzbild fertig sein.');
+    if (ps.phase) throw new HttpError(409, 'Bitte kurz warten, es läuft gerade schon etwas.');
+    db.prepare(`UPDATE personas SET phase = 'plant', phase_note = '' WHERE id = ?`).run(ps.id);
+    neueAuswahl(ps.id, str(b.wunsch, 1000), false)
+      .then(() => db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(ps.id))
+      .catch(e => db.prepare(`UPDATE personas SET phase = '', phase_note = ? WHERE id = ?`).run('Vorschläge fehlgeschlagen: ' + String(e.message).slice(0, 400), ps.id))
+      .finally(() => touch(ps.id));
+    return out(getP(ps.id));
+  });
+  // Einen der 3 Vorschläge nehmen: Bild entsteht, die anderen fallen weg, ihr Leben geht einen Tag weiter
+  function waehlen(r, edits) {
+    const plan = parse(r.plan_json, {});
+    for (const k of ['caption', 'outfit_en', 'szene_en', 'foto_en']) if (typeof edits[k] === 'string' && edits[k].trim()) plan[k] = edits[k].trim().slice(0, 2500);
+    if (Array.isArray(edits.hashtags)) plan.hashtags = edits.hashtags.map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 15);
+    db.prepare(`UPDATE persona_posts SET plan_json = ?, state = 'warten' WHERE id = ?`).run(JSON.stringify(plan), r.id);
+    if (r.wahl) {
+      db.prepare(`DELETE FROM persona_posts WHERE persona_id = ? AND wahl = ? AND state = 'vorschlag'`).run(r.persona_id, r.wahl);
+      const l = lebenOf(r.persona_id);
+      if (l.kapitel && plan.kapitel === l.kapitel.titel) { l.kapitel.erledigt = Math.max(l.kapitel.erledigt || 0, plan.tag || 0); saveLeben(r.persona_id, l); }
+    }
+    run(r.persona_id);
+  }
+  route('POST', '/api/persona-posts/:id/waehlen', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const r = getPost(Number(p.id)), b = await readJson(req);
+    if (r.state !== 'vorschlag') throw new HttpError(409, 'Dieser Vorschlag wurde schon gewählt.');
+    waehlen(r, b);
+    return out(getP(r.persona_id));
+  });
+  route('POST', '/api/personas/:id/kapitel', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id)), b = await readJson(req);
+    if (ps.phase) throw new HttpError(409, 'Bitte kurz warten, es läuft gerade schon etwas.');
+    const w = str(b.wunsch, 600);
+    if (b.sofort === false) { const l = lebenOf(ps.id); l.wunsch = w; saveLeben(ps.id, l); return out(getP(ps.id)); }
+    db.prepare(`UPDATE personas SET phase = 'kapitel', phase_note = '' WHERE id = ?`).run(ps.id);
+    planKapitel(ps.id, w)
+      .then(() => { db.prepare(`DELETE FROM persona_posts WHERE persona_id = ? AND state = 'vorschlag'`).run(ps.id); db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(ps.id); })
+      .catch(e => db.prepare(`UPDATE personas SET phase = '', phase_note = ? WHERE id = ?`).run('Kapitel planen fehlgeschlagen: ' + String(e.message).slice(0, 400), ps.id))
+      .finally(() => touch(ps.id));
+    return out(getP(ps.id));
+  });
+  route('PUT', '/api/personas/:id/leben', async (req, res, u, p) => {
+    needUser(u);
+    const ps = getP(Number(p.id)), b = await readJson(req), l = lebenOf(ps.id);
+    l.basis = l.basis || {};
+    if (typeof b.wohnort === 'string') l.basis.wohnort = str(b.wohnort, 80);
+    if (typeof b.beruf === 'string') l.basis.beruf = str(b.beruf, 80);
+    saveLeben(ps.id, l);
     return out(getP(ps.id));
   });
   route('POST', '/api/personas/:id/trends', (req, res, u, p) => {
@@ -702,7 +830,8 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
           st.bilder = (st.bilder || 0) + 1; st.fehler = ''; save();
           try {
             db.prepare(`UPDATE personas SET phase = 'plant' WHERE id = ?`).run(ps.id);
-            await planPosts(ps.id, 1, '', true, c.freigabe ? 'vorschlag' : 'warten');
+            await neueAuswahl(ps.id, '', true);
+            if (!c.freigabe) { const first = db.prepare(`SELECT * FROM persona_posts WHERE persona_id = ? AND state = 'vorschlag' ORDER BY id LIMIT 1`).get(ps.id); if (first) waehlen(first, {}); }
             st.letzte = new Date().toISOString(); save();
             run(ps.id);
           } catch (e) { st.fehler = `${new Date().toLocaleString('de-DE', { timeZone: TZ })}: ${e.message}`; save(); console.warn('Automatischer Post fehlgeschlagen:', e.message); }
