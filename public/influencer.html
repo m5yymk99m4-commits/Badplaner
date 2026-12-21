@@ -167,7 +167,7 @@ let bk={alter:28};
 function bkRandom(){bk={alter:25+Math.floor(Math.random()*11)};BK.forEach(g=>{if(g.multi){bk[g.k]=g.o.filter(()=>Math.random()<.2).map(o=>o[0])}else bk[g.k]=g.o[Math.floor(Math.random()*g.o.length)][0]})}
 function bkSpec(){const out=[];BK.forEach(g=>{const v=bk[g.k];if(!v||(Array.isArray(v)&&!v.length))return;const list=Array.isArray(v)?v:[v];
   out.push({feld:g.l,wahl:list.join(', '),en:list.map(x=>(g.o.find(o=>o[0]===x)||[])[1]).filter(Boolean).join(', ')})});return out}
-let opt={qualitaet:'medium'};
+let opt={qualitaet:'high'};
 async function viewList(){
   stopPoll();
   const list=await api('/api/personas');
@@ -215,6 +215,7 @@ function render(){
   ${p.phase_note&&p.phase!=='fehler'?`<div class="note bad">${esc(p.phase_note)}</div>`:''}
   <p class="err" id="err"></p>
   ${P.look_en?`<div class="card"><div class="persona"><div><div class="ref ${p.has_ref?'':'empty'}" id="refpic" style="${p.has_ref?`background-image:url(${refImg(p)})`:''}">${p.has_ref?'':p.phase==='referenz'?'<span class="spin"></span>':'Noch kein Referenzbild'}</div>
+    ${p.has_face?`<div class="ref" id="facepic" style="aspect-ratio:1;margin-top:8px;background-image:url(/api/persona-face/${p.id}?v=${p.ref_version})"></div><p class="small" style="margin:4px 0 0">Gesichts-Vorlage</p>`:''}
     ${p.ref_note?`<div class="note ${/Fehler/.test(p.ref_note)?'bad':''}">${esc(p.ref_note)}</div>`:''}
     ${!working&&!busy?`<div class="acts"><button class="btn ghost sm" id="newref">${p.has_ref?'Neues Gesicht':'Referenzbild erstellen'}</button></div>`:''}
     ${p.has_ref&&!working&&!busy?`<label for="anp">Etwas ändern?</label><textarea id="anp" style="min-height:64px" placeholder="z. B. Haare etwas heller, vollere Lippen, Sommersprossen weg"></textarea><div class="acts" style="margin-top:8px"><button class="btn ghost sm" id="anpgo">✦ Ändern und neu erstellen</button></div>`:''}</div>
@@ -249,13 +250,14 @@ function render(){
      <div class="acts"><button class="btn" id="asave">Speichern</button></div></details>
     <p class="hint">Die Posts landen hier fertig zum Teilen – veröffentlichen musst du sie selbst.</p></div>`:''}
 
-  ${p.posts.length?`<h2>Posts</h2><p class="hint" style="margin-top:-4px">Tipp für ein immer gleiches Gesicht: Markiere 1–2 Fotos, auf denen sie perfekt aussieht, mit „☆ Genau so – als Vorlage“. Jedes neue Foto wird dann mit diesen Vorlagen gemacht und streng verglichen.</p><div class="posts">${p.posts.map(q=>{const Q=q.plan||{};
+  ${p.posts.length?`<h2>Posts</h2><p class="hint" style="margin-top:-4px">Jedes Foto wird mit Gesichts-Vorlage, Referenzblatt und den besten bisherigen Fotos gemacht und streng verglichen (Gesicht mind. 9/10, Realismus mind. 8/10). Noch genauer: 1–2 perfekte Fotos mit „☆ Genau so – als Vorlage“ markieren.</p><div class="posts">${p.posts.map(q=>{const Q=q.plan||{};
     const badge=q.state==='warnung'?`<div class="badge warn">${STATE.warnung}</div>`:q.state==='fehler'?`<div class="badge bad">${STATE.fehler}</div>`:(q.state==='warten'||q.state==='laeuft')&&q.has_image?`<div class="badge"><span class="spin sm"></span> ${STATE[q.state]}</div>`:'';
     const lk=q.state==='laeuft'||q.state==='warten';
     return `<div class="pp" id="q${q.id}"><div class="pic ${q.has_image?'':'empty'}" data-zoom="${q.id}" style="${q.has_image?`background-image:url(${postImg(q)})`:''}">${q.has_image?`<span class="ki">KI-generiert</span>${p.vorlagen.includes(q.id)?'<span class="nr">★ Gesichtsvorlage</span>':''}`:q.state==='laeuft'?'<div><span class="spin"></span><br>Foto entsteht …</div>':esc(STATE[q.state]||'')}${badge}</div>
      <div class="small">${q.auto?'<span class="tagauto">Auto</span> ':''}${esc(Q.ort||'')}</div>
      <textarea data-q="${q.id}" data-k="caption" aria-label="Bildunterschrift">${esc(Q.caption)}</textarea>
      <input data-q="${q.id}" data-k="hashtags" value="${esc((Q.hashtags||[]).join(' '))}" aria-label="Hashtags">
+     <details><summary>Outfit &amp; Szene (für „Neu“)</summary><label style="margin-top:8px">Outfit (englisch)</label><textarea data-q="${q.id}" data-k="outfit_en" style="min-height:70px">${esc(Q.outfit_en||'')}</textarea><label>Szene (englisch)</label><textarea data-q="${q.id}" data-k="szene_en" style="min-height:90px">${esc(Q.szene_en||'')}</textarea></details>
      ${q.note?`<div class="note ${q.state==='fehler'?'bad':''}">${esc(q.note)}</div>`:''}
      <div class="acts" style="margin-top:0">${q.has_image?`<button class="btn sm" data-share="${q.id}">Bild + Text teilen</button>`:''}
       <button class="btn ghost sm" data-qsave="${q.id}">Text speichern</button>
@@ -270,6 +272,7 @@ function bind(){
   $('retry')&&($('retry').onclick=()=>act(()=>api(`/api/personas/${cur.id}/retry`,'POST')));
   $('newref')&&($('newref').onclick=e=>{const b=e.target;if(cur.has_ref&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich? Neue Posts sehen dann anders aus.';return}act(()=>api(`/api/personas/${cur.id}/referenz`,'POST'))});
   $('anpgo')&&($('anpgo').onclick=()=>{const w=$('anp').value.trim();if(!w){fail(new Error('Bitte schreib, was anders sein soll.'));return}act(()=>api(`/api/personas/${cur.id}/anpassen`,'POST',{wunsch:w}))});
+  $('facepic')&&($('facepic').onclick=()=>{$('dimg').src=`/api/persona-face/${cur.id}?v=${cur.ref_version}`;$('dlg').showModal()});
   $('refpic')&&($('refpic').onclick=()=>{if(!cur.has_ref)return;$('dimg').src=refImg(cur);$('dlg').showModal()});
   $('copybio')&&($('copybio').onclick=async()=>{try{await navigator.clipboard.writeText(cur.profil.bio||'');$('copybio').textContent='Kopiert ✓'}catch(e){}});
   let pq=cur.quality;
@@ -283,9 +286,9 @@ function bind(){
     const put=b=>act(()=>api(`/api/personas/${cur.id}/auto`,'PUT',b));
     $('aon').onchange=()=>put({an:$('aon').checked});
     $('asave').onclick=()=>put({an:$('aon').checked,proTag:st.proTag,zeiten:[...$('atimes').querySelectorAll('input')].map(i=>i.value).filter(Boolean),maxBilder:+$('amax').value})}
-  const fields=id=>({caption:app.querySelector(`[data-q="${id}"][data-k="caption"]`).value,hashtags:app.querySelector(`[data-q="${id}"][data-k="hashtags"]`).value.split(/\s+/).filter(Boolean)});
+  const fields=id=>{const v=k=>app.querySelector(`[data-q="${id}"][data-k="${k}"]`).value;return{caption:v('caption'),hashtags:v('hashtags').split(/\s+/).filter(Boolean),outfit_en:v('outfit_en'),szene_en:v('szene_en')}};
   app.querySelectorAll('[data-qsave]').forEach(b=>b.onclick=()=>act(()=>api('/api/persona-posts/'+b.dataset.qsave,'PUT',fields(b.dataset.qsave))));
-  app.querySelectorAll('[data-redo]').forEach(b=>b.onclick=()=>act(()=>api(`/api/persona-posts/${b.dataset.redo}/redo`,'POST',{hinweis:''})));
+  app.querySelectorAll('[data-redo]').forEach(b=>b.onclick=()=>act(async()=>{await api('/api/persona-posts/'+b.dataset.redo,'PUT',fields(b.dataset.redo));return api(`/api/persona-posts/${b.dataset.redo}/redo`,'POST',{hinweis:''})}));
   app.querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>{const t=prompt('Was soll an diesem Foto anders sein?\n(z. B. „lacht in die Kamera“, „rotes Kleid“, „bei Sonnenuntergang“)');if(t&&t.trim())act(()=>api(`/api/persona-posts/${b.dataset.hint}/redo`,'POST',{hinweis:t.trim()}))});
   app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicher?';return}act(()=>api('/api/persona-posts/'+b.dataset.del,'DELETE'))});
   app.querySelectorAll('[data-zoom]').forEach(el=>el.onclick=()=>{const q=cur.posts.find(x=>x.id===+el.dataset.zoom);if(!q||!q.has_image)return;$('dimg').src=postImg(q);$('dlg').showModal()});
