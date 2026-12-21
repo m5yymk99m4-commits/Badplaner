@@ -266,6 +266,7 @@ function render(){
     ${!working&&!busy?`<div class="acts"><button class="btn ghost sm" id="newref">${p.has_ref?'Neues Gesicht':'Referenzbild erstellen'}</button></div>`:''}
     ${p.has_ref&&!working&&!busy?`<label for="anp">Etwas ändern?</label><textarea id="anp" style="min-height:64px" placeholder="z. B. Haare etwas heller, vollere Lippen, Sommersprossen weg"></textarea><div class="acts" style="margin-top:8px"><button class="btn ghost sm" id="anpgo">✦ Ändern und neu erstellen</button></div>`:''}</div>
    <div><b>Wer sie ist</b><p style="margin:2px 0 10px">${esc(P.kurz)}</p>
+    ${P.foto_stil_de?`<b>📷 Foto-Look</b><p style="margin:2px 0 10px">${esc(P.foto_stil_de)}</p>`:''}
     <b>Instagram-Bio</b><div class="bio">${esc(P.bio)}</div>
     <div class="acts" style="margin-top:8px"><button class="btn ghost sm" id="copybio">Bio kopieren</button></div>
     <details><summary>Profil bearbeiten</summary>
@@ -276,6 +277,7 @@ function render(){
      <label>Post-Themen (mit Komma getrennt)</label><input data-p="themen" value="${esc((P.themen||[]).join(', '))}">
      <label>Aussehen für die Bild-KI (englisch)</label><textarea data-p="look_en" style="min-height:120px">${esc(P.look_en)}</textarea>
      <label>Körper für die Bild-KI (englisch)</label><textarea data-p="koerper_en" style="min-height:100px">${esc(P.koerper_en||'')}</textarea>
+     <label>Foto-Look (englisch) – macht die Bilder echt</label><textarea data-p="foto_stil_en" style="min-height:90px" placeholder="Wird automatisch gefüllt, wenn du bei einem Bild „📷 So soll jedes Foto aussehen“ tippst.">${esc(P.foto_stil_en||'')}</textarea>
      <label>Stil für die Bild-KI (englisch)</label><textarea data-p="stil_en">${esc(P.stil_en)}</textarea>
      <label>Bild-KI</label><div class="chips" id="peng"><button type="button" data-v="" class="${!p.engine?'on':''}">Automatisch</button><button type="button" data-v="flux" class="${p.engine==='flux'?'on':''}">FLUX</button><button type="button" data-v="openai" class="${p.engine==='openai'?'on':''}">OpenAI</button></div>
      <p class="hint">Gerade aktiv: <b>${p.engine_aktiv==='flux'?'FLUX':'OpenAI'}</b>${p.has_fal?'':' – für FLUX zuerst unter „KI“ den fal.ai-Schlüssel eintragen'}. Automatisch = FLUX, sobald ein fal.ai-Schlüssel da ist.</p>
@@ -308,7 +310,7 @@ function render(){
   ${p.posts.some(q=>q.state!=='vorschlag')?`<h2>Posts</h2><p class="hint" style="margin-top:-4px">Jedes Foto wird mit Gesichts- und Körper-Vorlage, Referenzblatt und den besten bisherigen Fotos gemacht und streng verglichen (Gesicht mind. 9/10, Figur mind. 8/10, Realismus mind. 8/10). Noch genauer: 1–2 perfekte Fotos mit „☆ Genau so – als Vorlage“ markieren.</p><div class="posts">${p.posts.filter(q=>q.state!=='vorschlag').map(q=>{const Q=q.plan||{};
     const badge=q.state==='warnung'?`<div class="badge warn">${STATE.warnung}</div>`:q.state==='fehler'?`<div class="badge bad">${STATE.fehler} – Grund steht unten</div>`:(q.state==='warten'||q.state==='laeuft')&&q.has_image?`<div class="badge"><span class="spin sm"></span> ${STATE[q.state]}</div>`:'';
     const lk=q.state==='laeuft'||q.state==='warten';
-    return `<div class="pp" id="q${q.id}"><div class="pic ${q.has_image?'':'empty'}" data-zoom="${q.id}" style="${q.has_image?`background-image:url(${postImg(q)})`:''}">${q.has_image?`<span class="ki">KI-generiert</span>${p.vorlagen.includes(q.id)?'<span class="nr">★ Gesichtsvorlage</span>':''}`:q.state==='laeuft'?'<div><span class="spin"></span><br>Foto entsteht …</div>':esc(STATE[q.state]||'')}${badge}</div>
+    return `<div class="pp" id="q${q.id}"><div class="pic ${q.has_image?'':'empty'}" data-zoom="${q.id}" style="${q.has_image?`background-image:url(${postImg(q)})`:''}">${q.has_image?`<span class="ki">KI-generiert</span>${p.vorlagen.includes(q.id)?'<span class="nr">★ Gesichtsvorlage</span>':''}${p.stil_post===q.id?'<span class="nr" style="top:auto;bottom:34px">📷 Foto-Look</span>':''}`:q.state==='laeuft'?'<div><span class="spin"></span><br>Foto entsteht …</div>':esc(STATE[q.state]||'')}${badge}</div>
      <div class="small">${q.auto?'<span class="tagauto">Auto</span> ':''}${Q.kapitel?`<span class="tagauto">${esc(Q.kapitel)} · Tag ${Q.tag}</span> `:''}${Q.dessous?'<span class="tagauto">Dessous</span> ':''}${esc(Q.ort||'')}</div>
      <textarea data-q="${q.id}" data-k="caption" aria-label="Bildunterschrift">${esc(Q.caption)}</textarea>
      <input data-q="${q.id}" data-k="hashtags" value="${esc((Q.hashtags||[]).join(' '))}" aria-label="Hashtags">
@@ -316,6 +318,7 @@ function render(){
      ${q.note?`<div class="note ${q.state==='fehler'?'bad':''}">${esc(q.note)}</div>`:''}
      <div class="acts" style="margin-top:0">${q.has_image?`<button class="btn sm" data-share="${q.id}">Bild + Text teilen</button>`:''}
       <button class="btn ghost sm" data-qsave="${q.id}">Text speichern</button>
+      ${q.has_image&&!lk?`<button class="btn ghost sm" data-stil="${q.id}">${p.stil_post===q.id?'📷 Foto-Look entfernen':'📷 So soll jedes Foto aussehen'}</button>`:''}
       ${q.has_image&&!lk?`<button class="btn ghost sm" data-vorl="${q.id}">${p.vorlagen.includes(q.id)?'★ Vorlage entfernen':'☆ Genau so – als Vorlage'}</button>`:''}
       ${lk?'':`<button class="btn ghost sm" data-redo="${q.id}">${q.has_image?'Neu':'Erstellen'}</button><button class="btn ghost sm" data-hint="${q.id}">Mit Wunsch …</button><button class="btn warn sm" data-del="${q.id}">Löschen</button>`}</div>
      <p class="ok" id="ok${q.id}"></p></div>`}).join('')}</div>`:''}
@@ -355,6 +358,7 @@ function bind(){
   app.querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>{const t=prompt('Was soll an diesem Foto anders sein?\n(z. B. „lacht in die Kamera“, „rotes Kleid“, „bei Sonnenuntergang“)');if(t&&t.trim())act(()=>api(`/api/persona-posts/${b.dataset.hint}/redo`,'POST',{hinweis:t.trim()}))});
   app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicher?';return}act(()=>api('/api/persona-posts/'+b.dataset.del,'DELETE'))});
   app.querySelectorAll('[data-zoom]').forEach(el=>el.onclick=()=>{const q=cur.posts.find(x=>x.id===+el.dataset.zoom);if(!q||!q.has_image)return;$('dimg').src=postImg(q);$('dlg').showModal()});
+  app.querySelectorAll('[data-stil]').forEach(b=>b.onclick=()=>{b.disabled=true;b.textContent='Claude analysiert den Look …';act(()=>api(`/api/persona-posts/${b.dataset.stil}/stil`,'POST'))});
   app.querySelectorAll('[data-vorl]').forEach(b=>b.onclick=()=>act(()=>api(`/api/persona-posts/${b.dataset.vorl}/vorlage`,'POST')));
   app.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>sharePost(+b.dataset.share));
   $('delp').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich löschen? Alle Bilder gehen verloren.';return}try{await api('/api/personas/'+cur.id,'DELETE');location.hash='#/'}catch(x){fail(x)}};

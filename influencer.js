@@ -173,6 +173,7 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   try { db.exec('ALTER TABLE personas ADD COLUMN dessous INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   try { db.exec("ALTER TABLE personas ADD COLUMN trends_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
   try { db.exec("ALTER TABLE personas ADD COLUMN leben_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
+  try { db.exec('ALTER TABLE personas ADD COLUMN stil_post INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE persona_posts ADD COLUMN wahl INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE persona_posts ADD COLUMN score INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   const DIR = path.join(DATA_DIR, 'influencer');
@@ -220,7 +221,8 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   // ---------- Bilder ----------
   const REAL = `A real, unedited photo taken with an iPhone 16 Pro main camera (24 mm, natural HDR), exactly like a genuine Instagram post by a real woman – NOT an AI render, NOT a studio fashion shoot, NOT digital art.
 Real skin: visible pores, fine texture, tiny natural imperfections and slight unevenness, subtle natural shine, no airbrushing, no smoothing, no plastic or waxy look, no glow. Natural makeup. Real hair with flyaway strands and natural volume. Real fabric with folds, creases and texture. Realistic hands with five correctly shaped fingers and natural nails. Correct anatomy and proportions.
-Real light from the actual scene (sun, window, street lights, restaurant lamps) with natural shadows; realistic background with real-world details and slight clutter, natural depth of field like a phone camera. Slight natural imperfection of a phone photo (a bit of grain in low light, framing not perfectly centered). Natural, relaxed expression and pose, not a stiff model pose. No oversaturated colours, no cinematic colour grading.`;
+Real light from the actual scene (sun, window, street lights, restaurant lamps) with natural shadows; realistic background with real-world details and slight clutter, natural depth of field like a phone camera. Slight natural imperfection of a phone photo (a bit of grain in low light, framing not perfectly centered). Natural, relaxed expression and pose, not a stiff model pose. No oversaturated colours, no cinematic colour grading.
+Unless the scene says otherwise, it looks like a casual snapshot a friend took of her at eye level with a phone: typical smartphone depth of field (the background with real people, buildings and lights stays recognisable instead of a heavy blurred bokeh), true-to-life colours and white balance, genuine spontaneous expression (e.g. a real laugh with teeth visible), sharp but not over-sharpened, slight sensor noise in dark areas, no beauty filter, no studio perfection.`;
   const refPrompt = (pr, retry) => `${REAL}
 Reference portrait sheet of one fictional woman (not resembling any real person or celebrity), on a plain light-grey studio background, soft even daylight. Left: head-and-shoulders portrait facing the camera with a gentle smile. Right top: three-quarter view portrait. Right bottom: full body standing, relaxed pose.
 She is clearly an adult, ${pr.alter} years old. Appearance (must match exactly): ${pr.look_en}
@@ -242,7 +244,7 @@ IDENTITY IS THE TOP PRIORITY: she must be EXACTLY the same person as in the refe
 She is clearly an adult, ${pr.alter} years old: ${pr.look_en}
 Her body (identical in every photo – same height, build, shoulders, waist, hips and legs as in the body reference, do not make her slimmer, curvier, taller or shorter): ${pr.koerper_en || 'exactly as in the reference images'}
 Her usual style: ${pr.stil_en}
-Photo: ${plan.szene_en}
+${pr.foto_stil_en ? `PHOTOGRAPHIC LOOK – match this exactly, it is what makes her photos look real: ${pr.foto_stil_en}\n` : ''}Photo: ${plan.szene_en}
 ${plan.foto_en ? `Photo technique (makes it look real): ${plan.foto_en}\n` : ''}Outfit (exactly this, fitted perfectly to her body, realistic fabric): ${plan.outfit_en || 'a stylish, figure-flattering outfit that fits the place, season and occasion'}
 ${plan.dessous ? 'Tasteful lingerie fashion photo like a high-end lingerie brand campaign or catalogue: elegant, confident and natural, opaque fabric, everything covered that must be covered, no nudity, no nipples, nothing see-through, no explicit or sexual pose.' : plan.safe ? 'Confident, natural and stylish, like a real lifestyle influencer. Tasteful and family-friendly: no nudity, no underwear or lingerie, nothing see-through, relaxed natural pose.' : 'Head-turning, sexy and confident like a top fashion influencer whose photos make people stop scrolling: the outfit fits close to her body and flatters her figure, the neckline shows her décolletage as described, flirty confident look straight into the camera. Instagram-safe: no nudity, no underwear or lingerie, nothing see-through, no explicit pose.'}
 Portrait format; keep her face and the important parts inside the central area – the top 9 % and bottom 9 % will be cropped to 4:5.
@@ -351,6 +353,11 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
         const v = db.prepare(`SELECT file FROM persona_posts WHERE id = ? AND persona_id = ?`).get(vid, p.id), b = v && readFile(v.file);
         if (b) { refs.push(b); info.push(`Input image ${refs.length} is an approved photo of the SAME woman – her face here is exactly right.`); }
       }
+      // Foto-Look-Vorlage: ein Bild, das genau so echt aussieht, wie alle aussehen sollen – nur der Look wird übernommen
+      if (p.stil_post && p.stil_post !== postId) {
+        const sv = db.prepare(`SELECT file FROM persona_posts WHERE id = ? AND persona_id = ?`).get(p.stil_post, p.id), sb = sv && readFile(sv.file);
+        if (sb) { refs.push(sb); info.push(`Input image ${refs.length} is the PHOTOGRAPHIC LOOK reference: copy only how real it looks – camera, light, colours, sharpness, depth of field, noise and the natural snapshot feel. Do NOT copy its place, outfit or pose.`); }
+      }
       const hint = [row.hint, extraHint].filter(Boolean).join(' ');
       let retry = [], last = null, fehler = [], best = null, lastScore = 0; let safe = null, blocked = 0, neutral = null;
       for (let k = 0; k < POST_TRIES; k++) {
@@ -377,7 +384,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
           `Prüfe Bild B sehr streng:
 1. Gesicht (am wichtigsten): Ist es eindeutig DIESELBE Frau wie in den Vorlagen? Stell dir vor, ihre beste Freundin sieht das Foto – würde sie sofort sagen „das ist sie“? Vergleiche Merkmal für Merkmal: Gesichtsform, Kinn, Wangenknochen, Augenform und -farbe, Augenabstand, Augenbrauen, Nase, Lippen, Hautton, Sommersprossen und Muttermale (gleiche Stelle), Haaransatz, Haarfarbe, Alter, Statur. Bewerte in „gesicht“ von 1 bis 10. Unter ${MIN_GESICHT} ist ein Fehler – nenne genau, welches Merkmal abweicht und wie es richtig aussieht. Kleidung, Frisur-Styling und Ort dürfen anders sein.
 1b. Körper: Hat sie genau dieselbe Figur und dieselben Proportionen wie in der Körper-Vorlage (Größe, Schultern, Taille, Hüften, Beine, Arme)? Nicht schlanker, kurviger, größer oder kleiner. Bewerte in „koerper“ von 1 bis 10 (ist nur ein Teil des Körpers zu sehen, bewerte diesen Teil). Unter ${MIN_KOERPER} ist ein Fehler – nenne genau, was abweicht.
-2. Realismus: Wirkt es wie ein echtes, unbearbeitetes Handyfoto? Echte Hautstruktur mit Poren, keine Glättung, kein Plastik- oder Wachs-Look, kein Glühen, natürliches Licht, echte Stofffalten, keine verformten Hände, Finger, Zähne, Augen, Ohrringe, keine unlogischen Hintergründe. Bewerte in „realismus“ von 1 bis 10. Unter ${MIN_REAL} ist ein Fehler – nenne genau, was künstlich wirkt.
+2. Realismus: Wirkt es wie ein echtes, unbearbeitetes Handyfoto${pr.foto_stil_en ? ` – mit diesem Bildlook: ${pr.foto_stil_en}` : ''}? Echte Hautstruktur mit Poren, keine Glättung, kein Plastik- oder Wachs-Look, kein Glühen, natürliches Licht, echte Stofffalten, keine verformten Hände, Finger, Zähne, Augen, Ohrringe, keine unlogischen Hintergründe. Bewerte in „realismus“ von 1 bis 10. Unter ${MIN_REAL} ist ein Fehler – nenne genau, was künstlich wirkt.
 3. Zeigt es ungefähr das: ${plan.szene_en}
 3b. Outfit: Trägt sie genau dieses Outfit, sitzt es gut und passt es zu Ort und Anlass? ${plan.outfit_en || ''}
 4. Kein Text, kein Logo, kein Wasserzeichen im Bild.
@@ -599,7 +606,7 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
     needUser(u);
     const ps = getP(Number(p.id)), b = await readJson(req), pr = parse(ps.profil_json, {});
     if (b.profil && typeof b.profil === 'object') {
-      for (const k of ['name', 'kurz', 'look_en', 'koerper_en', 'stil_en', 'persoenlichkeit', 'bio']) if (typeof b.profil[k] === 'string') pr[k] = b.profil[k].trim().slice(0, k === 'look_en' ? 1500 : 1200);
+      for (const k of ['name', 'kurz', 'look_en', 'koerper_en', 'foto_stil_en', 'stil_en', 'persoenlichkeit', 'bio']) if (typeof b.profil[k] === 'string') pr[k] = b.profil[k].trim().slice(0, k === 'look_en' ? 1500 : 1200);
       if (Array.isArray(b.profil.themen)) pr.themen = b.profil.themen.map(x => s(String(x), 80)).filter(Boolean).slice(0, 10);
       if (pr.bio && !/KI/i.test(pr.bio)) pr.bio = (pr.bio + ' · KI-generiert').trim();
     }
@@ -798,6 +805,25 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
     db.prepare(`UPDATE persona_posts SET state = 'warten', note = '', hint = ? WHERE id = ?`).run(hint, r.id);
     run(r.persona_id);
     return out(getP(r.persona_id));
+  });
+  const STIL_TOOL = { name: 'fotolook', description: 'Den Bildlook speichern.', input_schema: { type: 'object', required: ['foto_stil_en', 'kurz_de'], properties: {
+    foto_stil_en: { type: 'string', description: 'Genaue englische Beschreibung des fotografischen Looks (nicht Person, Ort oder Outfit)' },
+    kurz_de: { type: 'string', description: 'Ein deutscher Satz: was den Look ausmacht' } } } };
+  route('POST', '/api/persona-posts/:id/stil', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const r = getPost(Number(p.id)), ps = getP(r.persona_id), pr = parse(ps.profil_json, {});
+    if (!r.file) throw new HttpError(409, 'Dieser Post hat noch kein Bild.');
+    if (ps.stil_post === r.id) { // wieder entfernen
+      delete pr.foto_stil_en; delete pr.foto_stil_de;
+      db.prepare('UPDATE personas SET stil_post = 0, profil_json = ? WHERE id = ?').run(JSON.stringify(pr), ps.id);
+      return out(getP(ps.id));
+    }
+    const buf = readFile(r.file);
+    const i = await askTool(aiConfig(), undefined, [imgBlock(buf), { type: 'text', text:
+      `Dieses Foto einer (KI-)Influencerin wirkt absolut echt – wie ein reales Handyfoto. Beschreibe auf Englisch sehr genau NUR den fotografischen Look, damit eine Bild-KI künftig jedes Foto genauso echt aussehen lässt: Kamera und Objektiv-Wirkung (z. B. smartphone main camera, focal length feel), wer fotografiert und aus welcher Höhe/Entfernung, Bildausschnitt, Schärfentiefe (wie scharf ist der Hintergrund), Lichtquellen und Lichtqualität, Blitz ja/nein, Weißabgleich und Farben, Kontrast und HDR-Wirkung, Schärfe, Rauschen/Körnung, Hautdarstellung, Natürlichkeit von Pose und Ausdruck, typische kleine Unperfektheiten. NICHT beschreiben: Person, Gesicht, Ort, Outfit. Speichere mit dem Werkzeug „fotolook“.` }], STIL_TOOL, 2000);
+    pr.foto_stil_en = s(i.foto_stil_en, 1500); pr.foto_stil_de = s(i.kurz_de, 300);
+    db.prepare('UPDATE personas SET stil_post = ?, profil_json = ? WHERE id = ?').run(r.id, JSON.stringify(pr), ps.id);
+    return out(getP(ps.id));
   });
   route('POST', '/api/persona-posts/:id/vorlage', (req, res, u, p) => {
     needUser(u);
