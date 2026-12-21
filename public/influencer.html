@@ -236,6 +236,8 @@ function render(){
      <label>Aussehen für die Bild-KI (englisch)</label><textarea data-p="look_en" style="min-height:120px">${esc(P.look_en)}</textarea>
      <label>Körper für die Bild-KI (englisch)</label><textarea data-p="koerper_en" style="min-height:100px">${esc(P.koerper_en||'')}</textarea>
      <label>Stil für die Bild-KI (englisch)</label><textarea data-p="stil_en">${esc(P.stil_en)}</textarea>
+     <label>Bild-KI</label><div class="chips" id="peng"><button type="button" data-v="" class="${!p.engine?'on':''}">Automatisch</button><button type="button" data-v="flux" class="${p.engine==='flux'?'on':''}">FLUX</button><button type="button" data-v="openai" class="${p.engine==='openai'?'on':''}">OpenAI</button></div>
+     <p class="hint">Gerade aktiv: <b>${p.engine_aktiv==='flux'?'FLUX':'OpenAI'}</b>${p.has_fal?'':' – für FLUX zuerst unter „KI“ den fal.ai-Schlüssel eintragen'}. Automatisch = FLUX, sobald ein fal.ai-Schlüssel da ist.</p>
      <label>Bildqualität</label><div class="chips" id="pqual"><button type="button" data-v="medium" class="${p.quality==='medium'?'on':''}">Normal</button><button type="button" data-v="high" class="${p.quality==='high'?'on':''}">Beste</button></div>
      <p class="hint">Änderst du Aussehen oder Körper, danach „Neues Gesicht“ tippen – sonst nutzt die Bild-KI weiter das alte Referenzbild. Ein neues Gesicht löscht auch die Gesichtsvorlagen.</p>
      <div class="acts"><button class="btn" id="psave">Profil speichern</button></div></details></div></div></div>`:''}
@@ -243,6 +245,8 @@ function render(){
   ${p.has_ref&&!p.posts.length&&!working?`<div class="legal" style="margin-top:16px"><b>Schritt 2:</b> Gefällt dir ihr Gesicht? Dann erstelle unten die ersten Posts. Wenn nicht: „Neues Gesicht“ oder oben schreiben, was anders sein soll.</div>`:''}
   ${p.has_ref?`<h2>Neue Posts</h2><div class="card"><label style="margin-top:0">Wie viele?</label><div class="row"><input type="range" id="nanz" min="1" max="6" value="3"><output id="nanzo">3</output></div>
    <label for="idee">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><textarea id="idee" placeholder="z. B. Wochenende in Paris, Abendkleid auf einer Rooftop-Party, Strandtag"></textarea>
+   <label class="check"><input type="checkbox" id="dess" ${p.dessous?'checked':''} ${p.has_fal?'':'disabled'}> Ab und zu Dessous-Posts (Mode-Katalog-Stil, ohne Nacktheit)</label>
+   <p class="hint">${p.has_fal?'Etwa jeder vierte Post. Instagram zeigt solche Fotos Nicht-Followern seltener – sparsam einsetzen.':'Nur mit FLUX möglich – zuerst unter „KI“ den fal.ai-Schlüssel eintragen.'}</p>
    <div class="acts"><button class="btn" id="mk" ${working?'disabled':''}>✦ Posts erstellen</button></div></div>
 
    <div class="card auto" style="margin-top:16px"><div class="autohead"><div><h2 style="margin:0">Automatisch jeden Tag</h2>
@@ -260,7 +264,7 @@ function render(){
     const badge=q.state==='warnung'?`<div class="badge warn">${STATE.warnung}</div>`:q.state==='fehler'?`<div class="badge bad">${STATE.fehler} – Grund steht unten</div>`:(q.state==='warten'||q.state==='laeuft')&&q.has_image?`<div class="badge"><span class="spin sm"></span> ${STATE[q.state]}</div>`:'';
     const lk=q.state==='laeuft'||q.state==='warten';
     return `<div class="pp" id="q${q.id}"><div class="pic ${q.has_image?'':'empty'}" data-zoom="${q.id}" style="${q.has_image?`background-image:url(${postImg(q)})`:''}">${q.has_image?`<span class="ki">KI-generiert</span>${p.vorlagen.includes(q.id)?'<span class="nr">★ Gesichtsvorlage</span>':''}`:q.state==='laeuft'?'<div><span class="spin"></span><br>Foto entsteht …</div>':esc(STATE[q.state]||'')}${badge}</div>
-     <div class="small">${q.auto?'<span class="tagauto">Auto</span> ':''}${esc(Q.ort||'')}</div>
+     <div class="small">${q.auto?'<span class="tagauto">Auto</span> ':''}${Q.dessous?'<span class="tagauto">Dessous</span> ':''}${esc(Q.ort||'')}</div>
      <textarea data-q="${q.id}" data-k="caption" aria-label="Bildunterschrift">${esc(Q.caption)}</textarea>
      <input data-q="${q.id}" data-k="hashtags" value="${esc((Q.hashtags||[]).join(' '))}" aria-label="Hashtags">
      <details><summary>Outfit &amp; Szene (für „Neu“)</summary><label style="margin-top:8px">Outfit (englisch)</label><textarea data-q="${q.id}" data-k="outfit_en" style="min-height:70px">${esc(Q.outfit_en||'')}</textarea><label>Szene (englisch)</label><textarea data-q="${q.id}" data-k="szene_en" style="min-height:90px">${esc(Q.szene_en||'')}</textarea></details>
@@ -282,9 +286,11 @@ function bind(){
   $('facepic')&&($('facepic').onclick=()=>{$('dimg').src=`/api/persona-face/${cur.id}?v=${cur.ref_version}`;$('dlg').showModal()});
   $('refpic')&&($('refpic').onclick=()=>{if(!cur.has_ref)return;$('dimg').src=refImg(cur);$('dlg').showModal()});
   $('copybio')&&($('copybio').onclick=async()=>{try{await navigator.clipboard.writeText(cur.profil.bio||'');$('copybio').textContent='Kopiert ✓'}catch(e){}});
-  let pq=cur.quality;
+  let pq=cur.quality,pe=cur.engine||'';
+  $('peng')&&($('peng').onclick=e=>{const b=e.target.closest('button');if(!b)return;pe=b.dataset.v;[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b))});
+  $('dess')&&($('dess').onchange=()=>act(()=>api('/api/personas/'+cur.id,'PUT',{dessous:$('dess').checked})));
   $('pqual')&&($('pqual').onclick=e=>{const b=e.target.closest('button');if(!b)return;pq=b.dataset.v;[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b))});
-  $('psave')&&($('psave').onclick=()=>{const pr={};app.querySelectorAll('[data-p]').forEach(el=>{pr[el.dataset.p]=el.dataset.p==='themen'?el.value.split(',').map(x=>x.trim()).filter(Boolean):el.value});act(()=>api('/api/personas/'+cur.id,'PUT',{profil:pr,qualitaet:pq}))});
+  $('psave')&&($('psave').onclick=()=>{const pr={};app.querySelectorAll('[data-p]').forEach(el=>{pr[el.dataset.p]=el.dataset.p==='themen'?el.value.split(',').map(x=>x.trim()).filter(Boolean):el.value});act(()=>api('/api/personas/'+cur.id,'PUT',{profil:pr,qualitaet:pq,engine:pe}))});
   if($('nanz'))$('nanz').oninput=()=>$('nanzo').textContent=$('nanz').value;
   $('mk')&&($('mk').onclick=()=>act(()=>api(`/api/personas/${cur.id}/posts`,'POST',{anzahl:+$('nanz').value,idee:$('idee').value.trim()})));
   if($('aon')){const st={proTag:cur.auto.proTag};

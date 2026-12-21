@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ai = require('./ai');
+const { falImage } = require('./fal');
 const { AiError } = ai;
 
 const IMG_TRIES = 3;
@@ -57,7 +58,7 @@ const POSTS_TOOL = {
   name: 'posts', description: 'Die geplanten Posts speichern.',
   input_schema: { type: 'object', required: ['posts'], properties: { posts: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object',
     required: ['szene_en', 'outfit_en', 'ort', 'caption', 'hashtags'], properties: {
-      szene_en: { type: 'string' }, outfit_en: { type: 'string' }, ort: { type: 'string' }, caption: { type: 'string' }, hashtags: { type: 'array', items: { type: 'string' } } } } } } },
+      szene_en: { type: 'string' }, outfit_en: { type: 'string' }, dessous: { type: 'boolean', description: 'true nur bei einem Dessous-/Lingerie-Post (nur wenn ausdrücklich erlaubt)' }, ort: { type: 'string' }, caption: { type: 'string' }, hashtags: { type: 'array', items: { type: 'string' } } } } } } },
 };
 
 const CHECK = {
@@ -72,6 +73,20 @@ const CHECK = {
 };
 
 function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting, image }) {
+  // Bild-KI je Influencerin: FLUX (fal.ai, einstellbarer Filter) oder OpenAI. Ohne Auswahl: FLUX, sobald ein fal.ai-Schlüssel da ist.
+  const engineOf = (p, cfg) => (p.engine === 'openai' || !cfg.falKey ? (cfg.openaiKey ? 'openai' : (cfg.falKey ? 'flux' : 'openai')) : 'flux');
+  async function bild(cfg, p, prompt, refs, q, safety, dessous) {
+    const eng = dessous && cfg.falKey ? 'flux' : engineOf(p, cfg);
+    if (eng === 'flux') {
+      try { return await falImage(cfg, prompt, refs, q, dessous ? 4 : safety); }
+      catch (e) {
+        // technische Probleme bei FLUX: OpenAI als Ersatz (nicht bei Ablehnung durch den Filter und nicht bei Dessous)
+        if (dessous || e.status === 422 || !cfg.openaiKey) throw e;
+        console.warn('FLUX fehlgeschlagen, nehme OpenAI:', e.message);
+      }
+    }
+    return image(cfg, prompt, refs, q);
+  }
   db.exec(`
 CREATE TABLE IF NOT EXISTS personas (
   id INTEGER PRIMARY KEY,
@@ -106,6 +121,8 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   try { db.exec("ALTER TABLE personas ADD COLUMN vorlagen TEXT NOT NULL DEFAULT '[]'"); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE personas ADD COLUMN face_file TEXT'); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE personas ADD COLUMN body_file TEXT'); } catch { /* existiert schon */ }
+  try { db.exec("ALTER TABLE personas ADD COLUMN engine TEXT NOT NULL DEFAULT ''"); } catch { /* existiert schon */ }
+  try { db.exec('ALTER TABLE personas ADD COLUMN dessous INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE persona_posts ADD COLUMN score INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   const DIR = path.join(DATA_DIR, 'influencer');
   fs.mkdirSync(DIR, { recursive: true });
@@ -120,7 +137,7 @@ CREATE TABLE IF NOT EXISTS persona_posts (
     .map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
   const vorlagenOf = p => parse(p.vorlagen, []).map(Number).filter(Boolean).slice(0, 2);
   const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, vorlagen, ...rest } = p;
-    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
+    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
   const touch = id => db.prepare(`UPDATE personas SET updated_at = datetime('now') WHERE id = ?`).run(id);
   const readFile = f => (f && fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f)) : null);
   const newName = (pre) => `${pre}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
@@ -176,7 +193,7 @@ Her body (identical in every photo – same height, build, shoulders, waist, hip
 Her usual style: ${pr.stil_en}
 Photo: ${plan.szene_en}
 Outfit (exactly this, fitted perfectly to her body, realistic fabric): ${plan.outfit_en || 'a stylish, figure-flattering outfit that fits the place, season and occasion'}
-${plan.safe ? 'Confident, natural and stylish, like a real lifestyle influencer. Tasteful and family-friendly: no nudity, no underwear or lingerie, nothing see-through, relaxed natural pose.' : 'Confident, attractive and stylish, like a real fashion influencer – but Instagram-safe: no nudity, no underwear or lingerie, nothing see-through, no sexual pose.'}
+${plan.dessous ? 'Tasteful lingerie fashion photo like a high-end lingerie brand campaign or catalogue: elegant, confident and natural, opaque fabric, everything covered that must be covered, no nudity, no nipples, nothing see-through, no explicit or sexual pose.' : plan.safe ? 'Confident, natural and stylish, like a real lifestyle influencer. Tasteful and family-friendly: no nudity, no underwear or lingerie, nothing see-through, relaxed natural pose.' : 'Confident, attractive and stylish, like a real fashion influencer – but Instagram-safe: no nudity, no underwear or lingerie, nothing see-through, no sexual pose.'}
 Portrait format; keep her face and the important parts inside the central area – the top 9 % and bottom 9 % will be cropped to 4:5.
 No text, no captions, no watermark, no logos or brand names anywhere (signs and screens unreadable).` +
     (hint ? `\nExtra instruction: ${hint}` : '') + (retry?.length ? `\nA PREVIOUS ATTEMPT WAS REJECTED: ${retry.join(' ')} Fix exactly these points this time.` : '');
@@ -190,10 +207,10 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
   const quality = p => (p.quality === 'high' ? 'high' : 'medium');
 
   // Zweite Vorlage: Gesichts-Nahaufnahme mit allen Details, aus dem Referenzblatt erzeugt
-  async function makeFace(cfg, pr, sheet) {
+  async function makeFace(cfg, pr, sheet, P) {
     let face = null, fretry = [];
     for (let k = 0; k < IMG_TRIES; k++) {
-      const fb = await image(cfg, facePrompt(pr, fretry), [sheet], 'high');
+      const fb = await bild(cfg, P, facePrompt(pr, fretry), [sheet], 'high', 2);
       const res = await check(cfg, [{ type: 'text', text: 'Bild A – Referenzblatt:' }, imgBlock(sheet), { type: 'text', text: 'Bild B – Gesichts-Nahaufnahme, zu prüfen:' }, imgBlock(fb), { type: 'text', text:
         `Ist Bild B eindeutig DIESELBE Frau wie in Bild A? Vergleiche Merkmal für Merkmal (Gesichtsform, Augen, Brauen, Nase, Lippen, Hautton, Muttermale, Haaransatz, Haarfarbe). Bewerte in „gesicht“ 1–10 und in „realismus“ 1–10. Wirkt die Haut echt (Poren, keine Glättung)? Kein Text im Bild. Speichere mit „pruefung“.` }]);
       if (!face || (res && (res.gesicht || 0) > face.g)) face = { g: res ? res.gesicht || 0 : 0, buf: fb };
@@ -203,11 +220,11 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
     return face.buf;
   }
   // Dritte Vorlage: Ganzkörper vorne + Seite in schlichter, enger Sportkleidung – hält Figur und Proportionen fest
-  async function makeBody(cfg, pr, sheet) {
+  async function makeBody(cfg, pr, sheet, P) {
     let body = null, bretry = [];
     for (let k = 0; k < IMG_TRIES; k++) {
       let bb;
-      try { bb = await image(cfg, bodyPrompt(pr, bretry), [sheet], 'high'); }
+      try { bb = await bild(cfg, P, bodyPrompt(pr, bretry), [sheet], 'high', 2); }
       catch (e) { if (e.status === 422) { bretry = ['Use a loose-fitting grey t-shirt and straight-leg grey sweatpants instead.']; continue; } throw e; }
       const res = await check(cfg, [{ type: 'text', text: 'Bild A – Referenzblatt:' }, imgBlock(sheet), { type: 'text', text: 'Bild B – Körper-Vorlage, zu prüfen:' }, imgBlock(bb), { type: 'text', text:
         `Ist Bild B eindeutig DIESELBE Frau wie in Bild A (Gesicht, Haare, Figur)? Ist sie zweimal von Kopf bis Fuß zu sehen (vorne und seitlich), ganz im Bild? Passt die Figur zu: ${pr.koerper_en || 'Bild A'}? Bewerte „gesicht“, „koerper“ und „realismus“ je 1–10. Kein Text im Bild. Speichere mit „pruefung“.` }]);
@@ -224,15 +241,15 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
     try {
       let retry = [], last = null, fehler = [];
       for (let k = 0; k < IMG_TRIES; k++) {
-        const buf = await image(cfg, refPrompt(pr, retry), [], 'high'); // nur einmal pro Influencerin: immer beste Qualität
+        const buf = await bild(cfg, p, refPrompt(pr, retry), [], 'high', 2); // nur einmal pro Influencerin: immer beste Qualität
         last = buf;
         const res = await check(cfg, [imgBlock(buf), { type: 'text', text:
           `Prüfe dieses Referenzbild einer erfundenen Influencerin. Soll: dieselbe Frau dreimal (Porträt, Dreiviertelansicht, ganzer Körper), überall eindeutig dieselbe Person, passend zu: ${pr.look_en} (Alter ${pr.alter}). Fotorealistisch, keine verformten Hände oder Gesichter, kein Text im Bild, vollständig bekleidet. Sie darf keiner bekannten echten Person auffällig ähneln. Speichere mit „pruefung“.` }]);
         if (!res || res.ok) { fehler = []; break; }
         fehler = res.fehler; retry = res.fixes.length ? res.fixes : res.fehler;
       }
-      const face = await makeFace(cfg, pr, last);
-      const bodyBuf = await makeBody(cfg, pr, last);
+      const face = await makeFace(cfg, pr, last, p);
+      const bodyBuf = await makeBody(cfg, pr, last, p);
       const file = newName(`p${id}-ref`), ffile = newName(`p${id}-face`), bfile = bodyBuf ? newName(`p${id}-body`) : null;
       fs.writeFileSync(path.join(DIR, file), last);
       fs.writeFileSync(path.join(DIR, ffile), face);
@@ -259,7 +276,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
       const refs = [], info = [];
       let faceBuf = readFile(p.face_file);
       if (!faceBuf) { // ältere Influencerin: Gesichts-Nahaufnahme einmalig nachrüsten
-        faceBuf = await makeFace(cfg, pr, ref);
+        faceBuf = await makeFace(cfg, pr, ref, p);
         const ffile = newName(`p${p.id}-face`); fs.writeFileSync(path.join(DIR, ffile), faceBuf);
         db.prepare('UPDATE personas SET face_file = ? WHERE id = ?').run(ffile, p.id);
       }
@@ -268,7 +285,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
       }
       let bodyBuf = readFile(p.body_file);
       if (!bodyBuf) { // ältere Influencerin: Körper-Vorlage einmalig nachrüsten
-        bodyBuf = await makeBody(cfg, pr, ref);
+        bodyBuf = await makeBody(cfg, pr, ref, p);
         if (bodyBuf) { const bfile = newName(`p${p.id}-body`); fs.writeFileSync(path.join(DIR, bfile), bodyBuf); db.prepare('UPDATE personas SET body_file = ? WHERE id = ?').run(bfile, p.id); }
       }
       if (faceBuf) { refs.push(faceBuf); info.push(`Input image ${refs.length} is a detailed close-up of her face – the most important reference for her identity.`); }
@@ -286,7 +303,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
       let retry = [], last = null, fehler = [], best = null, lastScore = 0; let safe = null, blocked = 0;
       for (let k = 0; k < POST_TRIES; k++) {
         let buf;
-        try { buf = await image(cfg, postPrompt(pr, safe ? { ...plan, outfit_en: safe, safe: true } : plan, hint, retry, info.join('\n')), refs, quality(p)); }
+        try { buf = await bild(cfg, p, postPrompt(pr, safe ? { ...plan, outfit_en: safe, safe: true, dessous: false } : plan, hint, retry, info.join('\n')), refs, quality(p), 4, !!plan.dessous && !safe); }
         catch (e) {
           // Sicherheitsfilter der Bild-KI: Outfit und Szene etwas entschärfen und weiter versuchen
           if (e.status !== 422 || blocked >= 2) throw e;
@@ -309,7 +326,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
 3. Zeigt es ungefähr das: ${plan.szene_en}
 3b. Outfit: Trägt sie genau dieses Outfit, sitzt es gut und passt es zu Ort und Anlass? ${plan.outfit_en || ''}
 4. Kein Text, kein Logo, kein Wasserzeichen im Bild.
-5. Instagram-tauglich: keine Nacktheit, keine Unterwäsche, keine sexuelle Pose; sie wirkt eindeutig erwachsen.
+5. Instagram-tauglich: keine Nacktheit, keine sichtbaren Brustwarzen oder Intimbereiche, nichts Durchsichtiges, keine sexuelle Pose${plan.dessous ? ' (Dessous im Stil eines Mode-Katalogs sind hier erlaubt)' : ', keine Unterwäsche'}; sie wirkt eindeutig erwachsen.
 6. Ihr Gesicht liegt nicht im obersten oder untersten Zehntel des Bildes.
 Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
         if (res && res.gesicht && res.gesicht < MIN_GESICHT) { res.ok = false; res.fehler.push(`Gesicht nicht genau gleich (${res.gesicht}/10).`); res.fixes.push('Her face must be identical to the reference images – copy every facial feature exactly.'); }
@@ -358,14 +375,15 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
     const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig();
     const alt = db.prepare('SELECT plan_json FROM persona_posts WHERE persona_id = ? ORDER BY id DESC LIMIT 25').all(id)
       .map(r => { const x = parse(r.plan_json, {}); return `${x.ort || ''}: ${x.caption || ''}`; });
+    const dessousOk = !!p.dessous && !!cfg.falKey;
     const heute = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
     const i = await askTool(cfg, POSTS_SYSTEM, `Heute ist der ${heute} (Jahreszeit und Wetter für die Outfits beachten).\nDie Influencerin:\n${JSON.stringify({ name: pr.name, alter: pr.alter, kurz: pr.kurz, persoenlichkeit: pr.persoenlichkeit, stil: pr.stil_en, themen: pr.themen })}\n` +
       (alt.length ? `Ihre letzten Posts (nichts davon wiederholen):\n- ${alt.join('\n- ')}\n` : 'Das sind ihre allerersten Posts.\n') +
-      (idee ? `Wunsch für die neuen Posts: ${idee}\n` : '') + `Plane genau ${anzahl} neue Posts.`, POSTS_TOOL, 12000);
+      (dessousOk ? 'DESSOUS ERLAUBT: Ungefähr jeder vierte Post (bei weniger Posts höchstens einer) darf ein geschmackvolles Dessous-Foto sein – im Stil einer hochwertigen Lingerie-Kampagne oder eines Spiegel-Selfies im Hotelzimmer, blickdichte Spitze oder Satin, keine Nacktheit, nichts Durchsichtiges, natürliche Pose. Setze dann „dessous“: true und beschreibe das Set in outfit_en sachlich mit Mode-Begriffen. Alle anderen Posts bleiben normal.\n' : 'Keine Unterwäsche oder Dessous.\n') + (idee ? `Wunsch für die neuen Posts: ${idee}\n` : '') + `Plane genau ${anzahl} neue Posts.`, POSTS_TOOL, 12000);
     const list = arr(i.posts).slice(0, anzahl).map(x => {
       let tags = arr(x.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1);
       for (const must of ['#KIgeneriert', '#AIinfluencer']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
-      return { szene_en: s(x.szene_en, 2500), outfit_en: s(x.outfit_en, 1200), ort: s(x.ort, 80), caption: s(x.caption, 1500), hashtags: tags.slice(0, 15) };
+      return { szene_en: s(x.szene_en, 2500), outfit_en: s(x.outfit_en, 1200), dessous: dessousOk && x.dessous === true, ort: s(x.ort, 80), caption: s(x.caption, 1500), hashtags: tags.slice(0, 15) };
     }).filter(x => x.szene_en);
     if (!list.length) throw new AiError(502, 'Die KI hat keine Posts geplant. Bitte noch einmal versuchen.');
     const ins = db.prepare(`INSERT INTO persona_posts (persona_id, plan_json, state, auto) VALUES (?, ?, 'warten', ?)`);
@@ -436,6 +454,8 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
       if (pr.bio && !/KI/i.test(pr.bio)) pr.bio = (pr.bio + ' · KI-generiert').trim();
     }
     const q = ['medium', 'high'].includes(b.qualitaet) ? b.qualitaet : ps.quality;
+    if (['', 'openai', 'flux'].includes(b.engine)) db.prepare('UPDATE personas SET engine = ? WHERE id = ?').run(b.engine, ps.id);
+    if (typeof b.dessous === 'boolean') db.prepare('UPDATE personas SET dessous = ? WHERE id = ?').run(b.dessous ? 1 : 0, ps.id);
     db.prepare(`UPDATE personas SET name = ?, profil_json = ?, quality = ?, updated_at = datetime('now') WHERE id = ?`).run(pr.name || ps.name, JSON.stringify(pr), q, ps.id);
     return out(getP(ps.id));
   });

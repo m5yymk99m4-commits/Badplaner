@@ -15,7 +15,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const COOKIE_SECURE = process.env.COOKIE_SECURE === '1'; // auf 1 setzen, sobald HTTPS läuft
 const TRUST_PROXY = process.env.TRUST_PROXY === '1'; // 1 = hinter Caddy, echte Besucher-IP aus X-Forwarded-For
 const SESSION_DAYS = 30;
-const APP_VERSION = '2026-12-21.6';
+const APP_VERSION = '2026-12-21.7';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new DatabaseSync(path.join(DATA_DIR, 'badplaner.db'));
@@ -44,7 +44,7 @@ const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const getSetting = (k, d = '') => { const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(k); return r ? r.value : d; };
 const setSetting = (k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
 const aiConfig = () => ({ key: getSetting('anthropic_key') || process.env.ANTHROPIC_API_KEY || '', model: getSetting('ai_model') || DEFAULT_MODEL,
-  openaiKey: getSetting('openai_key') || process.env.OPENAI_API_KEY || '', imageModel: getSetting('image_model'), imageQuality: getSetting('image_quality') || 'high',
+  openaiKey: getSetting('openai_key') || process.env.OPENAI_API_KEY || '', imageModel: getSetting('image_model'), imageQuality: getSetting('image_quality') || 'high', falKey: getSetting('fal_key') || process.env.FAL_KEY || '',
   onModel: m => { setSetting('ai_model', m); console.log('KI-Modell automatisch gewechselt zu ' + m); } });
 // ---------- Passwörter & Sitzungen ----------
 function hashPassword(pw) {
@@ -192,7 +192,8 @@ route('GET', '/api/settings', (req, res, u) => {
   needAdmin(u);
   const c = aiConfig();
   return { has_key: !!c.key, key_hint: c.key ? c.key.slice(0, 10) + '…' + c.key.slice(-4) : '', model: c.model,
-    has_openai: !!c.openaiKey, openai_hint: c.openaiKey ? c.openaiKey.slice(0, 7) + '…' + c.openaiKey.slice(-4) : '', image_model: c.imageModel, image_quality: c.imageQuality };
+    has_openai: !!c.openaiKey, openai_hint: c.openaiKey ? c.openaiKey.slice(0, 7) + '…' + c.openaiKey.slice(-4) : '', image_model: c.imageModel, image_quality: c.imageQuality,
+    has_fal: !!c.falKey, fal_hint: c.falKey ? c.falKey.slice(0, 6) + '…' + c.falKey.slice(-4) : '' };
 });
 route('PUT', '/api/settings', async (req, res, u) => {
   needAdmin(u);
@@ -212,6 +213,13 @@ route('PUT', '/api/settings', async (req, res, u) => {
     if (!/^sk-[A-Za-z0-9_\-]{20,}$/.test(k)) throw new HttpError(400, 'Der OpenAI-Schlüssel sieht unvollständig aus. Er beginnt mit sk- und ist sehr lang. Bitte komplett kopieren.');
     setSetting('openai_key', k);
   }
+  if (typeof b.fal_key === 'string' && b.fal_key.trim()) {
+    const k = b.fal_key.trim();
+    if (/^sk-/.test(k)) throw new HttpError(400, 'Das ist ein OpenAI- oder Anthropic-Schlüssel. Der fal.ai-Schlüssel sieht anders aus (mit Doppelpunkt in der Mitte).');
+    if (!/^[A-Za-z0-9_\-:.]{20,}$/.test(k)) throw new HttpError(400, 'Der fal.ai-Schlüssel sieht unvollständig aus. Bitte komplett kopieren.');
+    setSetting('fal_key', k);
+  }
+  if (b.remove_fal_key === true) setSetting('fal_key', '');
   if (typeof b.image_model === 'string') setSetting('image_model', str(b.image_model, 80));
   if (['low', 'medium', 'high'].includes(b.image_quality)) setSetting('image_quality', b.image_quality);
   if (typeof b.model === 'string') setSetting('ai_model', str(b.model, 80) || DEFAULT_MODEL);

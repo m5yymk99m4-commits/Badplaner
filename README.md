@@ -3,6 +3,7 @@
 Interne Web-App mit Login für das eigene Team:
 
 - **KI-Influencerin** (`influencer.js`, Seite `influencer.html`, Startseite): Baukasten zum Zusammenstellen einer erfundenen Frau (Herkunft, Gesicht, Augen, Nase, Lippen, Haare, Statur, Merkmale, Stil). Claude erstellt daraus das Profil, die Bild-KI ein Referenzbild. Jeder Post wird mit Referenzbild und bis zu 2 Gesichtsvorlagen erstellt; Claude vergleicht das Gesicht Merkmal für Merkmal (Ähnlichkeit 1–10, unter 9 neu). Beim Teilen wird „KI-generiert“ sichtbar ins Bild gesetzt (EU AI Act, Instagram). Automatik: 1–3 Posts pro Tag.
+- **FLUX über fal.ai** (`fal.js`): alternative Bild-KI mit einstellbarem Filter, bis zu 10 Vorlagenbilder; Schlüssel unter „KI“, Auswahl je Influencerin, optional Dessous-Posts im Katalog-Stil (ohne Nacktheit).
 - **Bildgeschichten** (`story.js`, Seite `geschichten.html`): erfundene, sexy, aber jugendfreie Geschichten als Instagram-Karussell, mit Automatik.
 - **Team, KI-Schlüssel, Konto** (`index.html`).
 
