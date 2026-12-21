@@ -164,7 +164,7 @@ She is clearly an adult, ${pr.alter} years old: ${pr.look_en}
 Her usual style: ${pr.stil_en}
 Photo: ${plan.szene_en}
 Outfit (exactly this, fitted perfectly to her body, realistic fabric): ${plan.outfit_en || 'a stylish, figure-flattering outfit that fits the place, season and occasion'}
-Sexy, confident and attractive, like a real fashion influencer – but Instagram-safe: no nudity, no underwear or lingerie, nothing see-through, no sexual pose.
+${plan.safe ? 'Confident, natural and stylish, like a real lifestyle influencer. Tasteful and family-friendly: no nudity, no underwear or lingerie, nothing see-through, relaxed natural pose.' : 'Confident, attractive and stylish, like a real fashion influencer – but Instagram-safe: no nudity, no underwear or lingerie, nothing see-through, no sexual pose.'}
 Portrait format; keep her face and the important parts inside the central area – the top 9 % and bottom 9 % will be cropped to 4:5.
 No text, no captions, no watermark, no logos or brand names anywhere (signs and screens unreadable).` +
     (hint ? `\nExtra instruction: ${hint}` : '') + (retry?.length ? `\nA PREVIOUS ATTEMPT WAS REJECTED: ${retry.join(' ')} Fix exactly these points this time.` : '');
@@ -248,7 +248,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
       let retry = [], last = null, fehler = [], best = null, lastScore = 0; let safe = null, blocked = 0;
       for (let k = 0; k < POST_TRIES; k++) {
         let buf;
-        try { buf = await image(cfg, postPrompt(pr, safe ? { ...plan, outfit_en: safe } : plan, hint, retry, info.join('\n')), refs, quality(p)); }
+        try { buf = await image(cfg, postPrompt(pr, safe ? { ...plan, outfit_en: safe, safe: true } : plan, hint, retry, info.join('\n')), refs, quality(p)); }
         catch (e) {
           // Sicherheitsfilter der Bild-KI: Outfit und Szene etwas entschärfen und weiter versuchen
           if (e.status !== 422 || blocked >= 2) throw e;
