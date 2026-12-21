@@ -6,12 +6,12 @@ const { AiError } = require('./ai');
 const BASE = () => (process.env.FAL_BASE_URL || 'https://fal.run').replace(/\/$/, '');
 
 // refs: Buffer[] (JPEG/PNG), quality: 'medium' | 'high', safety: 0 (streng) … 4 (locker)
-async function falImage(cfg, prompt, refs, quality, safety = 2) {
+async function falImage(cfg, prompt, refs, quality, safety = 2, aspect = '2:3') {
   if (!cfg.falKey) throw new AiError(400, 'Für FLUX fehlt noch der fal.ai-Schlüssel. Ein Admin kann ihn unter „KI“ eintragen.');
   const edit = refs.length > 0;
   const body = {
     prompt: prompt.slice(0, 9000),
-    aspect_ratio: '2:3', // wie bei OpenAI: Hochformat, wird beim Teilen mittig auf 4:5 zugeschnitten
+    aspect_ratio: aspect, // Posts 2:3 (wie bei OpenAI, beim Teilen mittig auf 4:5), Storys 9:16
     resolution: quality === 'high' ? '2k' : '1k',
     safety_tolerance: Math.min(Math.max(Math.round(safety), 0), 4),
     output_format: 'jpeg',

@@ -129,10 +129,10 @@ const CHECK = {
 function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting, image }) {
   // Bild-KI je Influencerin: FLUX (fal.ai, einstellbarer Filter) oder OpenAI. Ohne Auswahl: FLUX, sobald ein fal.ai-Schlüssel da ist.
   const engineOf = (p, cfg) => (p.engine === 'openai' || !cfg.falKey ? (cfg.openaiKey ? 'openai' : (cfg.falKey ? 'flux' : 'openai')) : 'flux');
-  async function bild(cfg, p, prompt, refs, q, safety, dessous) {
+  async function bild(cfg, p, prompt, refs, q, safety, dessous, aspect = '2:3') {
     const eng = dessous && cfg.falKey ? 'flux' : engineOf(p, cfg);
     if (eng === 'flux') {
-      try { return await falImage(cfg, prompt, refs, q, dessous ? 4 : safety); }
+      try { return await falImage(cfg, prompt, refs, q, dessous ? 4 : safety, aspect); }
       catch (e) {
         // technische Probleme bei FLUX: OpenAI als Ersatz (nicht bei Ablehnung durch den Filter und nicht bei Dessous)
         if (dessous || e.status === 422 || !cfg.openaiKey) throw e;
@@ -209,7 +209,7 @@ CREATE TABLE IF NOT EXISTS persona_posts (
     .map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
   const vorlagenOf = p => parse(p.vorlagen, []).map(Number).filter(Boolean).slice(0, 2);
   const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, vorlagen, trends_json, leben_json, stimme_json, ...rest } = p;
-    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), stimme: (({ voiceId, ...x }) => ({ ...x, hat: !!voiceId }))(parse(stimme_json, {})), reels: db.prepare('SELECT id, post_id, skript, bewegung, state, note, gelabelt, art, wahl, idee_json, created_at, file IS NOT NULL AS has_video FROM persona_reels WHERE persona_id = ? ORDER BY id DESC').all(p.id).map(({ idee_json, ...r }) => ({ ...r, idee: parse(idee_json, {}) })), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
+    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), stimme: (({ voiceId, ...x }) => ({ ...x, hat: !!voiceId }))(parse(stimme_json, {})), storys: storyOut(p.id), storyRunning: storyRunning.has(p.id), reels: db.prepare('SELECT id, post_id, skript, bewegung, state, note, gelabelt, art, wahl, idee_json, created_at, file IS NOT NULL AS has_video FROM persona_reels WHERE persona_id = ? ORDER BY id DESC').all(p.id).map(({ idee_json, ...r }) => ({ ...r, idee: parse(idee_json, {}) })), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
   const touch = id => db.prepare(`UPDATE personas SET updated_at = datetime('now') WHERE id = ?`).run(id);
   const readFile = f => (f && fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f)) : null);
   const newName = (pre) => `${pre}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
@@ -864,6 +864,142 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
     if (r.file) fs.rm(path.join(DIR, r.file), () => {});
     db.prepare('DELETE FROM persona_posts WHERE id = ?').run(r.id);
     return out(getP(r.persona_id));
+  });
+
+  // ---------- Storys: Alltags-Momente im Hochformat 9:16 ----------
+  db.exec(`CREATE TABLE IF NOT EXISTS persona_stories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    persona_id INTEGER NOT NULL REFERENCES personas(id) ON DELETE CASCADE,
+    plan_json TEXT NOT NULL DEFAULT '{}',
+    state TEXT NOT NULL DEFAULT 'vorschlag',
+    file TEXT, note TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+  db.prepare(`UPDATE persona_stories SET state = 'warten' WHERE state = 'laeuft'`).run();
+  const STORY_TOOL = { name: 'storys', description: 'Die Storys speichern.', input_schema: { type: 'object', required: ['storys'], properties: { storys: { type: 'array', minItems: 2, maxItems: 6, items: { type: 'object',
+    required: ['mit_ihr', 'szene_de', 'szene_en', 'foto_en', 'text'], properties: {
+      mit_ihr: { type: 'boolean', description: 'true = sie ist zu sehen (Selfie, Spiegel, Schnappschuss); false = nur ihre Perspektive ohne Person (Kaffee in der Hand, Aussicht, Essen, Auto von innen, Schreibtisch …)' },
+      szene_de: { type: 'string', description: 'Deutsch, ein Satz: was die Story zeigt' },
+      szene_en: { type: 'string', description: 'Englisch, genau: Motiv, Ort, Uhrzeit, Licht, Details. Bei mit_ihr=false nur Hände/Beine von ihr oder gar keine Person.' },
+      outfit_en: { type: 'string', description: 'Nur bei mit_ihr=true: ihr Outfit – an diesem Tag dasselbe wie im heutigen Post, außer die Situation ist eine andere (Sport, Schlafanzug morgens, Bademantel …)' },
+      foto_en: { type: 'string', description: 'Englisch: typische Story-Ästhetik – schneller, beiläufiger Handy-Schnappschuss im Hochformat 9:16, z. B. front camera selfie, POV shot looking down, quick snap through a window, slightly tilted, imperfect framing' },
+      text: { type: 'string', description: 'Kurzer deutscher Story-Text, den sie drüberschreiben würde (locker, max. 8 Wörter, gern mit 1 Emoji)' },
+      sticker: { type: 'string', description: 'Optional: Sticker-Idee für Instagram, z. B. Umfrage „Glühwein oder Kinderpunsch?“, Frage-Sticker, Emoji-Slider, Ort-Sticker' },
+      uhrzeit: { type: 'string', description: 'Ungefähre Uhrzeit, z. B. 07:40' } } } } } } };
+  const storyOut = id => db.prepare('SELECT id, plan_json, state, note, version, created_at, file IS NOT NULL AS has_image FROM persona_stories WHERE persona_id = ? ORDER BY id DESC LIMIT 40').all(id).map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
+  async function storysPlanen(id, anzahl, wunsch) {
+    const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig(), l = lebenOf(id), k = l.kapitel;
+    const heute = db.prepare(`SELECT plan_json FROM persona_posts WHERE persona_id = ? AND state <> 'vorschlag' ORDER BY id DESC LIMIT 1`).get(id);
+    const hp = heute ? parse(heute.plan_json, {}) : null;
+    const alt = db.prepare(`SELECT plan_json FROM persona_stories WHERE persona_id = ? ORDER BY id DESC LIMIT 12`).all(id).map(r => parse(r.plan_json, {}).szene_de).filter(Boolean);
+    const i = await askTool(cfg, `Du planst Instagram-Storys für eine erfundene, offen als KI gekennzeichnete Influencerin. Storys sind ehrlich, spontan und alltäglich – genau das macht ein Profil glaubwürdig: kleine Momente des Tages, nicht perfekt inszeniert. Mische Storys MIT ihr (Spiegel-Selfie, Selfie mit Frontkamera, Schnappschuss) und OHNE Person (ihre Perspektive: Kaffee in der Hand, Aussicht, Essen, Arbeitsplatz, Auto von innen, Füße im Sand …). Gerade die ganz normalen Momente sind wichtig, wie bei einer echten Frau: morgens Kaffee im Bett oder am Fenster, Frühstück, Weg zur Arbeit (Bahn, Auto), Arbeitsplatz und Mittagspause, Fitnessstudio, Einkaufen, Kochen, Wäsche, Freundin treffen, abends auf der Couch mit Decke, Tee oder Wein und Serie, Skincare-Routine vor dem Schlafen, Nachttisch mit Buch, verschlafenes Selfie am Morgen. Gemütlich, echt, ein bisschen chaotisch – nicht perfekt. Im Urlaub entsprechend: Hotelzimmer, Frühstück, Pool, Sonnenuntergang, Packen. Alles muss zu diesem Tag ihres Lebens passen und in zeitlicher Reihenfolge über den Tag verteilt sein. ${GRENZEN}\nSpeichere mit dem Werkzeug „storys“.`,
+      `Heute ist ${heuteDe()}.\nSie: ${pr.name}, ${pr.alter}. ${pr.kurz || ''} Wohnort/Beruf: ${l.basis?.wohnort || ''} ${l.basis?.beruf || ''}\n` +
+      (k ? `Aktuelles Kapitel: „${k.titel}“ in ${k.ort}, Tag ${Math.min((k.erledigt || 0) || 1, k.tage)} von ${k.tage}. Ablauf: ${k.ablauf.join(' | ')}. Wetter/Kleidung: ${k.wetter}\n` : '') +
+      (hp ? `Ihr heutiger Post: ${hp.ort || ''} – ${hp.szene_de || ''}. Outfit heute: ${hp.outfit_en || hp.outfit_de || ''}\n` : '') +
+      (alt.length ? `Letzte Storys (nicht wiederholen): ${alt.join(' | ')}\n` : '') + (wunsch ? `Wunsch: ${wunsch}\n` : '') +
+      `Plane genau ${anzahl} Storys, etwa die Hälfte ohne Person.`, STORY_TOOL, 5000);
+    db.prepare(`DELETE FROM persona_stories WHERE persona_id = ? AND state = 'vorschlag'`).run(id);
+    const ins = db.prepare(`INSERT INTO persona_stories (persona_id, plan_json, state, version) VALUES (?, ?, 'vorschlag', ?)`), v0 = Math.floor(Date.now() / 1000);
+    for (const x of arr(i.storys).slice(0, anzahl)) ins.run(id, JSON.stringify({ mit_ihr: x.mit_ihr !== false, szene_de: s(x.szene_de, 300), szene_en: s(x.szene_en, 1500), outfit_en: s(x.outfit_en, 800), foto_en: s(x.foto_en, 600), text: s(x.text, 80), sticker: s(x.sticker, 160), uhrzeit: s(x.uhrzeit, 10) }), v0);
+  }
+  async function storyMachen(sid) {
+    const row = db.prepare('SELECT * FROM persona_stories WHERE id = ?').get(sid);
+    if (!row) return;
+    const p = getP(row.persona_id), pr = parse(p.profil_json, {}), plan = parse(row.plan_json, {}), cfg = aiConfig();
+    db.prepare(`UPDATE persona_stories SET state = 'laeuft', note = '' WHERE id = ?`).run(sid);
+    try {
+      const refs = [], info = [];
+      if (plan.mit_ihr) {
+        const face = readFile(p.face_file), body = readFile(p.body_file), sheet = readFile(p.ref_file);
+        if (face) { refs.push(face); info.push(`Input image ${refs.length} is a close-up of her face – identity reference.`); }
+        if (body) { refs.push(body); info.push(`Input image ${refs.length} shows her body shape and proportions.`); }
+        if (!face && sheet) { refs.push(sheet); info.push(`Input image ${refs.length} is her reference sheet.`); }
+        const heute = db.prepare(`SELECT file FROM persona_posts WHERE persona_id = ? AND file IS NOT NULL AND state IN ('fertig','warnung') ORDER BY id DESC LIMIT 1`).get(p.id), hb = heute && readFile(heute.file);
+        if (hb) { refs.push(hb); info.push(`Input image ${refs.length} is today's post of the SAME woman – same face, hair and (if the situation fits) the same outfit.`); }
+      }
+      const prompt = `${REAL}
+This is a casual Instagram STORY photo in vertical 9:16 format: quick, spontaneous, everyday, less posed than a feed post.
+${info.join('\n')}
+${plan.mit_ihr ? `She is the same fictional adult woman (${pr.alter}) as in the references, identical face and body: ${pr.look_en}\nOutfit: ${plan.outfit_en || 'the same outfit as in today\'s post'}\nInstagram-safe: no nudity, no underwear or lingerie, nothing see-through.` : 'NO person visible except possibly her hands, arms or feet from her own point of view (natural nails, realistic hands with five fingers). Do not show any face.'}
+${pr.foto_stil_en ? `Photographic look: ${pr.foto_stil_en}\n` : ''}Photo: ${plan.szene_en}
+Photo technique: ${plan.foto_en || 'quick smartphone snapshot'}
+No text, no captions, no stickers, no watermark, no logos or brand names anywhere (signs and screens unreadable).`;
+      let last = null, fehler = [];
+      for (let k = 0; k < 2; k++) {
+        const buf = await bild(cfg, p, prompt + (fehler.length ? `\nA PREVIOUS ATTEMPT WAS REJECTED: ${fehler.join(' ')}` : ''), refs, quality(p), 4, false, '9:16');
+        last = buf;
+        const pruef = [];
+        if (plan.mit_ihr && refs[0]) pruef.push({ type: 'text', text: 'Vorlage – ihr Gesicht:' }, imgBlock(refs[0]));
+        const res = await check(cfg, [...pruef, { type: 'text', text: 'Story-Bild, zu prüfen:' }, imgBlock(buf), { type: 'text', text:
+          `Prüfe dieses Story-Bild: Wirkt es wie ein echtes, spontanes Handyfoto (Realismus 1–10 in „realismus“, unter ${MIN_REAL} ist ein Fehler)? Keine verformten Hände oder Finger, kein Text, kein Logo.${plan.mit_ihr ? ` Ist es eindeutig dieselbe Frau wie in der Vorlage (Gesicht 1–10 in „gesicht“, unter ${MIN_GESICHT} ist ein Fehler)? Instagram-tauglich, eindeutig erwachsen.` : ' Es darf kein Gesicht zu sehen sein.'} Zeigt es ungefähr: ${plan.szene_en}? Speichere mit „pruefung“.` }]);
+        if (res && res.realismus && res.realismus < MIN_REAL) { res.ok = false; res.fehler.push(`Wirkt nicht echt genug (${res.realismus}/10).`); }
+        if (res && plan.mit_ihr && res.gesicht && res.gesicht < MIN_GESICHT) { res.ok = false; res.fehler.push(`Gesicht nicht gleich (${res.gesicht}/10).`); }
+        if (!res || res.ok) { fehler = []; break; }
+        fehler = res.fixes.length ? res.fixes : res.fehler;
+      }
+      const DIRS = path.join(DIR, 'storys'); fs.mkdirSync(DIRS, { recursive: true });
+      const file = `p${p.id}-s${sid}-${Date.now()}.jpg`;
+      fs.writeFileSync(path.join(DIRS, file), last);
+      if (row.file) fs.rm(path.join(DIRS, row.file), () => {});
+      db.prepare(`UPDATE persona_stories SET state = 'fertig', file = ?, note = ?, version = version + 1 WHERE id = ?`).run(file, fehler.length ? 'Nicht ganz perfekt – bei Bedarf „Neu“ tippen.' : '', sid);
+    } catch (e) {
+      db.prepare(`UPDATE persona_stories SET state = 'fehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 600), sid);
+    }
+    touch(p.id);
+  }
+  const storyRunning = new Set();
+  async function storyRun(id) {
+    if (storyRunning.has(id)) return;
+    storyRunning.add(id);
+    try { for (;;) { const nx = db.prepare(`SELECT id FROM persona_stories WHERE persona_id = ? AND state = 'warten' ORDER BY id LIMIT 1`).get(id); if (!nx) break; await storyMachen(nx.id); } }
+    finally { storyRunning.delete(id); }
+  }
+  setTimeout(() => db.prepare(`SELECT DISTINCT persona_id FROM persona_stories WHERE state = 'warten'`).all().forEach(r => storyRun(r.persona_id)), 8000).unref();
+  const getStory = id => { const r = db.prepare('SELECT * FROM persona_stories WHERE id = ?').get(id); if (!r) throw new HttpError(404, 'Story nicht gefunden'); return r; };
+  route('POST', '/api/personas/:id/storys', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id)), b = await readJson(req);
+    if (!ps.ref_file) throw new HttpError(409, 'Zuerst muss das Referenzbild fertig sein.');
+    if (ps.phase) throw new HttpError(409, 'Bitte kurz warten, es läuft gerade schon etwas.');
+    try { await storysPlanen(ps.id, Math.min(Math.max(Math.round(Number(b.anzahl) || 4), 2), 6), str(b.wunsch, 500)); }
+    catch (e) { throw new HttpError(e.status && e.status < 600 ? e.status : 502, e.message); }
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/personas/:id/storys-erstellen', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id)), b = await readJson(req);
+    const ids = Array.isArray(b.ids) ? b.ids.map(Number).filter(Boolean) : null;
+    const rows = db.prepare(`SELECT id, plan_json FROM persona_stories WHERE persona_id = ? AND state = 'vorschlag'`).all(ps.id);
+    for (const r of rows) {
+      if (ids && !ids.includes(r.id)) { db.prepare('DELETE FROM persona_stories WHERE id = ?').run(r.id); continue; }
+      const plan = parse(r.plan_json, {}), e = (b.texte || {})[r.id];
+      if (typeof e === 'string') plan.text = e.trim().slice(0, 80);
+      db.prepare(`UPDATE persona_stories SET plan_json = ?, state = 'warten' WHERE id = ?`).run(JSON.stringify(plan), r.id);
+    }
+    storyRun(ps.id);
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/persona-stories/:id/neu', (req, res, u, p) => {
+    needUser(u); needKeys();
+    const r = getStory(Number(p.id));
+    if (r.state === 'laeuft') throw new HttpError(409, 'Die Story entsteht gerade.');
+    db.prepare(`UPDATE persona_stories SET state = 'warten', note = '' WHERE id = ?`).run(r.id);
+    storyRun(r.persona_id);
+    return out(getP(r.persona_id));
+  });
+  route('DELETE', '/api/persona-stories/:id', (req, res, u, p) => {
+    needUser(u);
+    const r = getStory(Number(p.id));
+    if (r.state === 'laeuft') throw new HttpError(409, 'Die Story entsteht gerade.');
+    if (r.file) fs.rm(path.join(DIR, 'storys', r.file), () => {});
+    db.prepare('DELETE FROM persona_stories WHERE id = ?').run(r.id);
+    return out(getP(r.persona_id));
+  });
+  route('GET', '/api/persona-story-images/:id', (req, res, u, p) => {
+    needUser(u);
+    const r = getStory(Number(p.id)), f = r.file && path.join(DIR, 'storys', path.basename(r.file));
+    if (!f || !fs.existsSync(f)) throw new HttpError(404, 'Bild nicht gefunden');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
+    fs.createReadStream(f).pipe(res);
   });
 
   // ---------- Stimme und sprechende Reels ----------

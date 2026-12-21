@@ -108,6 +108,9 @@ dialog .acts{justify-content:center}
 .subtabs a.on{background:var(--pet);color:#fff;border-color:var(--pet)}
 .subtabs .cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:rgba(0,0,0,.12);font-size:12px;text-align:center}
 .subtabs a.on .cnt{background:rgba(255,255,255,.25)}
+.posts.storys{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.pic.st{aspect-ratio:9/16}
+.pp.story input{font-size:14px;padding:7px 9px}
 .cap{margin:0;font-size:14.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .pp details summary{font-size:14px}
 .persona{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:16px;align-items:start}
@@ -217,7 +220,7 @@ async function viewList(){
 /* ---------- Eine Influencerin ---------- */
 const PHASE={stimme:'Ihre Stimme wird erstellt und einmal getestet (1–2 Minuten) …',kapitel:'Die KI plant das nächste Kapitel ihres Lebens und recherchiert echte Orte und Aktivitäten (1–3 Minuten) …',trends:'Die KI recherchiert aktuelle Mode- und Instagram-Trends im Netz (1–3 Minuten) …',profil:'Die KI entwirft Aussehen, Persönlichkeit und Bio …',referenz:'Referenzbild, Gesicht und Körper entstehen (mit Prüfung, 3–6 Minuten) …',plant:'Die KI schreibt 3 Vorschläge für heute …'};
 const STATE={warten:'Wartet …',laeuft:'Foto entsteht …',fertig:'',warnung:'Bitte prüfen',fehler:'Fehler'};
-const busyNow=()=>!!cur&&(!!cur.phase&&cur.phase!=='fehler'||cur.running||cur.posts.some(q=>q.state==='warten'||q.state==='laeuft')||(cur.reels||[]).some(r=>r.state==='warten'||r.state==='laeuft'));
+const busyNow=()=>!!cur&&(!!cur.phase&&cur.phase!=='fehler'||cur.running||cur.posts.some(q=>q.state==='warten'||q.state==='laeuft')||(cur.reels||[]).some(r=>r.state==='warten'||r.state==='laeuft')||(cur.storys||[]).some(x=>x.state==='warten'||x.state==='laeuft'));
 async function viewPersona(id,keep){const y=scrollY;cur=await api('/api/personas/'+id);render();if(keep)scrollTo(0,y);poll()}
 function trendCard(p){const T=p.trends||{};
   if(!T.mode||!T.mode.length)return `<h2>Aktuelle Trends</h2><div class="card"><p style="margin:0">Noch keine Trends recherchiert. Das passiert beim ersten Vorschlag automatisch – oder jetzt:</p><div class="acts"><button class="btn ghost sm" id="trnew" ${p.phase?'disabled':''}>🔎 Trends im Netz recherchieren</button></div></div>`;
@@ -311,6 +314,24 @@ function postCard(p,q){const Q=q.plan||{};
     ${q.has_image?`<button class="btn ghost sm" data-vorl="${q.id}">${p.vorlagen.includes(q.id)?'★ Gesichtsvorlage entfernen':'☆ Gesicht genau so – als Vorlage'}</button>`:''}
     <button class="btn warn sm" data-del="${q.id}">Löschen</button></div></details>`}
    <p class="ok" id="ok${q.id}"></p></div>`}
+const storyImg=x=>`/api/persona-story-images/${x.id}?v=${x.version}`;
+function storyKarte(x,vorschlag){const S=x.plan||{};const lk=x.state==='warten'||x.state==='laeuft';
+  return `<div class="pp story" id="s${x.id}">
+   ${vorschlag?'':`<div class="pic st ${x.has_image?'':'empty'}" data-szoom="${x.id}" style="${x.has_image?`background-image:url(${storyImg(x)})`:''}">${x.has_image?'<span class="ki">KI-generiert</span>':lk?'<div><span class="spin"></span><br>entsteht …</div>':esc(x.state==='fehler'?'Fehler':'')}</div>`}
+   <div class="small">${S.uhrzeit?`<span class="tagauto">${esc(S.uhrzeit)}</span> `:''}<span class="tagauto">${S.mit_ihr?'mit ihr':'ohne Person'}</span></div>
+   <p style="margin:0;font-size:14.5px">${esc(S.szene_de||'')}</p>
+   ${vorschlag?`<input data-stext="${x.id}" value="${esc(S.text||'')}" aria-label="Story-Text">`:S.text?`<p class="small" style="margin:0">✍️ „${esc(S.text)}“ <button class="btn ghost sm" data-rcopy="${esc(S.text)}">kopieren</button></p>`:''}
+   ${S.sticker?`<p class="small" style="margin:0">🏷 Sticker: ${esc(S.sticker)}</p>`:''}
+   ${x.note?`<div class="note ${x.state==='fehler'?'bad':''}">${esc(x.note)}</div>`:''}
+   ${vorschlag?`<label class="check" style="margin:0"><input type="checkbox" data-snimm="${x.id}" checked> erstellen</label>`:lk?'':`<div class="acts" style="margin-top:0">${x.has_image?`<button class="btn sm" data-sshare="${x.id}">📤 Teilen</button>`:''}<button class="btn ghost sm" data-sneu="${x.id}">↻ Neu</button><button class="btn warn sm" data-sdel="${x.id}">Löschen</button></div>`}
+   <p class="ok" id="sok${x.id}"></p></div>`}
+function storyBereich(p,working){const V=(p.storys||[]).filter(x=>x.state==='vorschlag').sort((a,b)=>a.id-b.id);
+  const heute=(p.storys||[]).filter(x=>x.state!=='vorschlag').slice(0,8).reverse();
+  return `<h2>📱 Storys</h2><div class="card"><p style="margin:0 0 4px">Kleine Alltags-Momente des Tages im Hochformat – mit ihr und aus ihrer Sicht: Kaffee am Morgen, Arbeit, Fitness, abends auf der Couch …</p>
+   <label for="swunsch">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><input id="swunsch" placeholder="z. B. gemütlicher Abend auf der Couch">
+   <div class="acts"><button class="btn ghost" id="splan" ${working?'disabled':''}>📱 Storys für heute planen</button></div></div>
+   ${V.length?`<p class="hint">Text bei Bedarf ändern, Häkchen weg bei denen, die du nicht willst – dann erstellen (ca. 5–10 Cent pro Story).</p><div class="posts storys">${V.map(x=>storyKarte(x,true)).join('')}</div><div class="acts"><button class="btn" id="smach">✓ Ausgewählte Storys erstellen</button></div>`:''}
+   ${heute.length?`<div class="posts storys" style="margin-top:12px">${heute.map(x=>storyKarte(x,false)).join('')}</div>`:''}`}
 function tabHeute(p,working){
   if(!p.has_ref)return `<div class="card"><p style="margin:0">Zuerst braucht sie ein Gesicht. ${p.phase==='referenz'||p.phase==='profil'?'Das entsteht gerade …':'Schau unter <a href="#/i/'+p.id+'/profil">👤 Profil</a>.'}</p></div>`;
   const inArbeit=p.posts.filter(q=>q.state==='warten'||q.state==='laeuft');
@@ -324,13 +345,15 @@ function tabHeute(p,working){
    <div class="acts"><button class="btn" id="mk" ${working?'disabled':''}>✦ Neues Bild – 3 Vorschläge</button></div></div>
   ${vorschlaege(p,working)}
   ${reelIdeen(p)}
+  ${storyBereich(p,working)}
   ${inArbeit.length||reelsLaufen.length?`<h2>In Arbeit</h2><div class="posts">${inArbeit.map(q=>postCard(p,q)).join('')}${reelListe(p,reelsLaufen)}</div>`:''}
   ${letzter&&!inArbeit.length?`<h2>Zuletzt fertig</h2><div class="posts">${postCard(p,letzter)}</div><p class="small"><a href="#/i/${p.id}/posts">Alle Posts und Reels ansehen →</a></p>`:''}`}
 function tabPosts(p){
   const fertigeReels=(p.reels||[]).filter(r=>r.state!=='idee'&&r.state!=='warten'&&r.state!=='laeuft');
   const posts=p.posts.filter(q=>q.state!=='vorschlag');
-  if(!posts.length&&!fertigeReels.length)return `<p class="muted">Noch keine Posts. Unter <a href="#/i/${p.id}/heute">✦ Heute</a> geht's los.</p>`;
+  if(!posts.length&&!fertigeReels.length&&!(p.storys||[]).some(x=>x.has_image))return `<p class="muted">Noch keine Posts. Unter <a href="#/i/${p.id}/heute">✦ Heute</a> geht's los.</p>`;
   return `${fertigeReels.length?`<h2>🎬 Reels</h2><div class="posts">${reelListe(p,fertigeReels)}</div>`:''}
+  ${(p.storys||[]).some(x=>x.has_image)?`<h2>📱 Storys</h2><div class="posts storys">${(p.storys||[]).filter(x=>x.has_image).map(x=>storyKarte(x,false)).join('')}</div>`:''}
   ${posts.length?`<h2>Posts</h2><p class="hint" style="margin-top:-4px">Jedes Foto wird mit Gesichts-, Körper- und Foto-Look-Vorlage gemacht und streng geprüft (Gesicht mind. 9/10, Figur und Realismus mind. 8/10).</p><div class="posts">${posts.map(q=>postCard(p,q)).join('')}</div>`:''}`}
 function tabLeben(p,working){return lebenCard(p,working)+trendCard(p)}
 function tabProfil(p,working,busy){const P=p.profil||{};
@@ -438,6 +461,12 @@ function bind(){
   app.querySelectorAll('[data-rshare]').forEach(b=>b.onclick=()=>shareReel(+b.dataset.rshare));
   app.querySelectorAll('[data-stil]').forEach(b=>b.onclick=()=>{b.disabled=true;b.textContent='Claude analysiert den Look …';act(()=>api(`/api/persona-posts/${b.dataset.stil}/stil`,'POST'))});
   app.querySelectorAll('[data-vorl]').forEach(b=>b.onclick=()=>act(()=>api(`/api/persona-posts/${b.dataset.vorl}/vorlage`,'POST')));
+  $('splan')&&($('splan').onclick=()=>{$('splan').disabled=true;$('splan').textContent='Claude plant die Storys …';act(()=>api(`/api/personas/${cur.id}/storys`,'POST',{anzahl:4,wunsch:$('swunsch').value.trim()}))});
+  $('smach')&&($('smach').onclick=()=>{const ids=[...app.querySelectorAll('[data-snimm]')].filter(c=>c.checked).map(c=>+c.dataset.snimm),texte={};app.querySelectorAll('[data-stext]').forEach(i=>texte[i.dataset.stext]=i.value);if(!ids.length){fail(new Error('Bitte mindestens eine Story auswählen.'));return}act(()=>api(`/api/personas/${cur.id}/storys-erstellen`,'POST',{ids,texte}))});
+  app.querySelectorAll('[data-sneu]').forEach(b=>b.onclick=()=>act(()=>api(`/api/persona-stories/${b.dataset.sneu}/neu`,'POST')));
+  app.querySelectorAll('[data-sdel]').forEach(b=>b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicher?';return}act(()=>api('/api/persona-stories/'+b.dataset.sdel,'DELETE'))});
+  app.querySelectorAll('[data-szoom]').forEach(el=>el.onclick=()=>{const x=(cur.storys||[]).find(y=>y.id===+el.dataset.szoom);if(!x||!x.has_image)return;$('dimg').src=storyImg(x);$('dlg').showModal()});
+  app.querySelectorAll('[data-sshare]').forEach(b=>b.onclick=()=>shareStory(+b.dataset.sshare));
   app.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>sharePost(+b.dataset.share));
   $('delp')&&($('delp').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich löschen? Alle Bilder gehen verloren.';return}try{await api('/api/personas/'+cur.id,'DELETE');location.hash='#/'}catch(x){fail(x)}});
 }
@@ -450,6 +479,19 @@ function labeled(q){return new Promise((res,rej)=>{const im=new Image();im.onloa
   g.fillStyle='rgba(0,0,0,.32)';g.beginPath();g.roundRect?g.roundRect(x,y,pw,ph,10):g.rect(x,y,pw,ph);g.fill();
   g.fillStyle='rgba(255,255,255,.9)';g.textBaseline='middle';g.fillText(t,x+10,y+ph/2+1);
   c.toBlob(b=>b?res(b):rej(new Error('Bild konnte nicht erstellt werden')),'image/jpeg',.93)};im.onerror=()=>rej(new Error('Bild konnte nicht geladen werden'));im.src=postImg(q)})}
+function labeledStory(x){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  const r=W/H,sw=Math.min(im.width,im.height*r),sh=sw/r;g.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,0,0,W,H);
+  // Kennzeichnung etwas höher, damit die Antwort-Leiste von Instagram sie nicht verdeckt
+  const t='KI-generiert';g.font='600 26px Inter, system-ui, sans-serif';const tw=g.measureText(t).width,pw=tw+22,ph=38,x0=W-pw-24,y0=H-ph-230;
+  g.fillStyle='rgba(0,0,0,.32)';g.beginPath();g.roundRect?g.roundRect(x0,y0,pw,ph,10):g.rect(x0,y0,pw,ph);g.fill();
+  g.fillStyle='rgba(255,255,255,.9)';g.textBaseline='middle';g.fillText(t,x0+11,y0+ph/2+1);
+  c.toBlob(b=>b?res(b):rej(new Error('Bild konnte nicht erstellt werden')),'image/jpeg',.93)};im.onerror=()=>rej(new Error('Bild konnte nicht geladen werden'));im.src=storyImg(x)})}
+async function shareStory(id){const x=(cur.storys||[]).find(y=>y.id===id),ok=document.getElementById('sok'+id);if(!x)return;ok.textContent='Wird vorbereitet …';
+  try{try{if(x.plan.text)await navigator.clipboard.writeText(x.plan.text)}catch(e){}
+    const name=(cur.profil.name||'story').toLowerCase().replace(/[^a-z0-9äöüß]+/g,'-')+'-story-'+id+'.jpg',file=new File([await labeledStory(x)],name,{type:'image/jpeg'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});ok.textContent='Geteilt ✓'+(x.plan.text?' – Story-Text ist kopiert.':'')}catch(e){ok.textContent=e.name==='AbortError'?'':'Teilen hat nicht geklappt: '+e.message}}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();ok.textContent='Gespeichert ✓'}
+  }catch(e){ok.textContent=e.message}}
 async function shareReel(id){const ok=document.getElementById('rok'+id);ok.textContent='Wird vorbereitet …';
   try{const r=await fetch('/api/persona-reel-video/'+id,{credentials:'same-origin'});if(!r.ok)throw new Error('Video konnte nicht geladen werden');
     const name=(cur.profil.name||'reel').toLowerCase().replace(/[^a-z0-9äöüß]+/g,'-')+'-reel-'+id+'.mp4',file=new File([await r.blob()],name,{type:'video/mp4'});
@@ -472,7 +514,7 @@ function stopPoll(){clearTimeout(timer);timer=null}
 function poll(){stopPoll();if(!busyNow())return;timer=setTimeout(async()=>{
   if(!cur||!location.hash.startsWith('#/i/'+cur.id))return;
   try{const s=await api('/api/personas/'+cur.id);
-    const sig=x=>JSON.stringify([x.phase,x.ref_version,x.running,x.posts.map(q=>[q.id,q.state,q.version]),(x.reels||[]).map(r=>[r.id,r.state])]);const changed=sig(s)!==sig(cur);
+    const sig=x=>JSON.stringify([x.phase,x.ref_version,x.running,x.posts.map(q=>[q.id,q.state,q.version]),(x.reels||[]).map(r=>[r.id,r.state]),(x.storys||[]).map(y=>[y.id,y.state,y.version])]);const changed=sig(s)!==sig(cur);
     if(changed&&!document.activeElement?.matches('input,textarea,select')){cur=s;const y=scrollY;render();scrollTo(0,y)}}catch(e){}
   poll()},5000)}
 document.getElementById('dclose').onclick=()=>document.getElementById('dlg').close();
