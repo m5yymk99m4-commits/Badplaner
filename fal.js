@@ -29,7 +29,7 @@ async function falImage(cfg, prompt, refs, quality, safety = 2, aspect = '2:3') 
     const orig = msg ? ` (fal.ai: ${String(msg).slice(0, 300)})` : ` (Fehlercode ${r.status})`;
     if (r.status === 401 || r.status === 403) throw new AiError(502, 'Der fal.ai-Schlüssel ist ungültig. Bitte unter „KI“ prüfen.' + orig);
     if (r.status === 402 || /balance|credit|billing|payment|exhausted/i.test(msg)) throw new AiError(402, 'Das Guthaben bei fal.ai reicht nicht. Bitte unter fal.ai → Billing aufladen.' + orig);
-    if (/nsfw|safety|content.?policy|moderat/i.test(msg)) throw new AiError(422, 'FLUX hat dieses Bild aus Sicherheitsgründen abgelehnt.' + orig);
+    if (/nsfw|safety|content.?policy|moderat|flagged|content.?checker|inappropriate/i.test(msg)) throw new AiError(422, 'FLUX hat dieses Bild aus Sicherheitsgründen abgelehnt.' + orig);
     if (r.status === 429) throw new AiError(503, 'FLUX ist gerade ausgelastet.' + orig);
     throw new AiError(502, 'FLUX hat einen Fehler gemeldet.' + orig);
   }
@@ -49,7 +49,7 @@ function falError(r, data, was) {
   const orig = msg ? ` (fal.ai: ${String(msg).slice(0, 300)})` : ` (Fehlercode ${r.status})`;
   if (r.status === 401 || r.status === 403) return new AiError(502, 'Der fal.ai-Schlüssel ist ungültig. Bitte unter „KI“ prüfen.' + orig);
   if (r.status === 402 || /balance|credit|billing|payment|exhausted/i.test(msg)) return new AiError(402, 'Das Guthaben bei fal.ai reicht nicht. Bitte unter fal.ai → Billing aufladen.' + orig);
-  if (/nsfw|safety|content.?policy|moderat/i.test(msg)) return new AiError(422, `${was} wurde vom Sicherheitsfilter abgelehnt.` + orig);
+  if (/nsfw|safety|content.?policy|moderat|flagged|content.?checker|inappropriate/i.test(msg)) return new AiError(422, `${was} wurde vom Sicherheitsfilter abgelehnt.` + orig);
   return new AiError(502, `${was}: fal.ai hat einen Fehler gemeldet.` + orig);
 }
 async function falQueue(cfg, endpoint, input, was, maxMs = 20 * 60000) {
