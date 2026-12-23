@@ -461,8 +461,8 @@ function tabEinst(p){const a=p.auto,st=p.autoState||{};
     <label style="margin-top:0">Bild-KI</label><div class="chips" id="peng"><button type="button" data-v="" class="${!p.engine?'on':''}">Automatisch</button><button type="button" data-v="flux" class="${p.engine==='flux'?'on':''}">FLUX</button><button type="button" data-v="openai" class="${p.engine==='openai'?'on':''}">OpenAI</button></div>
     <p class="hint">Gerade aktiv: <b>${p.engine_aktiv==='flux'?'FLUX':'OpenAI'}</b>${p.has_fal?'':' – für FLUX zuerst unter „KI“ den fal.ai-Schlüssel eintragen'}. Automatisch = FLUX, sobald ein fal.ai-Schlüssel da ist.</p>
     <label>Bildqualität</label><div class="chips" id="pqual"><button type="button" data-v="medium" class="${p.quality==='medium'?'on':''}">Normal (ca. 5 Cent)</button><button type="button" data-v="high" class="${p.quality==='high'?'on':''}">Beste (ca. 10 Cent)</button></div>
-    <label class="check"><input type="checkbox" id="dess" ${p.dessous?'checked':''} ${p.has_fal?'':'disabled'}> Ab und zu Dessous-Posts (Mode-Katalog-Stil, ohne Nacktheit)</label>
-    <p class="hint">${p.has_fal?'Instagram zeigt solche Fotos Nicht-Followern seltener – sparsam einsetzen.':'Nur mit FLUX möglich.'}</p>
+    <label class="check"><input type="checkbox" id="dess" ${p.dessous?'checked':''} ${p.has_fal?'':'disabled'}> Von selbst ab und zu Dessous-Posts einplanen</label>
+    <p class="hint">${p.has_fal?'Unabhängig davon klappt ein Wunsch wie „Dessous im Hotelzimmer“ bei „Neues Bild“ immer. Instagram zeigt solche Fotos Nicht-Followern seltener – sparsam einsetzen.':'Nur mit FLUX möglich.'}</p>
     <div class="acts"><button class="btn" id="esave">Speichern</button></div></div>
   ${LEGAL}
   <div class="acts" style="margin-top:28px"><button class="btn warn" id="delp">Influencerin löschen</button></div>`}
