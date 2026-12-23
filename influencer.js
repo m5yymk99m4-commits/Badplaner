@@ -381,6 +381,11 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
         if (sb) { refs.push(sb); info.push(`Input image ${refs.length} is the PHOTOGRAPHIC LOOK reference: copy only how real it looks – camera, light, colours, sharpness, depth of field, noise and the natural snapshot feel. Do NOT copy its place, outfit or pose.`); }
       }
       const hint = [row.hint, extraHint].filter(Boolean).join(' ');
+      // Wunsch „Bikini/Bademode“ beim Neu-Erstellen: Outfit wirklich ersetzen, nicht nur als Zusatz erwähnen
+      if (hint && BADE_RE.test(hint) && !SWIM_RE.test(plan.outfit_en || '')) {
+        plan.outfit_en = `a fashionable, flattering bikini (${hint}) – clearly visible swimwear, no robe or towel covering it`;
+        plan.szene_en = `${plan.szene_en || ''} She is at the water (spa, pool or beach) in swimwear; the pool or water is clearly visible; full or three-quarter body shot.`;
+      }
       let retry = [], last = null, fehler = [], best = null, lastScore = 0; let safe = null, blocked = 0, neutral = null;
       for (let k = 0; k < POST_TRIES; k++) {
         let buf;
@@ -390,13 +395,20 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
           if (e.status !== 422 || blocked >= 3) throw e;
           blocked++;
           console.log(`Influencer-Post ${postId}: vom Sicherheitsfilter abgelehnt, entschärfe Outfit (${blocked})`);
-          safe = blocked === 1
+          const bade = SWIM_RE.test(plan.outfit_en || '');
+          safe = bade
+            ? (blocked === 1 ? 'a stylish classic triangle bikini with regular-coverage bottoms in a solid colour, small gold jewellery, hair natural – fashionable swimwear as worn in a public spa or pool'
+              : blocked === 2 ? 'an elegant one-piece swimsuit with a scoop back and high-cut legs in a solid colour – fashionable swimwear as worn in a public spa or pool'
+              : 'an elegant one-piece swimsuit with a light open linen shirt over it')
+            : blocked === 1
             ? (plan.dessous
               ? 'lingerie-inspired fashion worn as an outfit: a black lace-trimmed satin corset top with high-waisted tailored trousers and an open oversized blazer, delicate gold jewellery – fully opaque, elegant'
               : `${plan.outfit_en || ''} – but a slightly more covered, classy version: fully lined opaque fabric, no extreme cut-outs, elegant and stylish rather than revealing`)
             : 'a stylish, fitted, elegant everyday outfit that suits the place and season, fully covered and opaque';
           if (blocked >= 2 && refs.length > baseRefs) { refs.splice(baseRefs); info.splice(baseRefs); } // Foto-Vorlagen (z. B. Strandbilder) können den Filter mit auslösen
-          if (blocked >= 2) neutral = `A natural candid everyday photo of her at ${plan.ort || 'a nice place'}, daytime, relaxed and friendly, standing or sitting, face clearly visible.`;
+          if (blocked >= 2) neutral = bade
+            ? `A natural candid photo of her standing at the edge of the pool at ${plan.ort || 'a spa'}, the water clearly visible, relaxed friendly smile, face clearly visible, like a normal holiday or spa photo.`
+            : `A natural candid everyday photo of her at ${plan.ort || 'a nice place'}, daytime, relaxed and friendly, standing or sitting, face clearly visible.`;
           retry = ['Relaxed, natural, friendly pose and expression.'];
           continue;
         }
@@ -543,6 +555,8 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
     return planPosts(id, 3, wunsch, auto, 'vorschlag', { kontext, kapitel: k.titel, tag });
   }
 
+  const BADE_RE = /bade|bikini|badeanzug|therme|schwimm|pool|strand|beach|sauna|spa\b|wellness|baden|meer|see\b|swim/i;
+  const SWIM_RE = /bikini|swimsuit|swimwear|one-piece|bathing suit|badeanzug|bademode/i;
   async function planPosts(id, anzahl, idee, auto, state = 'vorschlag', leben = null) {
     const trends = await trendsFresh(id);
     db.prepare(`UPDATE personas SET phase = 'plant' WHERE id = ?`).run(id);
@@ -556,7 +570,8 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
     const lebenText = leben ? `${leben.kontext}\nGIB GENAU 3 ALTERNATIVEN für den Post von HEUTE (Tag ${leben.tag}). Alle drei passen zu genau diesem Tag des Kapitels und knüpfen nahtlos an ihre letzten Posts an, zeigen aber verschiedene Momente oder Aktivitäten dieses Tages (z. B. morgens am Strand / mittags bei der Aktivität / abends beim Essen). Ort, Kleidung, Wetter und Uhrzeit müssen realistisch zusammenpassen. Die Bildunterschrift erzählt ihr Leben weiter (z. B. „Tag 3 auf Koh Lanta …“), ohne Tag-Nummern zu erzwingen.\n` : '';
     const i = await askTool(cfg, POSTS_SYSTEM, `Heute ist der ${heute} (Jahreszeit und Wetter für die Outfits beachten).\n${lebenText}${trendText}Die Influencerin:\n${JSON.stringify({ name: pr.name, alter: pr.alter, kurz: pr.kurz, persoenlichkeit: pr.persoenlichkeit, stil: pr.stil_en, themen: pr.themen })}\n` +
       (alt.length ? `Ihre letzten Posts, neueste zuerst (daran anknüpfen, nichts wiederholen):\n- ${alt.join('\n- ')}\n` : 'Das sind ihre allerersten Posts.\n') +
-      (streng ? 'ACHTUNG – die Bild-KI (OpenAI) hat einen sehr strengen Filter: keine Bademode, keine bauchfreien Tops, keine tiefen Ausschnitte, keine Szenen im Bett, am Pool oder im Wasser. Sexy nur über Passform, Eleganz, Beine, Schultern und Ausstrahlung (z. B. enges Strickkleid, Lederhose mit Blazer, schulterfreies Abendkleid).\n' : '') + (dessousOk ? 'DESSOUS ERLAUBT: Ungefähr jeder vierte Post (bei weniger Posts höchstens einer) darf ein geschmackvolles Dessous-Foto sein – im Stil einer hochwertigen Lingerie-Kampagne oder eines Spiegel-Selfies im Hotelzimmer, blickdichte Spitze oder Satin, keine Nacktheit, nichts Durchsichtiges, natürliche Pose. Setze dann „dessous“: true und beschreibe das Set in outfit_en sachlich mit Mode-Begriffen. Am zuverlässigsten gehen „Lingerie als Mode“-Looks durch den Bild-Filter: Spitzen-Body oder Korsett-Top unter offenem Blazer, Satin-Slipdress, Bralette mit Cardigan, Seiden-Pyjama-Set – blickdicht, kein reines Unterwäsche-Set ohne weitere Kleidung. Alle anderen Posts bleiben normal.\n' : 'Keine Unterwäsche oder Dessous.\n') + (idee ? `Wunsch für die neuen Posts: ${idee}\n` : '') + `Plane genau ${anzahl} neue Posts.`, POSTS_TOOL, 12000);
+      (streng ? 'ACHTUNG – die Bild-KI (OpenAI) hat einen sehr strengen Filter: keine Bademode, keine bauchfreien Tops, keine tiefen Ausschnitte, keine Szenen im Bett, am Pool oder im Wasser. Sexy nur über Passform, Eleganz, Beine, Schultern und Ausstrahlung (z. B. enges Strickkleid, Lederhose mit Blazer, schulterfreies Abendkleid). Ausnahme: ein ausdrücklicher Wunsch der Nutzerin geht vor.\n' : '') + (dessousOk ? 'DESSOUS ERLAUBT: Ungefähr jeder vierte Post (bei weniger Posts höchstens einer) darf ein geschmackvolles Dessous-Foto sein – im Stil einer hochwertigen Lingerie-Kampagne oder eines Spiegel-Selfies im Hotelzimmer, blickdichte Spitze oder Satin, keine Nacktheit, nichts Durchsichtiges, natürliche Pose. Setze dann „dessous“: true und beschreibe das Set in outfit_en sachlich mit Mode-Begriffen. Am zuverlässigsten gehen „Lingerie als Mode“-Looks durch den Bild-Filter: Spitzen-Body oder Korsett-Top unter offenem Blazer, Satin-Slipdress, Bralette mit Cardigan, Seiden-Pyjama-Set – blickdicht, kein reines Unterwäsche-Set ohne weitere Kleidung. Alle anderen Posts bleiben normal.\n' : 'Keine Unterwäsche oder Dessous.\n') + (idee ? `WUNSCH DER NUTZERIN – hat Vorrang vor Kapitel, Jahreszeit und Trends, ALLE Vorschläge setzen ihn genau und sichtbar um: ${idee}\n` : '') +
+      (BADE_RE.test(idee || '') ? 'BADEMODE GEWÜNSCHT: In ALLEN Vorschlägen trägt sie sichtbar einen modischen Bikini (oder auf Wunsch einen Badeanzug) – kein Bademantel, kein Handtuch drüber, keine Alltagskleidung. Ort ist eindeutig Therme/Schwimmbad/Pool/Strand/Spa, das Wasser oder Becken ist im Bild zu sehen; im Winter einfach drinnen (Therme, Hotel-Pool, Spa). outfit_en beginnt mit dem Bikini (Schnitt, Farbe, Material), szene_en zeigt Ganzkörper oder Dreiviertel, damit man die Bademode sieht. Sexy, aber stilvoll wie bei Top-Influencerinnen.\n' : '') + `Plane genau ${anzahl} neue Posts.`, POSTS_TOOL, 12000);
     const list = arr(i.posts).slice(0, anzahl).map(x => {
       let tags = arr(x.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1);
       for (const must of ['#KIgeneriert', '#AIinfluencer']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
