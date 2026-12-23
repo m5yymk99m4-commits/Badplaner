@@ -260,6 +260,22 @@ Outfit that shows her real body shape and proportions: plain fitted black sports
 She is ${pr.alter} years old. Face and hair: ${pr.look_en}
 Body (must match exactly): ${pr.koerper_en || 'as in the reference sheet'}
 No text, no watermark.` + (retry?.length ? `\nA previous attempt was rejected: ${retry.join(' ')} Fix exactly these points.` : '');
+  // Kamera-Perspektive und Kopfhaltung: wechseln von Bild zu Bild, damit nicht alles gleich wirkt
+  const PERSPEKTIVEN = [
+    'shot from a slightly low angle, three-quarter body; her head turned about 30 degrees to the side, looking past the camera into the distance',
+    'candid side profile: she is turned sideways, face in clear profile or three-quarter profile, not looking at the camera',
+    'shot from slightly above (photographer standing, she is sitting); she tilts her head up toward the lens with a soft smile',
+    'over-the-shoulder shot from behind: she looks back over her shoulder at the camera, head turned, part of her back visible',
+    'walking shot in motion, captured mid-step; head turned to the side, laughing, looking away from the camera',
+    'wide shot, full body small in the frame with lots of the place around her; head slightly lowered, looking down or to the side',
+    'eye-level medium shot; head tilted to one side, chin slightly down, eyes to the camera',
+    'mirror selfie: phone in front of her chest, face partly angled toward the mirror, head slightly tilted',
+    'close-up from a three-quarter angle, face turned about 45 degrees, eyes looking slightly off-camera, natural candid moment',
+    'shot from a low angle from the ground, full body, she looks down toward the camera over her shoulder',
+    'seated, leaning on her hand or the table, head resting slightly sideways, relaxed gaze off to the side',
+    'reclining or leaning against a wall or railing, body at an angle, face turned up toward the light, eyes half closed or looking up',
+  ];
+  const zufallsPerspektive = (ohne = []) => { const frei = PERSPEKTIVEN.filter(x => !ohne.includes(x)); const l = frei.length ? frei : PERSPEKTIVEN; return l[Math.floor(Math.random() * l.length)]; };
   const postPrompt = (pr, plan, hint, retry, refInfo) => `${REAL}
 ${refInfo}
 IDENTITY IS THE TOP PRIORITY: she must be EXACTLY the same person as in the reference images – identical face shape, jawline, cheekbones, eye shape, eye colour and spacing, eyebrows, nose shape and size, lips, teeth, skin tone, freckles and beauty marks in the same places, hairline, hair colour and length, and her exact body shape and proportions. Copy her face from the references, do not reinterpret or beautify it, do not change her age or ethnicity. Only clothes, pose, expression, place and light change. Keep her face clearly visible, sharp and well lit.
@@ -267,7 +283,8 @@ She is clearly an adult, ${pr.alter} years old: ${pr.look_en}
 Her body (identical in every photo – same height, build, shoulders, waist, hips and legs as in the body reference, do not make her slimmer, curvier, taller or shorter): ${pr.koerper_en || 'exactly as in the reference images'}
 Her usual style: ${pr.stil_en}
 ${pr.foto_stil_en ? `PHOTOGRAPHIC LOOK – match this exactly, it is what makes her photos look real: ${pr.foto_stil_en}\n` : ''}Photo: ${plan.szene_en}
-${plan.foto_en ? `Photo technique (makes it look real): ${plan.foto_en}\n` : ''}Outfit (exactly this, fitted perfectly to her body, realistic fabric): ${plan.outfit_en || 'a stylish, figure-flattering outfit that fits the place, season and occasion'}
+${plan.foto_en ? `Photo technique (makes it look real): ${plan.foto_en}\n` : ''}CAMERA ANGLE, FRAMING AND HEAD POSITION – follow this exactly: ${plan.perspektive_en || zufallsPerspektive()}. The reference images only define what she looks like – do NOT copy their head angle, head tilt, gaze direction, framing or pose; her head position, gaze and body angle in this photo must be clearly different from the reference portrait.
+Outfit (exactly this, fitted perfectly to her body, realistic fabric): ${plan.outfit_en || 'a stylish, figure-flattering outfit that fits the place, season and occasion'}
 ${plan.dessous ? 'Tasteful lingerie fashion photo like a high-end lingerie brand campaign or catalogue: elegant, confident and natural, opaque fabric, everything covered that must be covered, no nudity, no nipples, nothing see-through, no explicit or sexual pose.' : plan.safe ? 'Confident, natural and stylish, like a real lifestyle influencer. Tasteful and family-friendly: no nudity, no underwear or lingerie, nothing see-through, relaxed natural pose.' : 'Head-turning, sexy and confident like a top fashion influencer whose photos make people stop scrolling: the outfit fits close to her body and flatters her figure, the neckline shows her décolletage as described, flirty confident look straight into the camera. Instagram-safe: no nudity, no underwear or lingerie, nothing see-through, no explicit pose.'}
 Portrait format; keep her face and the important parts inside the central area – the top 9 % and bottom 9 % will be cropped to 4:5.
 No text, no captions, no watermark, no logos or brand names anywhere (signs and screens unreadable).` +
@@ -418,7 +435,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
         refs.forEach((b, j) => { if (/reference sheet/.test(info[j]) && refs.length > 2) return; if (j > baseRefs) return; vorl.push({ type: 'text', text: `Vorlage A${j + 1}: ${info[j].replace(/^Input image \d+ is /, '')}` }, imgBlock(b)); });
         const res = await check(cfg, [...vorl, { type: 'text', text: 'Bild B – neuer Post, zu prüfen:' }, imgBlock(buf), { type: 'text', text:
           `Prüfe Bild B sehr streng:
-1. Gesicht (am wichtigsten): Ist es eindeutig DIESELBE Frau wie in den Vorlagen? Stell dir vor, ihre beste Freundin sieht das Foto – würde sie sofort sagen „das ist sie“? Vergleiche Merkmal für Merkmal: Gesichtsform, Kinn, Wangenknochen, Augenform und -farbe, Augenabstand, Augenbrauen, Nase, Lippen, Hautton, Sommersprossen und Muttermale (gleiche Stelle), Haaransatz, Haarfarbe, Alter, Statur. Bewerte in „gesicht“ von 1 bis 10. Unter ${MIN_GESICHT} ist ein Fehler – nenne genau, welches Merkmal abweicht und wie es richtig aussieht. Kleidung, Frisur-Styling und Ort dürfen anders sein.
+1. Gesicht (am wichtigsten): Ist es eindeutig DIESELBE Frau wie in den Vorlagen? Stell dir vor, ihre beste Freundin sieht das Foto – würde sie sofort sagen „das ist sie“? Vergleiche Merkmal für Merkmal: Gesichtsform, Kinn, Wangenknochen, Augenform und -farbe, Augenabstand, Augenbrauen, Nase, Lippen, Hautton, Sommersprossen und Muttermale (gleiche Stelle), Haaransatz, Haarfarbe, Alter, Statur. Bewerte in „gesicht“ von 1 bis 10. Unter ${MIN_GESICHT} ist ein Fehler – nenne genau, welches Merkmal abweicht und wie es richtig aussieht. Kleidung, Frisur-Styling und Ort dürfen anders sein. Eine andere Kopfhaltung, Blickrichtung oder Perspektive (Profil, Dreiviertel, von oben/unten, Blick zur Seite) ist ausdrücklich gewollt und kein Fehler – bewerte nur, ob es dieselbe Person ist, und verlange NIE, dass sie frontal in die Kamera schaut.
 1b. Körper: Hat sie genau dieselbe Figur und dieselben Proportionen wie in der Körper-Vorlage (Größe, Schultern, Taille, Hüften, Beine, Arme)? Nicht schlanker, kurviger, größer oder kleiner. Bewerte in „koerper“ von 1 bis 10 (ist nur ein Teil des Körpers zu sehen, bewerte diesen Teil). Unter ${MIN_KOERPER} ist ein Fehler – nenne genau, was abweicht.
 2. Realismus: Wirkt es wie ein echtes, unbearbeitetes Handyfoto${pr.foto_stil_en ? ` – mit diesem Bildlook: ${pr.foto_stil_en}` : ''}? Echte Hautstruktur mit Poren, keine Glättung, kein Plastik- oder Wachs-Look, kein Glühen, natürliches Licht, echte Stofffalten, keine verformten Hände, Finger, Zähne, Augen, Ohrringe, keine unlogischen Hintergründe. Bewerte in „realismus“ von 1 bis 10. Unter ${MIN_REAL} ist ein Fehler – nenne genau, was künstlich wirkt.
 3. Zeigt es ungefähr das: ${plan.szene_en}
@@ -597,6 +614,8 @@ ${tag === k.tage ? 'Das ist der LETZTE Tag dieses Kapitels – passend abschlie�
       return { trend: s(x.trend, 160), outfit_de: s(x.outfit_de, 400), szene_de: s(x.szene_de, 400), foto_en: s(x.foto_en, 800), szene_en: s(x.szene_en, 2500), outfit_en: s(x.outfit_en, 1200), dessous: dessousOk && (x.dessous === true || dessousWunsch), ort: s(x.ort, 80), caption: s(x.caption, 1500), hashtags: tags.slice(0, 15), ...(leben ? { kapitel: leben.kapitel, tag: leben.tag } : {}) };
     }).filter(x => x.szene_en);
     if (!list.length) throw new AiError(502, 'Die KI hat keine Posts geplant. Bitte noch einmal versuchen.');
+    const zuletzt = db.prepare(`SELECT plan_json FROM persona_posts WHERE persona_id = ? AND state <> 'vorschlag' ORDER BY id DESC LIMIT 4`).all(id).map(r => parse(r.plan_json, {}).perspektive_en).filter(Boolean);
+    for (const x of list) { x.perspektive_en = zufallsPerspektive(zuletzt); zuletzt.push(x.perspektive_en); }
     // alte, nicht gewählte Auswahl verwerfen – es gibt immer nur eine offene Auswahl
     if (leben) db.prepare(`DELETE FROM persona_posts WHERE persona_id = ? AND state = 'vorschlag'`).run(id);
     const wahl = leben ? Date.now() : 0;
@@ -958,7 +977,7 @@ ${info.join('\n')}
 ${plan.mit_ihr ? `She is the same fictional adult woman (${pr.alter}) as in the references, identical face and body: ${pr.look_en}\nOutfit: ${plan.outfit_en || 'the same outfit as in today\'s post'}\nInstagram-safe: no nudity, no underwear or lingerie, nothing see-through.` : 'NO person visible except possibly her hands, arms or feet from her own point of view (natural nails, realistic hands with five fingers). Do not show any face.'}
 ${pr.foto_stil_en ? `Photographic look: ${pr.foto_stil_en}\n` : ''}Photo: ${plan.szene_en}
 Photo technique: ${plan.foto_en || 'quick smartphone snapshot'}
-No text, no captions, no stickers, no watermark, no logos or brand names anywhere (signs and screens unreadable).`;
+${plan.mit_ihr ? `Camera angle and head position: ${zufallsPerspektive()}. Do not copy the head angle or pose of the reference images.\n` : ''}No text, no captions, no stickers, no watermark, no logos or brand names anywhere (signs and screens unreadable).`;
       let last = null, fehler = [];
       for (let k = 0; k < 2; k++) {
         const buf = await bild(cfg, p, prompt + (fehler.length ? `\nA PREVIOUS ATTEMPT WAS REJECTED: ${fehler.join(' ')}` : ''), refs, quality(p), 4, false, '9:16');
