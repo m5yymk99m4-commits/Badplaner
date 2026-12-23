@@ -1176,7 +1176,7 @@ Natural real-world motion and physics: hair and fabric move naturally, realistic
       format: { type: 'string', description: 'Name des Trend-Formats' },
       beschreibung: { type: 'string', description: 'Deutsch, ein Satz: was im Reel passiert' },
       bewegung_en: { type: 'string', description: 'Englischer Video-Prompt: genaue Bewegung von ihr (Gehen, Drehen, Haare, Blick, Lächeln, Hände) und Kameraführung (z. B. slow push-in, orbit around her, low angle tracking, slow motion), passend zum Ort auf dem Foto. Nur Bewegungen, die vom Foto aus realistisch möglich sind; Outfit und Ort bleiben gleich.' },
-      dauer: { type: 'integer', minimum: 4, maximum: 10, description: 'Sekunden – trendige Reels sind kurz (meist 5–8)' },
+      dauer: { type: 'integer', minimum: 8, maximum: 15, description: 'Sekunden – meist 10–15; bewegung_en muss genug Handlung für die ganze Länge enthalten (2–3 Abschnitte, z. B. erst …, dann …, zum Schluss …)' },
       text_im_video: { type: 'string', description: 'Deutscher Text-Hook, den man in Instagram ins Video legt, z. B. „POV: Glühwein-Date mit mir selbst“' },
       musik: { type: 'string', description: 'Welcher Musik-/Sound-Stil gerade zu diesem Format trendet (in Instagram auswählen)' },
       ton: { type: 'boolean', description: 'true nur, wenn Umgebungsgeräusche (Meer, Stadt, Markt) wichtig sind; meist false, weil die Musik in Instagram dazukommt' } } } } } } };
@@ -1192,7 +1192,7 @@ Natural real-world motion and physics: hair and fabric move naturally, realistic
     db.prepare(`DELETE FROM persona_reels WHERE persona_id = ? AND state = 'idee'`).run(ps.id);
     const wahl = Date.now(), ins = db.prepare(`INSERT INTO persona_reels (persona_id, post_id, skript, bewegung, state, art, wahl, idee_json) VALUES (?, ?, ?, ?, 'idee', 'bewegt', ?, ?)`);
     for (const x of arr(i.ideen).slice(0, 3)) {
-      const idee = { format: s(x.format, 80), beschreibung: s(x.beschreibung, 400), bewegung_en: s(x.bewegung_en, 1200), dauer: Math.min(Math.max(Math.round(Number(x.dauer) || 6), 4), 10), text_im_video: s(x.text_im_video, 120), musik: s(x.musik, 200), ton: x.ton === true };
+      const idee = { format: s(x.format, 80), beschreibung: s(x.beschreibung, 400), bewegung_en: s(x.bewegung_en, 1200), dauer: Math.min(Math.max(Math.round(Number(x.dauer) || 12), 8), 15), text_im_video: s(x.text_im_video, 120), musik: s(x.musik, 200), ton: x.ton === true };
       ins.run(ps.id, r.id, idee.beschreibung, idee.bewegung_en, wahl, JSON.stringify(idee));
     }
     return out(getP(ps.id));
