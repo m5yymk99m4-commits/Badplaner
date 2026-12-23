@@ -102,6 +102,40 @@ dialog img{display:block;width:100%;border-radius:12px}
 dialog .acts{justify-content:center}
 .busy{display:flex;align-items:center;gap:12px;font-weight:600}
 /* KI-Influencerin */
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.tile{display:block;padding:14px 4px 12px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;font-size:14.5px;text-align:center;cursor:pointer;box-shadow:var(--shadow)}
+.tile span{display:block;font-size:24px;line-height:1.2;margin-bottom:2px}
+.tile.on{border-color:var(--pet);background:var(--petbg)}
+.tile:disabled{opacity:.45}
+.panel{margin:0 0 14px}
+.kap{display:flex;flex-direction:column;gap:1px;padding:10px 14px;margin:0 0 12px;border-radius:12px;background:var(--petbg);color:var(--ink);text-decoration:none;font-size:14.5px}
+.kap span{color:var(--mute);font-size:13px}
+h3.sec{font-size:16px;margin:18px 0 8px}
+.vlist{display:grid;gap:8px}
+.vk{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:var(--shadow)}
+.vk-h{font-size:15px}.vk-t{margin:0;font-size:14.5px}.vk-o{margin:0;font-size:13.5px;color:var(--mute)}
+.vk details summary{font-size:13.5px}.vk .btn{align-self:flex-start}
+.vk input{font-size:14px;padding:7px 9px}
+.srow{display:flex;align-items:flex-start;gap:8px;font-size:14.5px}
+.sdet{margin:-2px 0 4px 30px}.sdet summary{font-size:13px;color:var(--mute)}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.strip .th3{flex:none;width:86px}
+.th3{position:relative;display:block;aspect-ratio:4/5;background:var(--soft) center/cover no-repeat;border:0;padding:0;border-radius:6px;cursor:pointer;overflow:hidden}
+.th3.vt,.grid3.vt .th3{aspect-ratio:9/16}
+.th3 .ov{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.35)}
+.th3 .bad{position:absolute;top:4px;right:4px;background:#b3412e;color:#fff;border-radius:9px;padding:0 7px;font-size:12px;font-weight:700}
+.th3 .bad.warn{background:var(--brass)}
+.th3 .play{position:absolute;bottom:4px;left:6px;color:#fff;font-size:14px;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:0 -8px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:12px;background:var(--soft);border:1px solid var(--line);margin:0 0 12px}
+.seg a{text-align:center;padding:8px 4px;border-radius:9px;font-weight:600;font-size:14px;color:inherit;text-decoration:none}
+.seg a.on{background:var(--panel);box-shadow:var(--shadow);color:var(--pet)}
+.seg .cnt{font-size:12px;color:var(--mute)}
+.sheet{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.sheet .inner{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:12px 16px calc(24px + env(safe-area-inset-bottom))}
+.sheet .pp{box-shadow:none;border:0;padding:0}
+.sheet-h{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px;position:sticky;top:-12px;background:var(--bg);padding:8px 0;z-index:1}
 .subtabs{display:flex;gap:6px;overflow-x:auto;margin:8px -16px 14px;padding:2px 16px;scrollbar-width:none}
 .subtabs::-webkit-scrollbar{display:none}
 .subtabs a{flex:none;max-width:none;overflow:visible;padding:8px 14px;border-radius:999px;background:var(--soft);white-space:nowrap;font-weight:600;font-size:14px;text-decoration:none;color:inherit;border:1px solid var(--line)}
@@ -235,21 +269,6 @@ function trendCard(p){const T=p.trends||{};
     ${T.quellen&&T.quellen.length?`<b style="display:block;margin-top:10px">Quellen</b>${li(T.quellen.map(q=>`<li><a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.titel)}</a></li>`))}`:''}
    </details>
    <div class="acts"><button class="btn ghost sm" id="trnew" ${p.phase?'disabled':''}>🔎 Neu recherchieren</button></div></div>`}
-function vorschlaege(p,working){const v=p.posts.filter(q=>q.state==='vorschlag').sort((a,b)=>a.id-b.id);if(!v.length)return '';
-  const Q0=v[0].plan||{};
-  return `<h2>Wähle einen von ${v.length}</h2><p class="hint" style="margin-top:-4px">${Q0.kapitel?`${esc(Q0.kapitel)} · Tag ${Q0.tag}. `:''}Bei Bedarf Text oder Prompts ändern, dann „Diesen nehmen“ – die anderen fallen weg und ihr Leben geht weiter.</p>
-  <div class="posts">${v.map((q,n)=>{const Q=q.plan||{};return `<div class="pp" id="q${q.id}">
-   <div class="small"><span class="tagauto">Vorschlag ${n+1}</span> ${q.auto?'<span class="tagauto">Auto</span> ':''}${Q.trend?`<span class="tagauto">Trend: ${esc(Q.trend)}</span> `:''}${Q.dessous?'<span class="tagauto">Dessous</span> ':''}</div>
-   <div><b>📍 ${esc(Q.ort||'')}</b><p style="margin:2px 0 0">${esc(Q.szene_de||'')}</p></div>
-   <div><b>👗 Outfit</b><p style="margin:2px 0 0">${esc(Q.outfit_de||'')}</p></div>
-   <label style="margin:4px 0 0">Bildunterschrift</label><textarea data-q="${q.id}" data-k="caption">${esc(Q.caption)}</textarea>
-   <input data-q="${q.id}" data-k="hashtags" value="${esc((Q.hashtags||[]).join(' '))}" aria-label="Hashtags">
-   <details><summary>Prompts für die Bild-KI (englisch, bearbeitbar)</summary>
-    <label style="margin-top:8px">Outfit</label><textarea data-q="${q.id}" data-k="outfit_en" style="min-height:80px">${esc(Q.outfit_en||'')}</textarea>
-    <label>Szene</label><textarea data-q="${q.id}" data-k="szene_en" style="min-height:100px">${esc(Q.szene_en||'')}</textarea>
-    <label>Foto-Technik</label><textarea data-q="${q.id}" data-k="foto_en" style="min-height:70px">${esc(Q.foto_en||'')}</textarea></details>
-   <div class="acts" style="margin-top:0"><button class="btn sm" data-frei="${q.id}">✓ Diesen nehmen</button></div></div>`}).join('')}</div>
-  <div class="acts"><button class="btn ghost" id="neu3" ${working?'disabled':''}>↻ 3 andere Vorschläge</button></div>`}
 const STIMME_AN=false; // Reels mit Stimme vorerst ausgeblendet – Trend-Reels ohne Sprechen stehen im Vordergrund
 function stimmeCard(p,working){const S=p.stimme||{};
   if(!p.has_fal)return `<h2>🎙 Stimme</h2><div class="card"><p style="margin:0">Für Stimme und sprechende Reels braucht es den fal.ai-Schlüssel (unter „KI“).</p></div>`;
@@ -325,36 +344,81 @@ function storyKarte(x,vorschlag){const S=x.plan||{};const lk=x.state==='warten'|
    ${x.note?`<div class="note ${x.state==='fehler'?'bad':''}">${esc(x.note)}</div>`:''}
    ${vorschlag?`<label class="check" style="margin:0"><input type="checkbox" data-snimm="${x.id}" checked> erstellen</label>`:lk?'':`<div class="acts" style="margin-top:0">${x.has_image?`<button class="btn sm" data-sshare="${x.id}">📤 Teilen</button>`:''}<button class="btn ghost sm" data-sneu="${x.id}">↻ Neu</button><button class="btn warn sm" data-sdel="${x.id}">Löschen</button></div>`}
    <p class="ok" id="sok${x.id}"></p></div>`}
-function storyBereich(p,working){const V=(p.storys||[]).filter(x=>x.state==='vorschlag').sort((a,b)=>a.id-b.id);
-  const heute=(p.storys||[]).filter(x=>x.state!=='vorschlag').slice(0,8).reverse();
-  return `<h2>📱 Storys</h2><div class="card"><p style="margin:0 0 4px">Kleine Alltags-Momente des Tages im Hochformat – mit ihr und aus ihrer Sicht: Kaffee am Morgen, Arbeit, Fitness, abends auf der Couch …</p>
-   <label for="swunsch">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><input id="swunsch" placeholder="z. B. gemütlicher Abend auf der Couch">
-   <div class="acts"><button class="btn ghost" id="splan" ${working?'disabled':''}>📱 Storys für heute planen</button></div></div>
-   ${V.length?`<p class="hint">Text bei Bedarf ändern, Häkchen weg bei denen, die du nicht willst – dann erstellen (ca. 5–10 Cent pro Story).</p><div class="posts storys">${V.map(x=>storyKarte(x,true)).join('')}</div><div class="acts"><button class="btn" id="smach">✓ Ausgewählte Storys erstellen</button></div>`:''}
-   ${heute.length?`<div class="posts storys" style="margin-top:12px">${heute.map(x=>storyKarte(x,false)).join('')}</div>`:''}`}
+/* ---------- Kompakte Vorschläge ---------- */
+function vorschlaege(p,working){const v=p.posts.filter(q=>q.state==='vorschlag').sort((a,b)=>a.id-b.id);if(!v.length)return '';
+  const Q0=v[0].plan||{};
+  return `<h3 class="sec">✦ Wähle einen von ${v.length}${Q0.kapitel?` <span class="muted" style="font-weight:500">· Tag ${Q0.tag}</span>`:''}</h3>
+  <div class="vlist">${v.map((q,n)=>{const Q=q.plan||{};return `<div class="vk" id="q${q.id}">
+   <div class="vk-h"><b>${n+1}. ${esc(Q.ort||'')}</b>${Q.trend?` <span class="tagauto">${esc(Q.trend)}</span>`:''}${Q.dessous?' <span class="tagauto">Dessous</span>':''}</div>
+   <p class="vk-t">${esc(Q.szene_de||'')}</p>
+   <p class="vk-o">👗 ${esc(Q.outfit_de||'')}</p>
+   <details><summary>Text &amp; Prompts ansehen / ändern</summary>
+    <label style="margin-top:8px">Bildunterschrift</label><textarea data-q="${q.id}" data-k="caption">${esc(Q.caption)}</textarea>
+    <label>Hashtags</label><input data-q="${q.id}" data-k="hashtags" value="${esc((Q.hashtags||[]).join(' '))}">
+    <label>Outfit (englisch)</label><textarea data-q="${q.id}" data-k="outfit_en" style="min-height:80px">${esc(Q.outfit_en||'')}</textarea>
+    <label>Szene (englisch)</label><textarea data-q="${q.id}" data-k="szene_en" style="min-height:100px">${esc(Q.szene_en||'')}</textarea>
+    <label>Foto-Technik (englisch)</label><textarea data-q="${q.id}" data-k="foto_en" style="min-height:70px">${esc(Q.foto_en||'')}</textarea></details>
+   <button class="btn sm" data-frei="${q.id}">✓ Diesen nehmen</button></div>`}).join('')}</div>
+  <div class="acts" style="margin-top:6px"><button class="btn ghost sm" id="neu3" ${working?'disabled':''}>↻ 3 andere Vorschläge</button></div>`}
+function storyVorschlaege(p){const V=(p.storys||[]).filter(x=>x.state==='vorschlag').sort((a,b)=>a.id-b.id);if(!V.length)return '';
+  return `<h3 class="sec">📱 Storys für heute</h3>
+  <div class="vk">${V.map(x=>{const S=x.plan||{};return `<div class="srow">
+   <label class="check" style="margin:0;flex:1"><input type="checkbox" data-snimm="${x.id}" checked> <span><b>${esc(S.uhrzeit||'')}</b> ${esc(S.szene_de||'')} <span class="muted">· ${S.mit_ihr?'mit ihr':'ohne Person'}</span></span></label></div>
+   <details class="sdet"><summary>Text: „${esc(S.text||'')}“${S.sticker?' · Sticker':''}</summary><input data-stext="${x.id}" value="${esc(S.text||'')}" aria-label="Story-Text">${S.sticker?`<p class="small" style="margin:4px 0 0">🏷 ${esc(S.sticker)}</p>`:''}</details>`}).join('')}
+   <button class="btn sm" id="smach">✓ Ausgewählte erstellen</button></div>`}
+
+/* ---------- Kleine Vorschaubilder ---------- */
+function thumbPost(q){const lk=q.state==='warten'||q.state==='laeuft';
+  return `<button class="th3" data-open="post:${q.id}" style="${q.has_image?`background-image:url(${postImg(q)})`:''}" aria-label="Beitrag öffnen">${lk?'<span class="ov"><span class="spin sm"></span></span>':''}${q.state==='fehler'?'<span class="bad">!</span>':q.state==='warnung'?'<span class="bad warn">!</span>':''}</button>`}
+function thumbReel(p,r){const lk=r.state==='warten'||r.state==='laeuft';const src=p.posts.find(q=>q.id===r.post_id);
+  return `<button class="th3 vt" data-open="reel:${r.id}" style="${src&&src.has_image?`background-image:url(${postImg(src)})`:''}" aria-label="Reel öffnen"><span class="play">▶︎</span>${lk?'<span class="ov"><span class="spin sm"></span></span>':''}${r.state==='fehler'?'<span class="bad">!</span>':''}</button>`}
+function thumbStory(x){const lk=x.state==='warten'||x.state==='laeuft';
+  return `<button class="th3 vt" data-open="story:${x.id}" style="${x.has_image?`background-image:url(${storyImg(x)})`:''}" aria-label="Story öffnen">${lk?'<span class="ov"><span class="spin sm"></span></span>':''}${x.state==='fehler'?'<span class="bad">!</span>':''}</button>`}
+
+/* ---------- Heute: kurz und übersichtlich ---------- */
+let AKTION='';
 function tabHeute(p,working){
-  if(!p.has_ref)return `<div class="card"><p style="margin:0">Zuerst braucht sie ein Gesicht. ${p.phase==='referenz'||p.phase==='profil'?'Das entsteht gerade …':'Schau unter <a href="#/i/'+p.id+'/profil">👤 Profil</a>.'}</p></div>`;
-  const inArbeit=p.posts.filter(q=>q.state==='warten'||q.state==='laeuft');
-  const reelsLaufen=(p.reels||[]).filter(r=>r.state==='warten'||r.state==='laeuft');
-  const letzter=p.posts.find(q=>q.has_image&&(q.state==='fertig'||q.state==='warnung'));
+  if(!p.has_ref)return `<div class="card"><p style="margin:0">Zuerst braucht sie ein Gesicht. ${p.phase==='referenz'||p.phase==='profil'?'Das entsteht gerade …':'Schau unter <a href="#/i/'+p.id+'/profil">Profil</a>.'}</p></div>`;
   const K=(p.leben||{}).kapitel;
-  return `${!p.posts.some(q=>q.state!=='vorschlag')&&!working?`<div class="legal"><b>Los geht's:</b> Gefällt dir ihr Gesicht (unter „Profil“)? Dann tipp auf „Neues Bild“ – du bekommst 3 Vorschläge zur Auswahl.</div>`:''}
-  ${K?`<p class="small" style="margin:0 0 10px">🌍 Gerade: <b>${esc(K.titel)}</b> · ${esc(K.ort)} · Tag ${Math.min((K.erledigt||0)+1,K.tage)} von ${K.tage} – <a href="#/i/${p.id}/leben">Leben ansehen</a></p>`:''}
-  <div class="card"><h2 style="margin:0 0 4px">Neues Bild</h2><p style="margin:0 0 4px">3 Vorschläge für ihren nächsten Post – passend zu ihrem Leben und den aktuellen Trends. Du wählst einen, dann entsteht das Bild.</p>
-   <label for="idee">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><textarea id="idee" style="min-height:60px" placeholder="z. B. abends beim Essen, mit Freundin, Selfie im Spiegel"></textarea>
-   <div class="acts"><button class="btn" id="mk" ${working?'disabled':''}>✦ Neues Bild – 3 Vorschläge</button></div></div>
-  ${vorschlaege(p,working)}
-  ${reelIdeen(p)}
-  ${storyBereich(p,working)}
-  ${inArbeit.length||reelsLaufen.length?`<h2>In Arbeit</h2><div class="posts">${inArbeit.map(q=>postCard(p,q)).join('')}${reelListe(p,reelsLaufen)}</div>`:''}
-  ${letzter&&!inArbeit.length?`<h2>Zuletzt fertig</h2><div class="posts">${postCard(p,letzter)}</div><p class="small"><a href="#/i/${p.id}/posts">Alle Posts und Reels ansehen →</a></p>`:''}`}
+  const fotos=p.posts.filter(q=>q.has_image&&(q.state==='fertig'||q.state==='warnung'));
+  const inArbeit=[...p.posts.filter(q=>q.state==='warten'||q.state==='laeuft').map(thumbPost),...(p.reels||[]).filter(r=>r.state==='warten'||r.state==='laeuft').map(r=>thumbReel(p,r)),...(p.storys||[]).filter(x=>x.state==='warten'||x.state==='laeuft').map(thumbStory)];
+  const fertig=[...p.posts.filter(q=>q.state!=='vorschlag'&&q.has_image).map(q=>({t:q.id*1,h:thumbPost(q),d:q.created_at})),...(p.reels||[]).filter(r=>r.has_video).map(r=>({h:thumbReel(p,r),d:r.created_at})),...(p.storys||[]).filter(x=>x.has_image).map(x=>({h:thumbStory(x),d:x.created_at}))].sort((a,b)=>(b.d||'').localeCompare(a.d||'')).slice(0,8);
+  const panel=AKTION==='bild'?`<div class="card panel"><label for="idee" style="margin-top:0">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><input id="idee" placeholder="z. B. abends beim Essen, Selfie im Spiegel"><div class="acts"><button class="btn" id="mk" ${working?'disabled':''}>3 Vorschläge holen</button></div><p class="hint">Passend zu ihrem Leben und den aktuellen Trends – du wählst einen, dann entsteht das Bild.</p></div>`
+   :AKTION==='story'?`<div class="card panel"><label for="swunsch" style="margin-top:0">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><input id="swunsch" placeholder="z. B. gemütlicher Abend auf der Couch"><div class="acts"><button class="btn" id="splan" ${working?'disabled':''}>Storys für heute planen</button></div><p class="hint">Alltags-Momente des Tages, mit ihr und aus ihrer Sicht. Ca. 5–10 Cent pro Story.</p></div>`
+   :AKTION==='reel'?`<div class="card panel">${fotos.length?`<p style="margin:0 0 8px">Welches Foto soll sich bewegen?</p><div class="strip">${fotos.slice(0,12).map(q=>`<button class="th3" data-reelpick="${q.id}" style="background-image:url(${postImg(q)})" aria-label="Dieses Foto nehmen"></button>`).join('')}</div><p class="hint">Danach bekommst du 3 Ideen aus den angesagten Reel-Formaten.</p>`:'<p style="margin:0">Erst ein Bild erstellen – daraus wird dann das Reel.</p>'}</div>`:'';
+  return `${!p.posts.some(q=>q.state!=='vorschlag')&&!working?`<div class="legal"><b>Los geht's:</b> Tipp auf „Neues Bild“ – du bekommst 3 Vorschläge zur Auswahl.</div>`:''}
+  ${K?`<a class="kap" href="#/i/${p.id}/leben"><b>🌍 ${esc(K.titel)}</b><span>${esc(K.ort)} · Tag ${Math.min((K.erledigt||0)+1,K.tage)} von ${K.tage}</span></a>`:''}
+  <div class="tiles">
+   <button class="tile ${AKTION==='bild'?'on':''}" data-tile="bild"><span>✦</span>Neues Bild</button>
+   <button class="tile ${AKTION==='story'?'on':''}" data-tile="story"><span>📱</span>Storys</button>
+   <button class="tile ${AKTION==='reel'?'on':''}" data-tile="reel" ${p.has_fal?'':'disabled'}><span>🎬</span>Reel</button></div>
+  ${panel}
+  ${vorschlaege(p,working)}${reelIdeen(p)}${storyVorschlaege(p)}
+  ${inArbeit.length?`<h3 class="sec">⏳ Entsteht gerade</h3><div class="strip">${inArbeit.join('')}</div>`:''}
+  ${fertig.length?`<h3 class="sec">Zuletzt fertig <a class="small" style="font-weight:500;float:right" href="#/i/${p.id}/posts">alle ansehen →</a></h3><div class="strip">${fertig.map(f=>f.h).join('')}</div>`:''}`}
+
+/* ---------- Posts: Beiträge, Reels, Storys als Raster ---------- */
+let SUB='';
 function tabPosts(p){
-  const fertigeReels=(p.reels||[]).filter(r=>r.state!=='idee'&&r.state!=='warten'&&r.state!=='laeuft');
   const posts=p.posts.filter(q=>q.state!=='vorschlag');
-  if(!posts.length&&!fertigeReels.length&&!(p.storys||[]).some(x=>x.has_image))return `<p class="muted">Noch keine Posts. Unter <a href="#/i/${p.id}/heute">✦ Heute</a> geht's los.</p>`;
-  return `${fertigeReels.length?`<h2>🎬 Reels</h2><div class="posts">${reelListe(p,fertigeReels)}</div>`:''}
-  ${(p.storys||[]).some(x=>x.has_image)?`<h2>📱 Storys</h2><div class="posts storys">${(p.storys||[]).filter(x=>x.has_image).map(x=>storyKarte(x,false)).join('')}</div>`:''}
-  ${posts.length?`<h2>Posts</h2><p class="hint" style="margin-top:-4px">Jedes Foto wird mit Gesichts-, Körper- und Foto-Look-Vorlage gemacht und streng geprüft (Gesicht mind. 9/10, Figur und Realismus mind. 8/10).</p><div class="posts">${posts.map(q=>postCard(p,q)).join('')}</div>`:''}`}
+  const reels=(p.reels||[]).filter(r=>r.state!=='idee'&&r.state!=='text');
+  const storys=(p.storys||[]).filter(x=>x.state!=='vorschlag');
+  const sub=['beitraege','reels','storys'].includes(SUB)?SUB:'beitraege';
+  const seg=[['beitraege','Beiträge',posts.length],['reels','Reels',reels.length],['storys','Storys',storys.length]];
+  const liste=sub==='beitraege'?posts.map(thumbPost):sub==='reels'?reels.map(r=>thumbReel(p,r)):storys.map(thumbStory);
+  const leer={beitraege:'Noch keine Beiträge – unter „Heute“ → „Neues Bild“.',reels:'Noch keine Reels – unter „Heute“ → „Reel“.',storys:'Noch keine Storys – unter „Heute“ → „Storys“.'}[sub];
+  return `<div class="seg">${seg.map(([k,l,n])=>`<a href="#/i/${p.id}/posts/${k}" class="${k===sub?'on':''}">${l}${n?` <span class="cnt">${n}</span>`:''}</a>`).join('')}</div>
+  ${liste.length?`<div class="grid3 ${sub==='beitraege'?'':'vt'}">${liste.join('')}</div><p class="hint">Antippen zum Teilen, Bearbeiten oder Löschen.</p>`:`<p class="muted">${leer}</p>`}`}
+
+/* ---------- Detailansicht (Blatt von unten) ---------- */
+let OPEN='';
+function sheet(p){if(!OPEN)return '';const [art,sid]=OPEN.split(':'),id=+sid;let inhalt='';
+  if(art==='post'){const q=p.posts.find(x=>x.id===id);if(q)inhalt=postCard(p,q)}
+  else if(art==='reel'){const r=(p.reels||[]).find(x=>x.id===id);if(r)inhalt=reelListe(p,[r])}
+  else if(art==='story'){const x=(p.storys||[]).find(y=>y.id===id);if(x)inhalt=storyKarte(x,false)}
+  if(!inhalt){OPEN='';return ''}
+  return `<div class="sheet" id="sheet"><div class="inner"><div class="sheet-h"><b>${art==='post'?'Beitrag':art==='reel'?'Reel':'Story'}</b><button class="btn ghost sm" id="shclose">Schließen</button></div>${inhalt}</div></div>`}
+
 function tabLeben(p,working){return lebenCard(p,working)+trendCard(p)}
 function tabProfil(p,working,busy){const P=p.profil||{};
   if(!P.look_en)return `<div class="card"><p style="margin:0">Das Profil entsteht gerade …</p></div>`;
@@ -406,8 +470,8 @@ function render(){
   const p=cur,P=p.profil||{},busy=busyNow();
   const working=p.phase&&p.phase!=='fehler';
   const tab=TABS.some(t=>t[0]===TAB)?TAB:(p.has_ref?'heute':'profil');
-  const nV=p.posts.filter(q=>q.state==='vorschlag').length+(p.reels||[]).filter(r=>r.state==='idee').length;
-  const nP=p.posts.filter(q=>q.state!=='vorschlag').length+(p.reels||[]).filter(r=>r.has_video).length;
+  const nV=p.posts.filter(q=>q.state==='vorschlag').length+(p.reels||[]).filter(r=>r.state==='idee').length+(p.storys||[]).filter(x=>x.state==='vorschlag').length;
+  const nP=p.posts.filter(q=>q.state!=='vorschlag'&&q.has_image).length+(p.reels||[]).filter(r=>r.has_video).length+(p.storys||[]).filter(x=>x.has_image).length;
   shell(`<a class="back" href="#/">‹ Alle Influencerinnen</a>
   <div style="display:flex;gap:12px;align-items:center;margin:4px 0 6px">${p.has_face?`<div style="width:52px;height:52px;border-radius:50%;background:var(--soft) center/cover url(/api/persona-face/${p.id}?v=${p.ref_version});flex:none"></div>`:''}<h1 style="margin:0">${esc(P.name||p.name)}${P.alter?` <span class="muted" style="font-weight:500;font-size:.6em">${P.alter}</span>`:''}</h1></div>
   <div class="subtabs" role="tablist">${TABS.map(([k,l])=>`<a href="#/i/${p.id}/${k}" class="${k===tab?'on':''}" ${k==='einst'?'aria-label="Einstellungen" title="Einstellungen"':''}>${l}${k==='heute'&&nV?` <b class="cnt">${nV}</b>`:''}${k==='posts'&&nP?` <span class="cnt">${nP}</span>`:''}</a>`).join('')}</div>
@@ -415,11 +479,18 @@ function render(){
   ${p.phase==='fehler'?`<div class="card about"><p class="err" style="margin-top:0">${esc(p.phase_note||'Es hat nicht geklappt.')}</p><div class="acts"><button class="btn" id="retry">Noch einmal versuchen</button></div></div>`:''}
   ${p.phase_note&&p.phase!=='fehler'?`<div class="note bad">${esc(p.phase_note)}</div>`:''}
   <p class="err" id="err"></p>
-  ${tab==='heute'?tabHeute(p,working):tab==='posts'?tabPosts(p):tab==='leben'?tabLeben(p,working):tab==='profil'?tabProfil(p,working,busy):tabEinst(p)}`);
+  ${tab==='heute'?tabHeute(p,working):tab==='posts'?tabPosts(p):tab==='leben'?tabLeben(p,working):tab==='profil'?tabProfil(p,working,busy):tabEinst(p)}
+  ${sheet(p)}`);
+  document.body.style.overflow=OPEN?'hidden':'';
   bind()}
 function bind(){
   const $=id=>document.getElementById(id),err=$('err'),fail=x=>{err.textContent=x.message;err.scrollIntoView({block:'center'})};
   const act=async f=>{try{cur=await f();const y=scrollY;render();scrollTo(0,y);poll()}catch(x){fail(x)}};
+  app.querySelectorAll('[data-tile]').forEach(b=>b.onclick=()=>{AKTION=AKTION===b.dataset.tile?'':b.dataset.tile;render();const f=document.querySelector('.panel input');f&&f.focus({preventScroll:true})});
+  app.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{OPEN=b.dataset.open;render()});
+  $('shclose')&&($('shclose').onclick=()=>{OPEN='';render()});
+  $('sheet')&&($('sheet').onclick=e=>{if(e.target.id==='sheet'){OPEN='';render()}});
+  app.querySelectorAll('[data-reelpick]').forEach(b=>b.onclick=()=>{AKTION='';app.querySelectorAll('[data-reelpick]').forEach(x=>x.disabled=true);b.insertAdjacentHTML('beforeend','<span class="ov"><span class="spin sm"></span></span>');act(async()=>{const r=await api(`/api/persona-posts/${b.dataset.reelpick}/reel-ideen`,'POST',{});setTimeout(()=>{const e=document.querySelector('[data-rwahl]');e&&e.scrollIntoView({block:'center'})},50);return r})});
   $('retry')&&($('retry').onclick=()=>act(()=>api(`/api/personas/${cur.id}/retry`,'POST')));
   $('newref')&&($('newref').onclick=e=>{const b=e.target;if(cur.has_ref&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich? Neue Posts sehen dann anders aus.';return}act(()=>api(`/api/personas/${cur.id}/referenz`,'POST'))});
   $('anpgo')&&($('anpgo').onclick=()=>{const w=$('anp').value.trim();if(!w){fail(new Error('Bitte schreib, was anders sein soll.'));return}act(()=>api(`/api/personas/${cur.id}/anpassen`,'POST',{wunsch:w}))});
@@ -432,7 +503,7 @@ function bind(){
   $('pqual')&&($('pqual').onclick=e=>{const b=e.target.closest('button');if(!b)return;pq=b.dataset.v;[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b))});
   $('psave')&&($('psave').onclick=()=>{const pr={};app.querySelectorAll('[data-p]').forEach(el=>{pr[el.dataset.p]=el.dataset.p==='themen'?el.value.split(',').map(x=>x.trim()).filter(Boolean):el.value});act(()=>api('/api/personas/'+cur.id,'PUT',{profil:pr}))});
   $('esave')&&($('esave').onclick=()=>act(()=>api('/api/personas/'+cur.id,'PUT',{qualitaet:pq,engine:pe,dessous:$('dess').checked})));
-  $('mk')&&($('mk').onclick=()=>act(()=>api(`/api/personas/${cur.id}/neu`,'POST',{wunsch:$('idee').value.trim()})));
+  $('mk')&&($('mk').onclick=()=>{const w=$('idee').value.trim();AKTION='';act(()=>api(`/api/personas/${cur.id}/neu`,'POST',{wunsch:w}))});
   $('neu3')&&($('neu3').onclick=()=>act(()=>api(`/api/personas/${cur.id}/neu`,'POST',{wunsch:($('idee')||{}).value||''})));
   $('kapjetzt')&&($('kapjetzt').onclick=()=>act(()=>api(`/api/personas/${cur.id}/kapitel`,'POST',{wunsch:$('kapw').value.trim(),sofort:true})));
   $('kapspaeter')&&($('kapspaeter').onclick=()=>{const w=$('kapw').value.trim();if(!w){fail(new Error('Bitte schreib, was als Nächstes passieren soll.'));return}act(()=>api(`/api/personas/${cur.id}/kapitel`,'POST',{wunsch:w,sofort:false}))});
@@ -453,7 +524,7 @@ function bind(){
   app.querySelectorAll('[data-zoom]').forEach(el=>el.onclick=()=>{const q=cur.posts.find(x=>x.id===+el.dataset.zoom);if(!q||!q.has_image)return;$('dimg').src=postImg(q);$('dlg').showModal()});
   $('stgo')&&($('stgo').onclick=()=>act(()=>api(`/api/personas/${cur.id}/stimme`,'POST',{wunsch:$('stw').value.trim()})));
   app.querySelectorAll('[data-reel-neu]').forEach(b=>b.onclick=()=>{b.disabled=true;b.textContent='Claude schreibt den Text …';act(async()=>{const r=await api(`/api/persona-posts/${b.dataset.reelNeu}/reel`,'POST',{});setTimeout(()=>{const e=document.querySelector('[data-reel]');e&&e.scrollIntoView({block:'center'})},50);return r})});
-  app.querySelectorAll('[data-trend-reel]').forEach(b=>b.onclick=()=>{b.disabled=true;b.textContent='Claude sucht 3 Trend-Ideen …';act(async()=>{const r=await api(`/api/persona-posts/${b.dataset.trendReel}/reel-ideen`,'POST',{});TAB='heute';history.replaceState(null,'',`#/i/${cur.id}/heute`);setTimeout(()=>{const e=document.querySelector('[data-rwahl]');e&&e.scrollIntoView({block:'center'})},50);return r})});
+  app.querySelectorAll('[data-trend-reel]').forEach(b=>b.onclick=()=>{b.disabled=true;b.textContent='Claude sucht 3 Trend-Ideen …';act(async()=>{const r=await api(`/api/persona-posts/${b.dataset.trendReel}/reel-ideen`,'POST',{});OPEN='';TAB='heute';history.replaceState(null,'',`#/i/${cur.id}/heute`);setTimeout(()=>{const e=document.querySelector('[data-rwahl]');e&&e.scrollIntoView({block:'center'})},50);return r})});
   app.querySelectorAll('[data-rwahl]').forEach(b=>b.onclick=()=>{const ta=app.querySelector(`[data-ridee="${b.dataset.rwahl}"]`);act(()=>api(`/api/persona-reels/${b.dataset.rwahl}/waehlen`,'POST',{bewegung_en:ta?ta.value:''}))});
   app.querySelectorAll('[data-rcopy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.rcopy);b.textContent='kopiert ✓'}catch(e){}});
   app.querySelectorAll('[data-rstart]').forEach(b=>b.onclick=()=>{const ta=app.querySelector(`[data-reel="${b.dataset.rstart}"]`);act(()=>api(`/api/persona-reels/${b.dataset.rstart}/start`,'POST',{skript:ta?ta.value:''}))});
@@ -461,7 +532,7 @@ function bind(){
   app.querySelectorAll('[data-rshare]').forEach(b=>b.onclick=()=>shareReel(+b.dataset.rshare));
   app.querySelectorAll('[data-stil]').forEach(b=>b.onclick=()=>{b.disabled=true;b.textContent='Claude analysiert den Look …';act(()=>api(`/api/persona-posts/${b.dataset.stil}/stil`,'POST'))});
   app.querySelectorAll('[data-vorl]').forEach(b=>b.onclick=()=>act(()=>api(`/api/persona-posts/${b.dataset.vorl}/vorlage`,'POST')));
-  $('splan')&&($('splan').onclick=()=>{$('splan').disabled=true;$('splan').textContent='Claude plant die Storys …';act(()=>api(`/api/personas/${cur.id}/storys`,'POST',{anzahl:4,wunsch:$('swunsch').value.trim()}))});
+  $('splan')&&($('splan').onclick=()=>{const w=$('swunsch').value.trim();$('splan').disabled=true;$('splan').textContent='Claude plant die Storys …';act(async()=>{const r=await api(`/api/personas/${cur.id}/storys`,'POST',{anzahl:4,wunsch:w});AKTION='';return r})});
   $('smach')&&($('smach').onclick=()=>{const ids=[...app.querySelectorAll('[data-snimm]')].filter(c=>c.checked).map(c=>+c.dataset.snimm),texte={};app.querySelectorAll('[data-stext]').forEach(i=>texte[i.dataset.stext]=i.value);if(!ids.length){fail(new Error('Bitte mindestens eine Story auswählen.'));return}act(()=>api(`/api/personas/${cur.id}/storys-erstellen`,'POST',{ids,texte}))});
   app.querySelectorAll('[data-sneu]').forEach(b=>b.onclick=()=>act(()=>api(`/api/persona-stories/${b.dataset.sneu}/neu`,'POST')));
   app.querySelectorAll('[data-sdel]').forEach(b=>b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicher?';return}act(()=>api('/api/persona-stories/'+b.dataset.sdel,'DELETE'))});
@@ -520,7 +591,7 @@ function poll(){stopPoll();if(!busyNow())return;timer=setTimeout(async()=>{
 document.getElementById('dclose').onclick=()=>document.getElementById('dlg').close();
 document.getElementById('dlg').onclick=e=>{if(e.target.id==='dlg')e.target.close()};
 async function route(){
-  const m=location.hash.match(/^#\/i\/(\d+)(?:\/(\w+))?/);TAB=m&&m[2]||'';
+  const m=location.hash.match(/^#\/i\/(\d+)(?:\/(\w+))?(?:\/(\w+))?/);TAB=m&&m[2]||'';SUB=m&&m[3]||'';OPEN='';
   if(m&&cur&&cur.id===+m[1]){render();scrollTo(0,0);poll();return} // nur Reiter gewechselt: ohne neu laden
   try{if(m)await viewPersona(+m[1]);else{cur=null;await viewList()}}
   catch(x){shell(`<p class="err">${esc(x.message)}</p><a class="btn ghost" href="#/">Zur Übersicht</a>`)}}
