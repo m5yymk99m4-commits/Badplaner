@@ -68,6 +68,7 @@ async function falQueue(cfg, endpoint, input, was, maxMs = 20 * 60000) {
     const st = await fetch(statusUrl, { headers, signal: AbortSignal.timeout(30000) }).then(x => x.json()).catch(() => null);
     if (!st) continue;
     if (st.status === 'COMPLETED') break;
+    if ((st.status === 'FAILED' || st.status === 'ERROR' || st.error) && /nsfw|safety|content.?policy|moderat|flagged|content.?checker|inappropriate/i.test(String(st.error || ''))) throw new AiError(422, `${was} wurde vom Sicherheitsfilter abgelehnt. (${String(st.error).slice(0, 300)})`);
     if (st.status === 'FAILED' || st.status === 'ERROR' || st.error) throw new AiError(502, `${was} ist bei fal.ai fehlgeschlagen.${st.error ? ' (' + String(st.error).slice(0, 300) + ')' : ''}`);
   }
   r = await fetch(responseUrl, { headers, signal: AbortSignal.timeout(60000) });
@@ -112,9 +113,10 @@ async function falTalkingVideo(cfg, imageJpg, audioUrl, prompt) {
 }
 
 // ---------- Foto → kurzes Video ohne Sprechen (Kling v3 Pro über fal.ai) ----------
-async function falImageToVideo(cfg, imageJpg, prompt, sekunden, ton) {
+async function falImageToVideo(cfg, imageJpg, prompt, sekunden, ton, endJpg) {
   const d = await falQueue(cfg, 'fal-ai/kling-video/v3/pro/image-to-video', {
     start_image_url: 'data:image/jpeg;base64,' + imageJpg.toString('base64'),
+    ...(endJpg ? { end_image_url: 'data:image/jpeg;base64,' + endJpg.toString('base64') } : {}),
     prompt: prompt.slice(0, 2400),
     duration: String(Math.min(Math.max(Math.round(sekunden || 6), 3), 15)),
     generate_audio: !!ton,

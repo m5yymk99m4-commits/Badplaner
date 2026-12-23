@@ -283,10 +283,10 @@ function reelIdeen(p){const ideen=(p.reels||[]).filter(r=>r.state==='idee').sort
     ${I.text_im_video?`<p class="small" style="margin:0">✍️ Text im Video: „${esc(I.text_im_video)}“</p>`:''}${I.musik?`<p class="small" style="margin:0">🎵 Musik: ${esc(I.musik)}</p>`:''}
     <details><summary>Bewegung &amp; Kamera (englisch, bearbeitbar)</summary><textarea data-ridee="${r.id}" style="min-height:90px;margin-top:8px">${esc(I.bewegung_en||'')}</textarea></details>
     <div class="acts" style="margin-top:0"><button class="btn sm" data-rwahl="${r.id}">✓ Diese nehmen</button></div></div>`}).join('')}</div>`}
-function reelListe(p,R){const ST={text:'Text prüfen',warten:'Wartet …',laeuft:'Video entsteht (meist 3–10 Minuten) …',fertig:'',fehler:'Fehler'};
+function reelListe(p,R){const ST={text:'Text prüfen',warten:'Wartet …',laeuft:r=>r.art==='outfit'?'Get-Ready-Video entsteht (2 Zwischenbilder + 3 Clips, ca. 10–20 Minuten) …':'Video entsteht (meist 3–10 Minuten) …',fertig:'',fehler:'Fehler'};
   return R.map(r=>{const I=r.idee||{};return `<div class="pp" id="r${r.id}">
-   ${r.has_video?`<video controls playsinline loop preload="metadata" src="/api/persona-reel-video/${r.id}?v=${encodeURIComponent(r.created_at+r.state)}" style="width:100%;border-radius:12px;background:#000"></video>`:r.state==='laeuft'||r.state==='warten'?`<div class="busy"><span class="spin sm"></span><span>🎬 ${ST[r.state]}</span></div>`:''}
-   ${r.art==='bewegt'?`<div class="small">${I.format?`<span class="tagauto">${esc(I.format)}</span> `:''}${esc(I.beschreibung||'')}</div>${r.has_video&&I.text_im_video?`<p class="small" style="margin:0">✍️ In Instagram als Text: „${esc(I.text_im_video)}“ <button class="btn ghost sm" data-rcopy="${esc(I.text_im_video)}">kopieren</button></p>`:''}${r.has_video&&I.musik?`<p class="small" style="margin:0">🎵 In Instagram Musik wählen: ${esc(I.musik)}</p>`:''}`
+   ${r.has_video?`<video controls playsinline loop preload="metadata" src="/api/persona-reel-video/${r.id}?v=${encodeURIComponent(r.created_at+r.state)}" style="width:100%;border-radius:12px;background:#000"></video>`:r.state==='laeuft'||r.state==='warten'?`<div class="busy"><span class="spin sm"></span><span>🎬 ${typeof ST[r.state]==='function'?ST[r.state](r):ST[r.state]}</span></div>`:''}
+   ${r.art==='bewegt'||r.art==='outfit'?`<div class="small">${I.format?`<span class="tagauto">${esc(I.format)}</span> `:''}${esc(I.beschreibung||'')}</div>${r.has_video&&I.text_im_video?`<p class="small" style="margin:0">✍️ In Instagram als Text: „${esc(I.text_im_video)}“ <button class="btn ghost sm" data-rcopy="${esc(I.text_im_video)}">kopieren</button></p>`:''}${r.has_video&&I.musik?`<p class="small" style="margin:0">🎵 In Instagram Musik wählen: ${esc(I.musik)}</p>`:''}`
      :(r.state==='text'||r.state==='fehler'||r.state==='fertig'?`<label style="margin:4px 0 0">Was sie sagt</label><textarea data-reel="${r.id}" style="min-height:90px">${esc(r.skript)}</textarea>`:`<p class="small" style="margin:0">„${esc(r.skript)}“</p>`)}
    ${r.note?`<div class="note ${r.state==='fehler'?'bad':''}">${esc(r.note)}</div>`:''}
    ${r.state==='laeuft'||r.state==='warten'?'':`<div class="acts" style="margin-top:0">${r.state==='text'?`<button class="btn sm" data-rstart="${r.id}">🎬 Reel erstellen</button>`:''}
@@ -314,10 +314,11 @@ function postCard(p,q){const Q=q.plan||{};
   const badge=q.state==='warnung'?`<div class="badge warn">${STATE.warnung}</div>`:q.state==='fehler'?`<div class="badge bad">${STATE.fehler} – Grund steht unten</div>`:(q.state==='warten'||q.state==='laeuft')&&q.has_image?`<div class="badge"><span class="spin sm"></span> ${STATE[q.state]}</div>`:'';
   const lk=q.state==='laeuft'||q.state==='warten';
   return `<div class="pp" id="q${q.id}"><div class="pic ${q.has_image?'':'empty'}" data-zoom="${q.id}" style="${q.has_image?`background-image:url(${postImg(q)})`:''}">${q.has_image?`<span class="ki">KI-generiert</span>${p.vorlagen.includes(q.id)?'<span class="nr">★ Gesichtsvorlage</span>':''}${p.stil_post===q.id?'<span class="nr" style="top:auto;bottom:34px">📷 Foto-Look</span>':''}`:q.state==='laeuft'?'<div><span class="spin"></span><br>Foto entsteht …</div>':esc(STATE[q.state]||'')}${badge}</div>
-   <div class="small">${q.auto?'<span class="tagauto">Auto</span> ':''}${Q.kapitel?`<span class="tagauto">${esc(Q.kapitel)} · Tag ${Q.tag}</span> `:''}${Q.dessous?'<span class="tagauto">Dessous</span> ':''}${esc(Q.ort||'')}</div>
+   <div class="small">${q.auto?'<span class="tagauto">Auto</span> ':''}${Q.kapitel?`<span class="tagauto">${esc(Q.kapitel)} · Tag ${Q.tag}</span> `:''}${Q.dessous?'<span class="tagauto">Dessous</span> ':''}${Q.getready?'<span class="tagauto">Get Ready</span> ':''}${esc(Q.ort||'')}</div>
    <p class="cap">${esc(Q.caption||'')}</p>
    ${q.note?`<div class="note ${q.state==='fehler'?'bad':''}">${esc(q.note)}</div>`:''}
    <div class="acts" style="margin-top:0">${q.has_image?`<button class="btn sm" data-share="${q.id}">📤 Bild + Text teilen</button>`:''}
+    ${q.has_image&&!lk&&p.has_fal&&Q.getready?`<button class="btn sm" data-grvideo="${q.id}">👗 Get-Ready-Video</button>`:''}
     ${q.has_image&&!lk&&p.has_fal?`<button class="btn ghost sm" data-trend-reel="${q.id}">🎬 Trend-Reel</button>`:''}
     ${q.has_image&&!lk&&STIMME_AN&&p.stimme&&p.stimme.hat?`<button class="btn ghost sm" data-reel-neu="${q.id}">🎙 Reel mit Stimme</button>`:''}
     ${!lk&&!q.has_image?`<button class="btn ghost sm" data-redo="${q.id}">Erstellen</button>`:''}</div>
@@ -377,7 +378,10 @@ function thumbStory(x){const lk=x.state==='warten'||x.state==='laeuft';
   return `<button class="th3 vt" data-open="story:${x.id}" style="${x.has_image?`background-image:url(${storyImg(x)})`:''}" aria-label="Story öffnen">${lk?'<span class="ov"><span class="spin sm"></span></span>':''}${x.state==='fehler'?'<span class="bad">!</span>':''}</button>`}
 
 /* ---------- Heute: kurz und übersichtlich ---------- */
-let AKTION='';
+let AKTION='';let zimmerV=Date.now();
+function grOffen(p){const g=p.posts.filter(q=>q.plan&&q.plan.getready&&q.has_image&&(q.state==='fertig'||q.state==='warnung')&&!(p.reels||[]).some(r=>r.post_id===q.id&&r.art==='outfit')).slice(0,2);if(!g.length)return '';
+  return `<h3 class="sec">👗 Outfit-Bild fertig</h3>${g.map(q=>`<div class="vk" style="display:flex;gap:12px;align-items:center"><button class="th3" data-open="post:${q.id}" style="flex:none;width:72px;background-image:url(${postImg(q)})" aria-label="Foto ansehen"></button>
+   <div style="flex:1;min-width:0"><p class="vk-o" style="margin:0 0 6px">👗 ${esc(q.plan.outfit_de||'')}</p><div class="acts" style="margin:0"><button class="btn sm" data-grvideo="${q.id}">2. Get-Ready-Video</button><button class="btn ghost sm" data-redo="${q.id}">↻ Foto neu</button></div></div></div>`).join('')}`}
 function tabHeute(p,working){
   if(!p.has_ref)return `<div class="card"><p style="margin:0">Zuerst braucht sie ein Gesicht. ${p.phase==='referenz'||p.phase==='profil'?'Das entsteht gerade …':'Schau unter <a href="#/i/'+p.id+'/profil">Profil</a>.'}</p></div>`;
   const K=(p.leben||{}).kapitel;
@@ -386,7 +390,13 @@ function tabHeute(p,working){
   const fertig=[...p.posts.filter(q=>q.state!=='vorschlag'&&q.has_image).map(q=>({t:q.id*1,h:thumbPost(q),d:q.created_at})),...(p.reels||[]).filter(r=>r.has_video).map(r=>({h:thumbReel(p,r),d:r.created_at})),...(p.storys||[]).filter(x=>x.has_image).map(x=>({h:thumbStory(x),d:x.created_at}))].sort((a,b)=>(b.d||'').localeCompare(a.d||'')).slice(0,8);
   const panel=AKTION==='bild'?`<div class="card panel"><label for="idee" style="margin-top:0">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><input id="idee" placeholder="z. B. abends beim Essen, Selfie im Spiegel"><div class="acts"><button class="btn" id="mk" ${working?'disabled':''}>3 Vorschläge holen</button></div><p class="hint">Passend zu ihrem Leben und den aktuellen Trends – du wählst einen, dann entsteht das Bild.</p></div>`
    :AKTION==='story'?`<div class="card panel"><label for="swunsch" style="margin-top:0">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><input id="swunsch" placeholder="z. B. gemütlicher Abend auf der Couch"><div class="acts"><button class="btn" id="splan" ${working?'disabled':''}>Storys für heute planen</button></div><p class="hint">Alltags-Momente des Tages, mit ihr und aus ihrer Sicht. Ca. 5–10 Cent pro Story.</p></div>`
-   :AKTION==='reel'?`<div class="card panel">${fotos.length?`<p style="margin:0 0 8px">Welches Foto soll sich bewegen?</p><div class="strip">${fotos.slice(0,12).map(q=>`<button class="th3" data-reelpick="${q.id}" style="background-image:url(${postImg(q)})" aria-label="Dieses Foto nehmen"></button>`).join('')}</div><p class="hint">Danach bekommst du 3 Ideen aus den angesagten Reel-Formaten.</p>`:'<p style="margin:0">Erst ein Bild erstellen – daraus wird dann das Reel.</p>'}</div>`:'';
+   :AKTION==='reel'?`<div class="card panel">
+    <p style="margin:0 0 6px"><b>👗 Get-Ready-Reel</b> <span class="muted">– im Schlafzimmer vom Dessous-Set zum fertigen Outfit</span></p>
+    <div style="display:flex;gap:10px;align-items:flex-start">${p.has_zimmer?`<button class="th3" id="zimmerpic" style="flex:none;width:64px;background-image:url(/api/persona-zimmer/${p.id}?v=${zimmerV})" aria-label="Ihr Schlafzimmer ansehen"></button>`:''}
+     <div style="flex:1;min-width:0"><input id="grwunsch" placeholder="Outfit (optional), z. B. Date-Night: schwarzes Satin-Slipdress"><div class="acts" style="margin-top:8px"><button class="btn sm" id="grplan" ${working?'disabled':''}>1. Outfit-Bild erstellen</button>${p.has_zimmer?'<button class="btn ghost sm" id="zimmerneu">↻ anderes Schlafzimmer</button>':''}</div></div></div>
+    <p class="hint">Erst entsteht ein Foto mit dem fertigen Outfit${p.has_zimmer?' in ihrem Schlafzimmer':' (ihr Schlafzimmer wird beim ersten Mal angelegt und bleibt dann immer gleich)'}. Gefällt es dir, tippst du auf „2. Get-Ready-Video“. Video: 15 Sek., ca. 1,90 $, Dauer ca. 10–20 Min.</p>
+    <hr style="border:0;border-top:1px solid var(--line,#e5e1d8);margin:12px 0">
+    ${fotos.length?`<p style="margin:0 0 8px"><b>🎬 Trend-Reel</b> – welches Foto soll sich bewegen?</p><div class="strip">${fotos.slice(0,12).map(q=>`<button class="th3" data-reelpick="${q.id}" style="background-image:url(${postImg(q)})" aria-label="Dieses Foto nehmen"></button>`).join('')}</div><p class="hint">Danach bekommst du 3 Ideen aus den angesagten Reel-Formaten.</p>`:'<p style="margin:0">Erst ein Bild erstellen – daraus wird dann das Reel.</p>'}</div>`:'';
   return `${!p.posts.some(q=>q.state!=='vorschlag')&&!working?`<div class="legal"><b>Los geht's:</b> Tipp auf „Neues Bild“ – du bekommst 3 Vorschläge zur Auswahl.</div>`:''}
   ${K?`<a class="kap" href="#/i/${p.id}/leben"><b>🌍 ${esc(K.titel)}</b><span>${esc(K.ort)} · Tag ${Math.min((K.erledigt||0)+1,K.tage)} von ${K.tage}</span></a>`:''}
   <div class="tiles">
@@ -394,7 +404,7 @@ function tabHeute(p,working){
    <button class="tile ${AKTION==='story'?'on':''}" data-tile="story"><span>📱</span>Storys</button>
    <button class="tile ${AKTION==='reel'?'on':''}" data-tile="reel" ${p.has_fal?'':'disabled'}><span>🎬</span>Reel</button></div>
   ${panel}
-  ${vorschlaege(p,working)}${reelIdeen(p)}${storyVorschlaege(p)}
+  ${grOffen(p)}${vorschlaege(p,working)}${reelIdeen(p)}${storyVorschlaege(p)}
   ${inArbeit.length?`<h3 class="sec">⏳ Entsteht gerade</h3><div class="strip">${inArbeit.join('')}</div>`:''}
   ${fertig.length?`<h3 class="sec">Zuletzt fertig <a class="small" style="font-weight:500;float:right" href="#/i/${p.id}/posts">alle ansehen →</a></h3><div class="strip">${fertig.map(f=>f.h).join('')}</div>`:''}`}
 
@@ -489,6 +499,10 @@ function bind(){
   const act=async f=>{try{cur=await f();const y=scrollY;render();scrollTo(0,y);poll()}catch(x){fail(x)}};
   app.querySelectorAll('[data-tile]').forEach(b=>b.onclick=()=>{AKTION=AKTION===b.dataset.tile?'':b.dataset.tile;render();const f=document.querySelector('.panel input');f&&f.focus({preventScroll:true})});
   app.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{OPEN=b.dataset.open;render()});
+  $('grplan')&&($('grplan').onclick=e=>{e.target.disabled=true;e.target.textContent='Outfit wird geplant …';const w=$('grwunsch').value.trim();act(async()=>{const r=await api(`/api/personas/${cur.id}/outfit-reel`,'POST',{wunsch:w});AKTION='';return r})});
+  $('zimmerneu')&&($('zimmerneu').onclick=e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich? Neue Videos spielen dann woanders.';return}b.disabled=true;b.textContent='Schlafzimmer entsteht …';act(async()=>{const r=await api(`/api/personas/${cur.id}/zimmer`,'POST');zimmerV=Date.now();return r})});
+  $('zimmerpic')&&($('zimmerpic').onclick=()=>{$('dimg').src=`/api/persona-zimmer/${cur.id}?v=${zimmerV}`;$('dlg').showModal()});
+  app.querySelectorAll('[data-grvideo]').forEach(b=>b.onclick=()=>{b.disabled=true;b.textContent='Startet …';act(async()=>{const r=await api(`/api/persona-posts/${b.dataset.grvideo}/getready`,'POST');OPEN='';return r})});
   $('shclose')&&($('shclose').onclick=()=>{OPEN='';render()});
   $('sheet')&&($('sheet').onclick=e=>{if(e.target.id==='sheet'){OPEN='';render()}});
   app.querySelectorAll('[data-reelpick]').forEach(b=>b.onclick=()=>{AKTION='';app.querySelectorAll('[data-reelpick]').forEach(x=>x.disabled=true);b.insertAdjacentHTML('beforeend','<span class="ov"><span class="spin sm"></span></span>');act(async()=>{const r=await api(`/api/persona-posts/${b.dataset.reelpick}/reel-ideen`,'POST',{});setTimeout(()=>{const e=document.querySelector('[data-rwahl]');e&&e.scrollIntoView({block:'center'})},50);return r})});

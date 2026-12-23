@@ -181,6 +181,7 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   try { db.exec("ALTER TABLE personas ADD COLUMN leben_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE personas ADD COLUMN stil_post INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   try { db.exec("ALTER TABLE personas ADD COLUMN stimme_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
+  try { db.exec('ALTER TABLE personas ADD COLUMN zimmer_file TEXT'); } catch { /* existiert schon */ }
   db.exec(`CREATE TABLE IF NOT EXISTS persona_reels (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     persona_id INTEGER NOT NULL REFERENCES personas(id) ON DELETE CASCADE,
@@ -208,8 +209,8 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   const posts = id => db.prepare('SELECT id, plan_json, state, note, hint, version, auto, score, wahl, created_at, file IS NOT NULL AS has_image FROM persona_posts WHERE persona_id = ? ORDER BY id DESC').all(id)
     .map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
   const vorlagenOf = p => parse(p.vorlagen, []).map(Number).filter(Boolean).slice(0, 2);
-  const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, vorlagen, trends_json, leben_json, stimme_json, ...rest } = p;
-    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), stimme: (({ voiceId, ...x }) => ({ ...x, hat: !!voiceId }))(parse(stimme_json, {})), storys: storyOut(p.id), storyRunning: storyRunning.has(p.id), reels: db.prepare('SELECT id, post_id, skript, bewegung, state, note, gelabelt, art, wahl, idee_json, created_at, file IS NOT NULL AS has_video FROM persona_reels WHERE persona_id = ? ORDER BY id DESC').all(p.id).map(({ idee_json, ...r }) => ({ ...r, idee: parse(idee_json, {}) })), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
+  const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, zimmer_file, vorlagen, trends_json, leben_json, stimme_json, ...rest } = p;
+    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, has_zimmer: !!zimmer_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), stimme: (({ voiceId, ...x }) => ({ ...x, hat: !!voiceId }))(parse(stimme_json, {})), storys: storyOut(p.id), storyRunning: storyRunning.has(p.id), reels: db.prepare('SELECT id, post_id, skript, bewegung, state, note, gelabelt, art, wahl, idee_json, created_at, file IS NOT NULL AS has_video FROM persona_reels WHERE persona_id = ? ORDER BY id DESC').all(p.id).map(({ idee_json, ...r }) => ({ ...r, idee: parse(idee_json, {}) })), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
   const touch = id => db.prepare(`UPDATE personas SET updated_at = datetime('now') WHERE id = ?`).run(id);
   const readFile = f => (f && fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f)) : null);
   const newName = (pre) => `${pre}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
@@ -383,6 +384,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
       if (faceBuf) { refs.push(faceBuf); info.push(`Input image ${refs.length} is a detailed close-up of her face – the most important reference for her identity.`); }
       if (bodyBuf) { refs.push(bodyBuf); info.push(`Input image ${refs.length} shows her whole body from the front and from the side – her exact body shape, height and proportions must be the same in the new photo.`); }
       refs.push(ref); info.push(`Input image ${refs.length} is her reference sheet (portrait, three-quarter view, full body).`);
+      if (plan.zimmer) { const zb = await zimmerHolen(cfg, p); if (zb) { refs.push(zb); info.push(`Input image ${refs.length} is HER BEDROOM – the photo must be taken in exactly this room: same walls, floor, bed, mirror, window, furniture, decoration and light, seen from the same camera position.`); } }
       const baseRefs = refs.length; // Gesicht, Körper, Blatt – danach kommen Foto-Vorlagen
       // gewählte Vorlagen, sonst automatisch die Posts mit dem sichersten Gesicht (10/10)
       let vids = vorlagenOf(p);
@@ -1104,8 +1106,11 @@ ${plan.mit_ihr ? `Camera angle and head position: ${zufallsPerspektive()}. Do no
       const cfg = aiConfig(), st = stimmeOf(rl.persona_id);
       const post = db.prepare('SELECT file, plan_json FROM persona_posts WHERE id = ?').get(rl.post_id), img = post && readFile(post.file);
       if (!img) throw new AiError(409, 'Das Foto zu diesem Reel fehlt.');
-      let vid;
-      if (rl.art === 'bewegt') {
+      let vid, hinweis = '';
+      if (rl.art === 'outfit') {
+        const o = await outfitVideo(cfg, rl, post);
+        vid = { buf: o.buf }; hinweis = o.hinweis; fs.rm(o.roh, () => {});
+      } else if (rl.art === 'bewegt') {
         // Trend-Reel ohne Sprechen: das Foto wird zum echten Handyvideo
         const idee = parse(rl.idee_json, {}), plan = parse(post.plan_json, {});
         vid = await falImageToVideo(cfg, img, `A real, unedited smartphone video for an Instagram Reel, filmed like a genuine handheld phone clip – NOT CGI, NOT an animation. It starts exactly from the given photo: the SAME woman with the same face, hair, body, outfit, makeup and the same place and light. ${idee.bewegung_en || rl.bewegung}
@@ -1131,7 +1136,7 @@ Natural real-world motion and physics: hair and fabric move naturally, realistic
       if (ok) fs.rm(roh, () => {}); else fs.renameSync(roh, fertig);
       if (rl.file) fs.rm(path.join(DIRR, rl.file), () => {});
       db.prepare(`UPDATE persona_reels SET state = 'fertig', file = ?, gelabelt = ?, note = ? WHERE id = ?`)
-        .run(path.basename(fertig), ok ? 1 : 0, ok ? '' : 'Die KI-Kennzeichnung konnte nicht ins Video gesetzt werden – beim Posten unbedingt „KI-Info“ einschalten.', reelId);
+        .run(path.basename(fertig), ok ? 1 : 0, [hinweis, ok ? '' : 'Die KI-Kennzeichnung konnte nicht ins Video gesetzt werden – beim Posten unbedingt „KI-Info“ einschalten.'].filter(Boolean).join(' '), reelId);
     } catch (e) {
       console.warn(`Reel ${reelId}:`, e.message);
       db.prepare(`UPDATE persona_reels SET state = 'fehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 600), reelId);
@@ -1229,6 +1234,7 @@ Natural real-world motion and physics: hair and fabric move naturally, realistic
     const rl = getReel(Number(p.id));
     if (rl.state === 'laeuft') throw new HttpError(409, 'Das Reel entsteht gerade.');
     if (rl.file) fs.rm(path.join(DIR, 'reels', rl.file), () => {});
+    { const I = parse(rl.idee_json, {}); for (const f of [I.bildA, I.bildB]) if (f) fs.rm(path.join(DIR, path.basename(f)), () => {}); }
     db.prepare('DELETE FROM persona_reels WHERE id = ?').run(rl.id);
     return out(getP(rl.persona_id));
   });
@@ -1247,6 +1253,148 @@ Natural real-world motion and physics: hair and fabric move naturally, realistic
       fs.createReadStream(f).pipe(res);
     }
   });
+
+  // ---------- Get-Ready-Reel: im eigenen Schlafzimmer vom Dessous-Set zum fertigen Outfit ----------
+  const ZIMMER_KAMERA = 'phone on a tripod at chest height in the corner of the bedroom, the SAME camera position and framing as in the bedroom reference; full body visible head to toe, she stands in front of the full-length mirror in the middle of the frame';
+  async function zimmerHolen(cfg, p, neu = false) {
+    const alt = !neu && readFile(p.zimmer_file);
+    if (alt) return alt;
+    const l = parse(p.leben_json, {}), pr = parse(p.profil_json, {});
+    const prompt = `A real, unedited smartphone photo of an empty, lived-in bedroom of a stylish woman in her late twenties${l.basis?.wohnort ? ` in ${l.basis.wohnort}` : ''}. Portrait format, taken from the corner of the room at chest height. In the middle: a tall full-length standing mirror with a thin frame; behind it a bed with soft linen bedding and pillows; a window with sheer curtains and soft natural daylight; light walls, wooden floor, a clothes rail with a few garments, a small dresser with jewellery and perfume, a plant. Warm, cosy, tidy but real. Her style: ${pr.stil_en || 'modern, feminine, minimal'}. NO people in the room. No text, no logos.`;
+    const buf = cfg.falKey ? await falImage(cfg, prompt, [], quality(p), 2, '2:3') : await image(cfg, prompt, [], quality(p));
+    const file = newName(`p${p.id}-zimmer`);
+    fs.writeFileSync(path.join(DIR, file), buf);
+    if (p.zimmer_file) fs.rm(path.join(DIR, p.zimmer_file), () => {});
+    db.prepare('UPDATE personas SET zimmer_file = ? WHERE id = ?').run(file, p.id);
+    p.zimmer_file = file;
+    return buf;
+  }
+  const GR_TOOL = { name: 'get_ready', description: 'Den Get-Ready-Look speichern.', input_schema: { type: 'object',
+    required: ['outfit_de', 'outfit_en', 'set_de', 'set_en', 'zwischen_en', 'anziehen1_en', 'anziehen2_en', 'zeigen_en', 'caption', 'hashtags', 'text_im_video', 'musik'], properties: {
+      outfit_de: { type: 'string', description: 'Das fertige Outfit, ein deutscher Satz' },
+      outfit_en: { type: 'string', description: 'Fertiges Outfit auf Englisch, genau (Teile, Schnitt, Farbe, Material, Schuhe, Schmuck), sexy und modisch, aktuell im Trend' },
+      set_de: { type: 'string', description: 'Das Dessous-Set, mit dem das Video startet, ein deutscher Satz' },
+      set_en: { type: 'string', description: 'Elegantes, blickdichtes Dessous-Set auf Englisch (z. B. matching black satin bralette and high-waisted brief), farblich passend zum Outfit – nichts Durchsichtiges' },
+      zwischen_en: { type: 'string', description: 'Englisch: was sie im Zwischenschritt trägt = Dessous-Set + das erste Kleidungsstück (z. B. the black satin bralette and the high-waisted wide-leg trousers already on, top not yet on). Bei einem Kleid: das Kleid halb angezogen, ein Träger noch unten.' },
+      anziehen1_en: { type: 'string', description: 'Englischer Video-Prompt: wie sie im Schlafzimmer das erste Teil vom Bett nimmt und anzieht (natürliche, realistische Bewegung)' },
+      anziehen2_en: { type: 'string', description: 'Englischer Video-Prompt: wie sie den Rest anzieht (Top/Jacke/Schuhe/Schmuck) bis zum fertigen Outfit' },
+      zeigen_en: { type: 'string', description: 'Englischer Video-Prompt: sie zeigt das fertige Outfit vor dem Spiegel – dreht sich einmal, Hände an der Taille, Haare zurückwerfen, selbstbewusstes Lächeln' },
+      caption: { type: 'string', description: 'Bildunterschrift auf Deutsch, locker, mit 1–3 Emojis' },
+      hashtags: { type: 'array', items: { type: 'string' } },
+      text_im_video: { type: 'string', description: 'Deutscher Text-Hook fürs Reel, z. B. „GRWM: Date-Night 🖤“' },
+      musik: { type: 'string', description: 'Welcher Sound-Stil gerade zu Get-Ready-Reels trendet' } } } };
+
+  route('POST', '/api/personas/:id/outfit-reel', async (req, res, u, p) => {
+    needUser(u); needKeys(); needFal();
+    const ps = getP(Number(p.id)), pr = parse(ps.profil_json, {}), b = await readJson(req), wunsch = str(b.wunsch, 500);
+    if (!ps.ref_file) throw new HttpError(409, 'Zuerst muss ihr Gesicht fertig sein.');
+    const tr = parse(ps.trends_json, {});
+    const alt = db.prepare(`SELECT plan_json FROM persona_posts WHERE persona_id = ? AND state <> 'vorschlag' ORDER BY id DESC LIMIT 12`).all(ps.id).map(r => parse(r.plan_json, {}).outfit_de).filter(Boolean);
+    const i = await askToolHttp(aiConfig(), 'Du bist Stylistin einer erfundenen, offen als KI gekennzeichneten Fashion-Influencerin und planst ein „Get Ready With Me“-Reel: Sie startet in ihrem Schlafzimmer in einem eleganten Dessous-Set und zieht sich Schritt für Schritt bis zum fertigen Outfit an. Sexy und stilvoll, nie nackt, nichts Durchsichtiges am Dessous-Set. Speichere mit dem Werkzeug „get_ready“.',
+      `Heute ist der ${heuteDe()}. Sie: ${pr.name}, ${pr.alter}. Stil: ${pr.stil_en || ''}\n${(tr.mode || []).length ? `Aktuelle Mode-Trends: ${tr.mode.map(m => m.name).join(', ')}\n` : ''}${alt.length ? `Ihre letzten Outfits (nicht wiederholen): ${alt.slice(0, 8).join(' | ')}\n` : ''}${wunsch ? `WUNSCH (hat Vorrang): ${wunsch}\n` : 'Wähle einen Anlass, der gerade passt (Date, Party, Dinner, Büro-Look, Brunch …).\n'}`, GR_TOOL, 3000);
+    let tags = arr(i.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 12);
+    for (const must of ['#KIgeneriert', '#AIinfluencer', '#grwm']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
+    const plan = { zimmer: true, trend: 'Get Ready With Me', ort: 'Zuhause – Schlafzimmer', szene_de: 'Fertig angezogen vor dem Spiegel in ihrem Schlafzimmer', outfit_de: s(i.outfit_de, 400), outfit_en: s(i.outfit_en, 1200),
+      szene_en: 'In her own bedroom (exactly the room in the bedroom reference), standing in front of the full-length mirror, fully dressed and ready to go out, relaxed confident pose, one hand on her hip, soft natural daylight from the window.',
+      foto_en: 'iPhone 16 Pro main camera on a small tripod, natural light, slight grain, real colours, not retouched', perspektive_en: ZIMMER_KAMERA,
+      caption: s(i.caption, 1500), hashtags: tags,
+      getready: { set_de: s(i.set_de, 300), set_en: s(i.set_en, 800), zwischen_en: s(i.zwischen_en, 800), anziehen1_en: s(i.anziehen1_en, 1000), anziehen2_en: s(i.anziehen2_en, 1000), zeigen_en: s(i.zeigen_en, 1000), text_im_video: s(i.text_im_video, 120), musik: s(i.musik, 200) } };
+    if (!plan.outfit_en) throw new HttpError(502, 'Die KI hat kein Outfit geplant. Bitte noch einmal versuchen.');
+    db.prepare(`INSERT INTO persona_posts (persona_id, plan_json, state, auto, wahl, version) VALUES (?, ?, 'warten', 0, 0, ?)`).run(ps.id, JSON.stringify(plan), Math.floor(Date.now() / 1000));
+    run(ps.id);
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/personas/:id/zimmer', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id));
+    await zimmerHolen(aiConfig(), ps, true).catch(e => { throw new HttpError(e.status && e.status < 600 ? e.status : 502, e.message); });
+    return out(getP(ps.id));
+  });
+  route('GET', '/api/persona-zimmer/:id', (req, res, u, p) => { needUser(u); sendImg(res, getP(Number(p.id)).zimmer_file); });
+  route('POST', '/api/persona-posts/:id/getready', async (req, res, u, p) => {
+    needUser(u); needKeys(); needFal();
+    const r = getPost(Number(p.id)), plan = parse(r.plan_json, {});
+    if (!r.file || !plan.getready) throw new HttpError(409, 'Dieses Foto ist kein fertiges Get-Ready-Outfit.');
+    if (db.prepare(`SELECT 1 FROM persona_reels WHERE post_id = ? AND state IN ('warten','laeuft')`).get(r.id)) throw new HttpError(409, 'Das Video entsteht schon.');
+    const g = plan.getready;
+    const idee = { format: 'Get Ready With Me', beschreibung: `Vom Dessous-Set (${g.set_de || 'Dessous'}) zum fertigen Outfit: ${plan.outfit_de || ''}`, dauer: 15, text_im_video: g.text_im_video, musik: g.musik, ton: false };
+    const ins = db.prepare(`INSERT INTO persona_reels (persona_id, post_id, skript, bewegung, state, art, wahl, idee_json) VALUES (?, ?, ?, '', 'warten', 'outfit', 0, ?)`).run(r.persona_id, r.id, idee.beschreibung, JSON.stringify(idee));
+    reelMachen(Number(ins.lastInsertRowid));
+    return out(getP(r.persona_id));
+  });
+
+  // Zwischenbild fürs Get-Ready-Reel: dasselbe Foto (Raum, Kamera, Licht, Frisur), nur andere Kleidung
+  async function grBild(cfg, p, pr, endBuf, kleidung, stufen, dessous) {
+    const face = readFile(p.face_file), zimmer = readFile(p.zimmer_file);
+    const refs = [endBuf, ...(face ? [face] : []), ...(zimmer ? [zimmer] : [])];
+    let best = null;
+    for (let k = 0; k < stufen.length + 1; k++) {
+      const outfit = k === 0 ? kleidung : stufen[k - 1];
+      const prompt = `${REAL}
+Input image 1 is a photo of this woman in her bedroom. Create the SAME photo again a few minutes earlier while she is getting dressed: the SAME woman (identical face, hair, makeup, skin, body and proportions), the SAME room, SAME camera position, framing and light, standing in the same spot in front of the mirror, a similar natural pose. ${face ? 'Input image 2 is a close-up of her face – copy it exactly. ' : ''}${zimmer ? `Input image ${refs.length} is her bedroom.` : ''}
+The ONLY difference: right now she is wearing ${outfit}.
+${dessous && k === 0 ? 'Tasteful lingerie photo like a high-end lingerie brand campaign: elegant, confident and natural, opaque fabric, everything covered that must be covered, no nudity, no nipples, nothing see-through, no sexual pose.' : 'Tasteful, Instagram-safe, no nudity, nothing see-through.'}
+Portrait format. No text, no watermark.`;
+      let buf;
+      try { buf = await bild(cfg, p, prompt, refs, quality(p), 4, dessous && k === 0); }
+      catch (e) { if (e.status !== 422 || k >= stufen.length) throw e; console.log('Get-Ready-Zwischenbild abgelehnt, entschärfe:', e.message); continue; }
+      const res = await check(cfg, [{ type: 'text', text: 'Bild A – das fertige Foto:' }, imgBlock(endBuf), ...(face ? [{ type: 'text', text: 'Vorlage – ihr Gesicht:' }, imgBlock(face)] : []), { type: 'text', text: 'Bild B – zu prüfen:' }, imgBlock(buf), { type: 'text', text:
+        `Ist auf Bild B eindeutig DIESELBE Frau wie auf Bild A und in der Gesichts-Vorlage (Gesicht, Haare, Figur)? Bewerte „gesicht“ 1–10, „koerper“ 1–10 und „realismus“ 1–10. Ist es derselbe Raum aus derselben Perspektive? Trägt sie: ${outfit}? Instagram-tauglich, keine Nacktheit, nichts Durchsichtiges. Speichere mit „pruefung“.` }]);
+      const sc = res ? (res.gesicht || 0) * 100 + (res.koerper || 0) * 10 + (res.realismus || 0) : 0;
+      if (!best || sc > best.sc) best = { sc, buf, ersatz: k > 0 };
+      if (!res || ((res.gesicht || 0) >= 8 && (res.realismus || 0) >= 7)) break;
+      if (k >= 1) break; // höchstens 2 Versuche pro Zwischenbild, sonst wird es zu teuer
+    }
+    if (!best) throw new AiError(422, 'Die Bild-KI hat die Zwischenbilder aus Sicherheitsgründen abgelehnt.');
+    return best;
+  }
+  // Clips aneinanderhängen (gleiche Größe, 30 fps)
+  function clipsVerbinden(files, outFile) {
+    return new Promise(resolve => {
+      const n = files.length, f = files.map((_, k) => `[${k}:v]scale=1080:1620:force_original_aspect_ratio=increase,crop=1080:1620,setsar=1,fps=30[v${k}]`).join(';');
+      const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', ...files.flatMap(x => ['-i', x]), '-filter_complex', `${f};${files.map((_, k) => `[v${k}]`).join('')}concat=n=${n}:v=1:a=0[out]`, '-map', '[out]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', outFile]);
+      let err = ''; ff.stderr.on('data', d => { err += d; });
+      ff.on('error', () => resolve(false));
+      ff.on('close', code => { if (code !== 0) console.warn('ffmpeg concat:', err.slice(0, 300)); resolve(code === 0); });
+    });
+  }
+  async function outfitVideo(cfg, rl, post) {
+    const p = getP(rl.persona_id), pr = parse(p.profil_json, {}), plan = parse(post.plan_json, {}), g = plan.getready || {}, idee = parse(rl.idee_json, {});
+    const C = readFile(post.file);
+    if (!readFile(p.zimmer_file)) await zimmerHolen(cfg, p);
+    const DIRR = path.join(DIR, 'reels'); fs.mkdirSync(DIRR, { recursive: true });
+    // Zwischenbilder einmal machen und fürs „Neu erstellen“ aufheben
+    let A = idee.bildA && readFile(idee.bildA), B = idee.bildB && readFile(idee.bildB), hinweis = [];
+    if (!A) {
+      const a = await grBild(cfg, p, pr, C, g.set_en || 'an elegant matching black satin lingerie set', [`${g.set_en || 'an elegant satin lingerie set'} with an open silk robe over it`, 'a matching silk camisole top and silk shorts (loungewear)'], true);
+      A = a.buf; idee.bildA = newName(`p${p.id}-gr${rl.id}a`); fs.writeFileSync(path.join(DIR, idee.bildA), A);
+      if (a.ersatz) hinweis.push('Der Start in Dessous wurde vom Bild-Filter abgelehnt – sie startet im Seidenmantel bzw. Loungewear.');
+    }
+    if (!B) {
+      const bb = await grBild(cfg, p, pr, C, g.zwischen_en || 'the outfit half put on', [`${g.zwischen_en || 'the outfit half put on'}, with an open shirt or cardigan over it`], false);
+      B = bb.buf; idee.bildB = newName(`p${p.id}-gr${rl.id}b`); fs.writeFileSync(path.join(DIR, idee.bildB), B);
+    }
+    db.prepare('UPDATE persona_reels SET idee_json = ? WHERE id = ?').run(JSON.stringify(idee), rl.id);
+    const basis = 'A real, unedited smartphone video for an Instagram Reel, filmed on a phone standing on a tripod in her bedroom – NOT CGI, NOT an animation. Same woman the whole time, her face stays clearly the same person, sharp and in focus. Natural real-world motion and physics, realistic hands and fabric, real light from the window. The camera does not move. Tasteful, no nudity.';
+    const clip = (start, ende, text, sek) => falImageToVideo(cfg, start, `${basis}\n${text}`, sek, false, ende);
+    const ergebnisse = await Promise.allSettled([
+      clip(A, B, `She is getting dressed: ${g.anziehen1_en || 'she takes the first piece of clothing from the bed and puts it on'}. The video ends exactly on the given end frame.`, 5),
+      clip(B, C, `She finishes getting dressed: ${g.anziehen2_en || 'she puts on the rest of the outfit and her shoes'}. The video ends exactly on the given end frame.`, 5),
+      clip(C, null, `She shows her finished outfit in front of the mirror: ${g.zeigen_en || 'she turns around once, hands on her waist, flips her hair and smiles confidently at the camera'}.`, 5),
+    ]);
+    const files = [];
+    ergebnisse.forEach((e, k) => {
+      if (e.status === 'fulfilled') { const f = path.join(DIRR, `r${rl.id}-teil${k}-${Date.now()}.mp4`); fs.writeFileSync(f, e.value.buf); files.push(f); }
+      else { console.warn(`Get-Ready-Clip ${k + 1}:`, e.reason?.message); hinweis.push(`Teil ${k + 1} fehlt (${e.reason?.status === 422 ? 'vom Video-Filter abgelehnt' : 'Fehler bei fal.ai'}).`); }
+    });
+    if (!files.length) throw ergebnisse[2].reason || ergebnisse[0].reason;
+    if (ergebnisse[2].status !== 'fulfilled' && ergebnisse[2].reason?.status === 402) throw ergebnisse[2].reason;
+    const roh = path.join(DIRR, `r${rl.id}-gr-${Date.now()}.mp4`);
+    const ok = files.length === 1 ? (fs.copyFileSync(files[0], roh), true) : await clipsVerbinden(files, roh);
+    files.forEach(f => fs.rm(f, () => {}));
+    if (!ok) throw new AiError(502, 'Die Clips konnten nicht zusammengeschnitten werden (ffmpeg).');
+    return { buf: fs.readFileSync(roh), roh, hinweis: hinweis.join(' ') };
+  }
 
   // ---------- Automatik: jeden Tag neue Posts ----------
   const TZ = 'Europe/Berlin';
