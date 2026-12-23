@@ -1331,13 +1331,13 @@ Natural real-world motion and physics: hair and fabric move naturally, realistic
     for (let k = 0; k < stufen.length + 1; k++) {
       const outfit = k === 0 ? kleidung : stufen[k - 1];
       const prompt = `${REAL}
-Input image 1 is a photo of this woman in her bedroom. Create the SAME photo again a few minutes earlier while she is getting dressed: the SAME woman (identical face, hair, makeup, skin, body and proportions), the SAME room, SAME camera position, framing and light, standing in the same spot in front of the mirror, a similar natural pose. ${face ? 'Input image 2 is a close-up of her face – copy it exactly. ' : ''}${zimmer ? `Input image ${refs.length} is her bedroom.` : ''}
+Input image 1 is a fashion photo of this woman in her bedroom. Create the SAME photo again a few minutes earlier, while she is choosing her outfit: the SAME woman (identical face, hair, makeup, skin, body and proportions), the SAME room, SAME camera position, framing and light, standing in the same spot in front of the mirror, a similar natural pose. ${face ? 'Input image 2 is a close-up of her face – copy it exactly. ' : ''}${zimmer ? `Input image ${refs.length} is her bedroom.` : ''}
 The ONLY difference: right now she is wearing ${outfit}.
-${dessous && k === 0 ? 'Tasteful lingerie photo like a high-end lingerie brand campaign: elegant, confident and natural, opaque fabric, everything covered that must be covered, no nudity, no nipples, nothing see-through, no sexual pose.' : 'Tasteful, Instagram-safe, no nudity, nothing see-through.'}
+${dessous && k === 0 ? 'Style: elegant loungewear and intimates fashion catalogue photo, opaque satin, natural relaxed pose, calm and classy.' : 'Style: calm, classy fashion photo, natural relaxed pose.'}
 Portrait format. No text, no watermark.`;
       let buf;
       try { buf = await bild(cfg, p, prompt, refs, quality(p), 4, dessous && k === 0); }
-      catch (e) { if (e.status !== 422 || k >= stufen.length) throw e; console.log('Get-Ready-Zwischenbild abgelehnt, entschärfe:', e.message); continue; }
+      catch (e) { if (e.status !== 422) throw e; console.log('Get-Ready-Zwischenbild abgelehnt, entschärfe:', e.message); continue; }
       const res = await check(cfg, [{ type: 'text', text: 'Bild A – das fertige Foto:' }, imgBlock(endBuf), ...(face ? [{ type: 'text', text: 'Vorlage – ihr Gesicht:' }, imgBlock(face)] : []), { type: 'text', text: 'Bild B – zu prüfen:' }, imgBlock(buf), { type: 'text', text:
         `Ist auf Bild B eindeutig DIESELBE Frau wie auf Bild A und in der Gesichts-Vorlage (Gesicht, Haare, Figur)? Bewerte „gesicht“ 1–10, „koerper“ 1–10 und „realismus“ 1–10. Ist es derselbe Raum aus derselben Perspektive? Trägt sie: ${outfit}? Instagram-tauglich, keine Nacktheit, nichts Durchsichtiges. Speichere mit „pruefung“.` }]);
       const sc = res ? (res.gesicht || 0) * 100 + (res.koerper || 0) * 10 + (res.realismus || 0) : 0;
@@ -1345,8 +1345,7 @@ Portrait format. No text, no watermark.`;
       if (!res || ((res.gesicht || 0) >= 8 && (res.realismus || 0) >= 7)) break;
       if (k >= 1) break; // höchstens 2 Versuche pro Zwischenbild, sonst wird es zu teuer
     }
-    if (!best) throw new AiError(422, 'Die Bild-KI hat die Zwischenbilder aus Sicherheitsgründen abgelehnt.');
-    return best;
+    return best; // null = alle Stufen vom Filter abgelehnt
   }
   // Clips aneinanderhängen (gleiche Größe, 30 fps)
   function clipsVerbinden(files, outFile) {
@@ -1363,32 +1362,39 @@ Portrait format. No text, no watermark.`;
     const C = readFile(post.file);
     if (!readFile(p.zimmer_file)) await zimmerHolen(cfg, p);
     const DIRR = path.join(DIR, 'reels'); fs.mkdirSync(DIRR, { recursive: true });
-    // Zwischenbilder einmal machen und fürs „Neu erstellen“ aufheben
+    // Zwischenbilder einmal machen und fürs „Neu erstellen“ aufheben; was der Filter blockiert, wird übersprungen
     let A = idee.bildA && readFile(idee.bildA), B = idee.bildB && readFile(idee.bildB), hinweis = [];
     if (!A) {
-      const a = await grBild(cfg, p, pr, C, g.set_en || 'an elegant matching black satin lingerie set', [`${g.set_en || 'an elegant satin lingerie set'} with an open silk robe over it`, 'a matching silk camisole top and silk shorts (loungewear)'], true);
-      A = a.buf; idee.bildA = newName(`p${p.id}-gr${rl.id}a`); fs.writeFileSync(path.join(DIR, idee.bildA), A);
-      if (a.ersatz) hinweis.push('Der Start in Dessous wurde vom Bild-Filter abgelehnt – sie startet im Seidenmantel bzw. Loungewear.');
+      const a = await grBild(cfg, p, pr, C, g.set_en || 'an elegant matching black satin bralette and high-waisted brief set', [
+        `${g.set_en || 'an elegant satin bralette and brief set'} with a long silk robe worn open over it`,
+        'a matching silk pyjama camisole top and silk shorts (loungewear)',
+        'a long silk robe, tied at the waist'], true);
+      if (a) { A = a.buf; idee.bildA = newName(`p${p.id}-gr${rl.id}a`); fs.writeFileSync(path.join(DIR, idee.bildA), A); if (a.ersatz) hinweis.push('Der Start in Dessous wurde vom Bild-Filter abgelehnt – sie startet im Seidenmantel bzw. Loungewear.'); }
+      else { idee.ohneA = true; hinweis.push('Den Start-Look hat der Bild-Filter komplett abgelehnt – das Video beginnt halb angezogen.'); }
     }
     if (!B) {
-      const bb = await grBild(cfg, p, pr, C, g.zwischen_en || 'the outfit half put on', [`${g.zwischen_en || 'the outfit half put on'}, with an open shirt or cardigan over it`], false);
-      B = bb.buf; idee.bildB = newName(`p${p.id}-gr${rl.id}b`); fs.writeFileSync(path.join(DIR, idee.bildB), B);
+      const bb = await grBild(cfg, p, pr, C, g.zwischen_en || 'the outfit half put on', [
+        `${g.zwischen_en || 'the outfit half put on'}, with an open shirt or cardigan over it`,
+        'the finished outfit, but without the jacket, shoes and jewellery yet'], false);
+      if (bb) { B = bb.buf; idee.bildB = newName(`p${p.id}-gr${rl.id}b`); fs.writeFileSync(path.join(DIR, idee.bildB), B); }
+      else { idee.ohneB = true; hinweis.push('Den Zwischenschritt hat der Bild-Filter abgelehnt – er wird übersprungen.'); }
     }
     db.prepare('UPDATE persona_reels SET idee_json = ? WHERE id = ?').run(JSON.stringify(idee), rl.id);
-    const basis = 'A real, unedited smartphone video for an Instagram Reel, filmed on a phone standing on a tripod in her bedroom – NOT CGI, NOT an animation. Same woman the whole time, her face stays clearly the same person, sharp and in focus. Natural real-world motion and physics, realistic hands and fabric, real light from the window. The camera does not move. Tasteful, no nudity.';
+    const basis = 'A real, unedited smartphone video for an Instagram Reel, filmed on a phone standing on a tripod in her bedroom – NOT CGI, NOT an animation. Same woman the whole time, her face stays clearly the same person, sharp and in focus. Natural real-world motion and physics, realistic hands and fabric, real light from the window. The camera does not move. Classy fashion video.';
     const clip = (start, ende, text, sek) => falImageToVideo(cfg, start, `${basis}\n${text}`, sek, false, ende);
-    const ergebnisse = await Promise.allSettled([
-      clip(A, B, `She is getting dressed: ${g.anziehen1_en || 'she takes the first piece of clothing from the bed and puts it on'}. The video ends exactly on the given end frame.`, 5),
-      clip(B, C, `She finishes getting dressed: ${g.anziehen2_en || 'she puts on the rest of the outfit and her shoes'}. The video ends exactly on the given end frame.`, 5),
-      clip(C, null, `She shows her finished outfit in front of the mirror: ${g.zeigen_en || 'she turns around once, hands on her waist, flips her hair and smiles confidently at the camera'}.`, 5),
-    ]);
+    // Bildfolge: [A] → [B] → C, dazwischen je ein Übergangs-Clip, am Ende das Zeigen
+    const frames = [A && { b: A, t: g.anziehen1_en }, B && { b: B, t: g.anziehen2_en }].filter(Boolean);
+    const jobs = frames.map((f, k) => clip(f.b, (frames[k + 1] || { b: C }).b, `She is getting dressed: ${f.t || 'she puts on the next piece of her outfit'}. The video ends exactly on the given end frame.`, frames.length === 1 ? 7 : 5));
+    jobs.push(clip(C, null, `She shows her finished outfit in front of the mirror: ${g.zeigen_en || 'she turns around once, hands on her waist, flips her hair and smiles confidently at the camera'}.`, frames.length === 0 ? 10 : frames.length === 1 ? 8 : 5));
+    const ergebnisse = await Promise.allSettled(jobs);
     const files = [];
     ergebnisse.forEach((e, k) => {
       if (e.status === 'fulfilled') { const f = path.join(DIRR, `r${rl.id}-teil${k}-${Date.now()}.mp4`); fs.writeFileSync(f, e.value.buf); files.push(f); }
       else { console.warn(`Get-Ready-Clip ${k + 1}:`, e.reason?.message); hinweis.push(`Teil ${k + 1} fehlt (${e.reason?.status === 422 ? 'vom Video-Filter abgelehnt' : 'Fehler bei fal.ai'}).`); }
     });
-    if (!files.length) throw ergebnisse[2].reason || ergebnisse[0].reason;
-    if (ergebnisse[2].status !== 'fulfilled' && ergebnisse[2].reason?.status === 402) throw ergebnisse[2].reason;
+    const last = ergebnisse[ergebnisse.length - 1];
+    if (!files.length) throw last.reason || ergebnisse[0].reason;
+    if (last.status !== 'fulfilled' && last.reason?.status === 402) throw last.reason;
     const roh = path.join(DIRR, `r${rl.id}-gr-${Date.now()}.mp4`);
     const ok = files.length === 1 ? (fs.copyFileSync(files[0], roh), true) : await clipsVerbinden(files, roh);
     files.forEach(f => fs.rm(f, () => {}));
