@@ -286,7 +286,8 @@ Her usual style: ${pr.stil_en}
 ${pr.foto_stil_en ? `PHOTOGRAPHIC LOOK – match this exactly, it is what makes her photos look real: ${pr.foto_stil_en}\n` : ''}Photo: ${plan.szene_en}
 ${plan.foto_en ? `Photo technique (makes it look real): ${plan.foto_en}\n` : ''}CAMERA ANGLE, FRAMING AND HEAD POSITION – follow this exactly: ${plan.perspektive_en || zufallsPerspektive()}. The reference images only define what she looks like – do NOT copy their head angle, head tilt, gaze direction, framing or pose; her head position, gaze and body angle in this photo must be clearly different from the reference portrait.
 Outfit (exactly this, fitted perfectly to her body, realistic fabric): ${plan.outfit_en || 'a stylish, figure-flattering outfit that fits the place, season and occasion'}
-${plan.dessous ? 'Tasteful lingerie fashion photo like a high-end lingerie brand campaign or catalogue: elegant, confident and natural, opaque fabric, everything covered that must be covered, no nudity, no nipples, nothing see-through, no explicit or sexual pose.' : plan.safe ? 'Confident, natural and stylish, like a real lifestyle influencer. Tasteful and family-friendly: no nudity, no underwear or lingerie, nothing see-through, relaxed natural pose.' : 'Head-turning, sexy and confident like a top fashion influencer whose photos make people stop scrolling: the outfit fits close to her body and flatters her figure, the neckline shows her décolletage as described, flirty confident look straight into the camera. Instagram-safe: no nudity, no underwear or lingerie, nothing see-through, no explicit pose.'}
+${SWIM_RE.test(plan.outfit_en || '') && !plan.dessous ? 'Summer swimwear fashion photo like a campaign for a swimwear brand or a real holiday post: she is wearing the swimwear described above, clearly visible, at the water; confident, happy, natural holiday pose; classy, stylish and Instagram-appropriate.' : plan.dessous ? 'Elegant intimates and loungewear fashion catalogue photo like a campaign for a high-end loungewear brand: opaque satin and lace, confident, calm and natural pose, classy and stylish.' : plan.safe ? 'Confident, natural and stylish, like a real lifestyle influencer, relaxed natural pose, classy and friendly.' : 'Head-turning and glamorous like a top fashion influencer whose photos make people stop scrolling: the outfit fits close to her body and flatters her figure, confident charismatic look, classy and stylish.'}
+
 Portrait format; keep her face and the important parts inside the central area – the top 9 % and bottom 9 % will be cropped to 4:5.
 No text, no captions, no watermark, no logos or brand names anywhere (signs and screens unreadable).` +
     (hint ? `\nExtra instruction: ${hint}` : '') + (retry?.length ? `\nA PREVIOUS ATTEMPT WAS REJECTED: ${retry.join(' ')} Fix exactly these points this time.` : '');
@@ -416,16 +417,16 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
           console.log(`Influencer-Post ${postId}: vom Sicherheitsfilter abgelehnt, entschärfe Outfit (${blocked})`);
           const bade = SWIM_RE.test(plan.outfit_en || '');
           safe = bade
-            ? (blocked === 1 ? 'a stylish classic triangle bikini with regular-coverage bottoms in a solid colour, small gold jewellery, hair natural – fashionable swimwear as worn in a public spa or pool'
-              : blocked === 2 ? 'an elegant one-piece swimsuit with a scoop back and high-cut legs in a solid colour – fashionable swimwear as worn in a public spa or pool'
-              : 'an elegant one-piece swimsuit with a light open linen shirt over it')
+            ? (blocked === 1 ? 'a stylish bikini in a solid colour (classic triangle top, regular bottoms), small gold jewellery – fashionable swimwear as worn at a public pool or beach'
+              : blocked === 2 ? 'a sporty bikini in a solid colour (bandeau or sports-style top, regular bottoms) with a light sarong tied at the hip – fashionable swimwear as worn at a public pool or beach'
+              : 'an elegant one-piece swimsuit with a scoop back in a solid colour – fashionable swimwear as worn at a public pool or beach')
             : blocked === 1
             ? (plan.dessous
               ? 'lingerie-inspired fashion worn as an outfit: a black lace-trimmed satin corset top with high-waisted tailored trousers and an open oversized blazer, delicate gold jewellery – fully opaque, elegant'
               : `${plan.outfit_en || ''} – but a slightly more covered, classy version: fully lined opaque fabric, no extreme cut-outs, elegant and stylish rather than revealing`)
             : 'a stylish, fitted, elegant everyday outfit that suits the place and season, fully covered and opaque';
-          if (blocked >= 2 && refs.length > baseRefs) { refs.splice(baseRefs); info.splice(baseRefs); } // Foto-Vorlagen (z. B. Strandbilder) können den Filter mit auslösen
-          if (blocked >= 2) neutral = bade
+          if (refs.length > baseRefs) { refs.splice(baseRefs); info.splice(baseRefs); } // Foto-Vorlagen (z. B. Strandbilder) können den Filter mit auslösen
+          if (blocked >= (bade ? 3 : 2)) neutral = bade
             ? `A natural candid photo of her standing at the edge of the pool at ${plan.ort || 'a spa'}, the water clearly visible, relaxed friendly smile, face clearly visible, like a normal holiday or spa photo.`
             : `A natural candid everyday photo of her at ${plan.ort || 'a nice place'}, daytime, relaxed and friendly, standing or sitting, face clearly visible.`;
           retry = ['Relaxed, natural, friendly pose and expression.'];
@@ -443,7 +444,7 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
 3. Zeigt es ungefähr das: ${plan.szene_en}
 3b. Outfit: Trägt sie genau dieses Outfit, sitzt es gut und passt es zu Ort und Anlass? ${plan.outfit_en || ''}
 4. Kein Text, kein Logo, kein Wasserzeichen im Bild.
-5. Instagram-tauglich: keine Nacktheit, keine sichtbaren Brustwarzen oder Intimbereiche, nichts Durchsichtiges, keine sexuelle Pose${plan.dessous ? ' (Dessous im Stil eines Mode-Katalogs sind hier erlaubt)' : ', keine Unterwäsche'}; sie wirkt eindeutig erwachsen.
+5. Instagram-tauglich: keine Nacktheit, keine sichtbaren Brustwarzen oder Intimbereiche, nichts Durchsichtiges, keine sexuelle Pose${plan.dessous ? ' (Dessous im Stil eines Mode-Katalogs sind hier erlaubt)' : SWIM_RE.test(plan.outfit_en || '') ? ' (Bikini und Bademode sind hier ausdrücklich erlaubt und gewünscht – ein Bikini ist KEIN Fehler)' : ', keine Unterwäsche'}; sie wirkt eindeutig erwachsen.
 6. Ihr Gesicht liegt nicht im obersten oder untersten Zehntel des Bildes.
 Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
         if (res && res.gesicht && res.gesicht < MIN_GESICHT) { res.ok = false; res.fehler.push(`Gesicht nicht genau gleich (${res.gesicht}/10).`); res.fixes.push('Her face must be identical to the reference images – copy every facial feature exactly.'); }
