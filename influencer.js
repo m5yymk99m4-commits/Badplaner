@@ -182,6 +182,7 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   try { db.exec('ALTER TABLE personas ADD COLUMN stil_post INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   try { db.exec("ALTER TABLE personas ADD COLUMN stimme_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE personas ADD COLUMN zimmer_file TEXT'); } catch { /* existiert schon */ }
+  try { db.exec('ALTER TABLE personas ADD COLUMN set_file TEXT'); } catch { /* existiert schon */ }
   db.exec(`CREATE TABLE IF NOT EXISTS persona_reels (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     persona_id INTEGER NOT NULL REFERENCES personas(id) ON DELETE CASCADE,
@@ -200,7 +201,7 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   const DIR = path.join(DATA_DIR, 'influencer');
   fs.mkdirSync(DIR, { recursive: true });
   db.prepare(`UPDATE persona_posts SET state = 'warten' WHERE state = 'laeuft'`).run();
-  db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE phase IN ('profil','plant','trends','kapitel','stimme')`).run();
+  db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE phase IN ('profil','plant','trends','kapitel','stimme','stimmen')`).run();
   db.prepare(`UPDATE personas SET phase = '', ref_note = 'Unterbrochen (Server-Neustart). Bitte neu erstellen.' WHERE phase = 'referenz'`).run();
 
   const AUTO_DEF = { an: false, proTag: 1, zeiten: ['18:00'], maxBilder: 10, freigabe: true };
@@ -209,8 +210,8 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   const posts = id => db.prepare('SELECT id, plan_json, state, note, hint, version, auto, score, wahl, created_at, file IS NOT NULL AS has_image FROM persona_posts WHERE persona_id = ? ORDER BY id DESC').all(id)
     .map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
   const vorlagenOf = p => parse(p.vorlagen, []).map(Number).filter(Boolean).slice(0, 2);
-  const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, zimmer_file, vorlagen, trends_json, leben_json, stimme_json, ...rest } = p;
-    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, has_zimmer: !!zimmer_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), stimme: (({ voiceId, ...x }) => ({ ...x, hat: !!voiceId }))(parse(stimme_json, {})), storys: storyOut(p.id), storyRunning: storyRunning.has(p.id), reels: db.prepare('SELECT id, post_id, skript, bewegung, state, note, gelabelt, art, wahl, idee_json, created_at, file IS NOT NULL AS has_video FROM persona_reels WHERE persona_id = ? ORDER BY id DESC').all(p.id).map(({ idee_json, ...r }) => ({ ...r, idee: parse(idee_json, {}) })), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
+  const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, zimmer_file, set_file, vorlagen, trends_json, leben_json, stimme_json, ...rest } = p;
+    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, has_zimmer: !!zimmer_file, has_set: !!set_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), stimme: (({ voiceId, kandidaten, ...x }) => ({ ...x, hat: !!voiceId, kandidaten: arr(kandidaten).map(k => ({ kurz: k.kurz, hat_probe: !!k.probe })) }))(parse(stimme_json, {})), storys: storyOut(p.id), storyRunning: storyRunning.has(p.id), reels: db.prepare('SELECT id, post_id, skript, bewegung, state, note, gelabelt, art, wahl, idee_json, created_at, file IS NOT NULL AS has_video FROM persona_reels WHERE persona_id = ? ORDER BY id DESC').all(p.id).map(({ idee_json, ...r }) => ({ ...r, idee: parse(idee_json, {}) })), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
   const touch = id => db.prepare(`UPDATE personas SET updated_at = datetime('now') WHERE id = ?`).run(id);
   const readFile = f => (f && fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f)) : null);
   const newName = (pre) => `${pre}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
@@ -1074,6 +1075,11 @@ ${plan.mit_ihr ? `Camera angle and head position: ${zufallsPerspektive()}. Do no
   });
 
   // ---------- Stimme und sprechende Reels ----------
+  const STIMMEN_TOOL = { name: 'stimmen', description: 'Drei verschiedene Stimmen beschreiben.', input_schema: { type: 'object', required: ['stimmen'], properties: {
+    stimmen: { type: 'array', minItems: 3, maxItems: 3, description: 'Drei deutlich verschiedene Stimmen, die alle zu ihr passen (z. B. warm-weich, hell-lebendig, tiefer-rauchig)', items: { type: 'object', required: ['prompt_en', 'probe_de', 'kurz_de'], properties: {
+      prompt_en: { type: 'string', description: 'Englische Beschreibung der Stimme für eine Stimm-KI: Alter (Ende 20), Klangfarbe, Tonhöhe, Tempo, Ausstrahlung, Sprechweise wie eine echte Instagram-Creatorin im lockeren Gespräch. Deutsche Muttersprachlerin, akzentfreies Hochdeutsch.' },
+      probe_de: { type: 'string', description: 'Deutscher Probetext wie aus einem Frage-Video, 200–300 Zeichen: sie liest eine Frage vor und beginnt locker zu antworten' },
+      kurz_de: { type: 'string', description: 'Kurz, wie die Stimme klingt (z. B. „Warm und weich, ruhiges Tempo“)' } } } } } } };
   const STIMME_TOOL = { name: 'stimme', description: 'Die Stimme beschreiben.', input_schema: { type: 'object', required: ['prompt_en', 'probe_de', 'kurz_de'], properties: {
     prompt_en: { type: 'string', description: 'Englische Beschreibung der Stimme für eine Stimm-KI: Alter, Klangfarbe, Tonhöhe, Tempo, Ausstrahlung, Sprechweise wie in Instagram-Stories. Sie ist deutsche Muttersprachlerin und spricht akzentfreies Hochdeutsch – keinen amerikanischen, englischen oder sonstigen Akzent, keinen Dialekt. Frei erfunden, keine echte Person nachahmen.' },
     probe_de: { type: 'string', description: 'Deutscher Probetext in ihrer Art, 200–350 Zeichen, natürlich und lebendig' },
@@ -1082,6 +1088,29 @@ ${plan.mit_ihr ? `Camera angle and head position: ${zufallsPerspektive()}. Do no
     skript: { type: 'string', description: 'Was sie sagt: Deutsch, Ich-Form, gesprochene Umgangssprache wie in einer Instagram-Story, 25–40 Wörter (ca. 10–15 Sekunden), starker erster Satz als Hook, endet mit einer Frage oder einem Augenzwinkern. Keine Emojis, keine Hashtags, Zahlen ausgeschrieben.' },
     bewegung_en: { type: 'string', description: 'Englisch: wie sie sich beim Sprechen bewegt (natürlich, wie eine echte Story: leichte Kopfbewegungen, Lächeln, Blinzeln, Blick in die Kamera, evtl. Haare zurückstreichen)' } } } };
   const stimmeOf = id => parse(getP(id).stimme_json, {});
+  const HOCHDEUTSCH_V = 'A native German woman from Germany speaking perfect, accent-free standard High German (Hochdeutsch) with natural German pronunciation, vowels and intonation. Absolutely NO American, English or other foreign accent, no regional dialect. ';
+  // 3 Stimmen zur Auswahl: nur Hörproben – dauerhaft angelegt (und bezahlt) wird erst die gewählte
+  async function stimmenVorschlagen(id, wunsch) {
+    const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig(), l = lebenOf(id);
+    const i = await askTool(cfg, 'Du entwirfst Stimmen für eine erfundene, als KI gekennzeichnete Influencerin. Keine Stimme darf eine echte, bekannte Person nachahmen. Speichere mit dem Werkzeug „stimmen“.',
+      `Sie: ${pr.name}, ${pr.alter} Jahre. ${pr.kurz || ''} ${pr.persoenlichkeit || ''} Wohnort: ${l.basis?.wohnort || ''}. Beruf: ${l.basis?.beruf || ''}.\n${wunsch ? `Wunsch für die Stimme: ${wunsch}\n` : ''}Alle drei sollen sehr natürlich, sympathisch und ein bisschen verführerisch klingen, wie eine echte junge Frau, die locker in ihre Handykamera spricht – nicht wie eine Sprecherin oder ein Werbespot. Immer akzentfreies Hochdeutsch.`, STIMMEN_TOOL, 3000);
+    const liste = arr(i.stimmen).slice(0, 3);
+    if (!liste.length) throw new AiError(502, 'Die KI hat keine Stimmen beschrieben.');
+    const DIRV = path.join(DIR, 'voice'); fs.mkdirSync(DIRV, { recursive: true });
+    const ergebnisse = await Promise.allSettled(liste.map(x => falVoiceDesign(cfg, HOCHDEUTSCH_V + s(x.prompt_en, 1200), s(x.probe_de, 500))));
+    const st = stimmeOf(id);
+    for (const k of arr(st.kandidaten)) if (k.probe) fs.rm(path.join(DIRV, k.probe), () => {});
+    st.kandidaten = [];
+    ergebnisse.forEach((e, k) => {
+      if (e.status !== 'fulfilled') { console.warn('Stimme', k + 1, e.reason?.message); return; }
+      const file = `p${id}-vk${k}-${Date.now()}.mp3`;
+      if (e.value.preview) fs.writeFileSync(path.join(DIRV, file), e.value.preview);
+      st.kandidaten.push({ voiceId: e.value.voiceId, prompt_en: s(liste[k].prompt_en, 1500), probe_de: s(liste[k].probe_de, 500), kurz: s(liste[k].kurz_de, 200), probe: e.value.preview ? file : null });
+    });
+    if (!st.kandidaten.length) throw ergebnisse[0].reason || new AiError(502, 'Keine Stimme erstellt.');
+    st.kandidat_at = Date.now();
+    db.prepare('UPDATE personas SET stimme_json = ? WHERE id = ?').run(JSON.stringify(st), id);
+  }
   async function stimmeErstellen(id, wunsch) {
     const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig(), l = lebenOf(id);
     const i = await askTool(cfg, 'Du entwirfst die Stimme einer erfundenen KI-Influencerin. Speichere mit dem Werkzeug „stimme“.',
@@ -1118,6 +1147,7 @@ ${plan.mit_ihr ? `Camera angle and head position: ${zufallsPerspektive()}. Do no
     db.prepare(`UPDATE persona_reels SET state = 'laeuft', note = '' WHERE id = ?`).run(reelId);
     try {
       const cfg = aiConfig(), st = stimmeOf(rl.persona_id);
+      if (rl.art === 'frage') { if (!st.voiceId) throw new AiError(409, 'Zuerst ihre Stimme wählen.'); await frageBild(cfg, rl); Object.assign(rl, db.prepare('SELECT * FROM persona_reels WHERE id = ?').get(reelId)); }
       const post = db.prepare('SELECT file, plan_json FROM persona_posts WHERE id = ?').get(rl.post_id), img = post && readFile(post.file);
       if (!img) throw new AiError(409, 'Das Foto zu diesem Reel fehlt.');
       let vid, hinweis = '';
@@ -1141,7 +1171,9 @@ Natural real-world motion and physics: hair and fabric move naturally, realistic
         db.prepare('UPDATE personas SET stimme_json = ? WHERE id = ?').run(JSON.stringify(st), rl.persona_id);
         sp = await falSpeech(cfg, st.voiceId, rl.skript);
       }
-      vid = await falTalkingVideo(cfg, img, sp.url, `She talks naturally and casually straight into the phone camera like in an Instagram story, ${rl.bewegung || 'small natural head movements, blinking, warm smile'}. Real smartphone video, natural lighting, realistic skin and teeth, steady handheld framing.`);
+      vid = await falTalkingVideo(cfg, img, sp.url, rl.art === 'frage'
+        ? 'She sits in her armchair holding the question card. At the start she glances down at the card and reads the question aloud, then lowers the card a little, looks into the camera and answers naturally and personally: lively facial expressions, genuine smiles and laughs, small shrugs, natural gestures with her free hand, blinking, slight head tilts. Perfectly realistic lip sync. Real smartphone video on a tripod, natural warm light, realistic skin and teeth, the card text stays readable.'
+        : `She talks naturally and casually straight into the phone camera like in an Instagram story, ${rl.bewegung || 'small natural head movements, blinking, warm smile'}. Real smartphone video, natural lighting, realistic skin and teeth, steady handheld framing.`);
       }
       const DIRR = path.join(DIR, 'reels'); fs.mkdirSync(DIRR, { recursive: true });
       const roh = path.join(DIRR, `r${reelId}-roh-${Date.now()}.mp4`), fertig = path.join(DIRR, `r${reelId}-${Date.now()}.mp4`);
@@ -1170,9 +1202,36 @@ Natural real-world motion and physics: hair and fabric move naturally, realistic
       .finally(() => touch(ps.id));
     return out(getP(ps.id));
   });
+  route('POST', '/api/personas/:id/stimmen', async (req, res, u, p) => {
+    needUser(u); needKeys(); needFal();
+    const ps = getP(Number(p.id)), b = await readJson(req);
+    if (ps.phase) throw new HttpError(409, 'Bitte kurz warten, es läuft gerade schon etwas.');
+    db.prepare(`UPDATE personas SET phase = 'stimmen', phase_note = '' WHERE id = ?`).run(ps.id);
+    stimmenVorschlagen(ps.id, str(b.wunsch, 500))
+      .then(() => db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(ps.id))
+      .catch(e => db.prepare(`UPDATE personas SET phase = '', phase_note = ? WHERE id = ?`).run('Stimmen erstellen fehlgeschlagen: ' + String(e.message).slice(0, 400), ps.id))
+      .finally(() => touch(ps.id));
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/personas/:id/stimme-waehlen', async (req, res, u, p) => {
+    needUser(u); needFal();
+    const ps = getP(Number(p.id)), b = await readJson(req), st = stimmeOf(ps.id), k = arr(st.kandidaten)[Number(b.nr)];
+    if (!k) throw new HttpError(404, 'Diese Stimme gibt es nicht mehr. Bitte neu erstellen.');
+    // einmal benutzen: damit wird die Stimme bei fal.ai/MiniMax dauerhaft gespeichert
+    let probe = null;
+    try { probe = (await falSpeech(aiConfig(), k.voiceId, k.probe_de || 'Hallo, ich bin es.')).buf; }
+    catch (e) { throw new HttpError(e.status === 402 ? 402 : 502, 'Die Stimme konnte nicht übernommen werden: ' + e.message); }
+    const DIRV = path.join(DIR, 'voice'), file = `p${ps.id}-voice-${Date.now()}.mp3`;
+    fs.writeFileSync(path.join(DIRV, file), probe);
+    if (st.probe) fs.rm(path.join(DIRV, st.probe), () => {});
+    for (const x of arr(st.kandidaten)) if (x.probe) fs.rm(path.join(DIRV, x.probe), () => {});
+    db.prepare('UPDATE personas SET stimme_json = ? WHERE id = ?').run(JSON.stringify({ voiceId: k.voiceId, prompt_en: k.prompt_en, kurz: k.kurz, probe: file, at: new Date().toISOString() }), ps.id);
+    return out(getP(ps.id));
+  });
   route('GET', '/api/persona-voice/:id', (req, res, u, p) => {
     needUser(u);
-    const st = stimmeOf(Number(p.id)), f = st.probe && path.join(DIR, 'voice', path.basename(st.probe));
+    const st = stimmeOf(Number(p.id)), nr = new URL(req.url, 'http://x').searchParams.get('k');
+    const name = nr !== null ? arr(st.kandidaten)[Number(nr)]?.probe : st.probe, f = name && path.join(DIR, 'voice', path.basename(name));
     if (!f || !fs.existsSync(f)) throw new HttpError(404, 'Keine Stimmprobe');
     res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=31536000, immutable' });
     fs.createReadStream(f).pipe(res);
@@ -1238,7 +1297,7 @@ Natural real-world motion and physics: hair and fabric move naturally, realistic
     needUser(u); needFal();
     const rl = getReel(Number(p.id)), b = await readJson(req);
     if (rl.state === 'laeuft') throw new HttpError(409, 'Das Reel entsteht gerade.');
-    if (typeof b.skript === 'string' && b.skript.trim()) db.prepare('UPDATE persona_reels SET skript = ? WHERE id = ?').run(b.skript.trim().slice(0, 600), rl.id);
+    if (typeof b.skript === 'string' && b.skript.trim()) db.prepare('UPDATE persona_reels SET skript = ? WHERE id = ?').run(b.skript.trim().slice(0, 900), rl.id);
     db.prepare(`UPDATE persona_reels SET state = 'warten', note = '' WHERE id = ?`).run(rl.id);
     reelMachen(rl.id);
     return out(getP(rl.persona_id));
@@ -1249,6 +1308,7 @@ Natural real-world motion and physics: hair and fabric move naturally, realistic
     if (rl.state === 'laeuft') throw new HttpError(409, 'Das Reel entsteht gerade.');
     if (rl.file) fs.rm(path.join(DIR, 'reels', rl.file), () => {});
     { const I = parse(rl.idee_json, {}); for (const f of [I.bildA, I.bildB]) if (f) fs.rm(path.join(DIR, path.basename(f)), () => {}); }
+    if (rl.art === 'frage' && rl.post_id) { const fp = db.prepare('SELECT file, plan_json FROM persona_posts WHERE id = ?').get(rl.post_id); if (fp && parse(fp.plan_json, {}).frage) { if (fp.file) fs.rm(path.join(DIR, fp.file), () => {}); db.prepare('DELETE FROM persona_posts WHERE id = ?').run(rl.post_id); } }
     db.prepare('DELETE FROM persona_reels WHERE id = ?').run(rl.id);
     return out(getP(rl.persona_id));
   });
@@ -1414,6 +1474,106 @@ Portrait format. No text, no watermark.`;
     files.forEach(f => fs.rm(f, () => {}));
     if (!ok) throw new AiError(502, 'Die Clips konnten nicht zusammengeschnitten werden (ffmpeg).');
     return { buf: fs.readFileSync(roh), roh, hinweis: hinweis.join(' ') };
+  }
+
+  // ---------- Frage-Videos: sie sitzt im Sessel, hält eine Karte mit der Frage, liest sie vor und antwortet ----------
+  async function setHolen(cfg, p, neu = false) {
+    const alt = !neu && readFile(p.set_file);
+    if (alt) return alt;
+    const l = parse(p.leben_json, {}), pr = parse(p.profil_json, {});
+    const prompt = `A real, unedited smartphone photo of a cosy, stylish corner in the living room of a woman in her late twenties${l.basis?.wohnort ? ` in ${l.basis.wohnort}` : ''}. Vertical 9:16, taken from a phone on a tripod at seated eye level, straight on. In the middle a comfortable armchair (bouclé or velvet, warm neutral colour) facing the camera; behind it a light wall with a framed print, a floor lamp with warm light, a plant, a small side table with a candle and a cup, a shelf with a few books. Warm, inviting evening light, real colours. Her style: ${pr.stil_en || 'modern, feminine, minimal'}. NO people. No text, no logos.`;
+    const buf = cfg.falKey ? await falImage(cfg, prompt, [], quality(p), 2, '9:16') : await image(cfg, prompt, [], quality(p));
+    const file = newName(`p${p.id}-set`);
+    fs.writeFileSync(path.join(DIR, file), buf);
+    if (p.set_file) fs.rm(path.join(DIR, p.set_file), () => {});
+    db.prepare('UPDATE personas SET set_file = ? WHERE id = ?').run(file, p.id);
+    p.set_file = file;
+    return buf;
+  }
+  const FRAGEN_TOOL = { name: 'fragen', description: 'Frage-Videos speichern.', input_schema: { type: 'object', required: ['fragen'], properties: {
+    fragen: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', required: ['frage', 'skript', 'caption', 'hashtags', 'outfit_en'], properties: {
+      frage: { type: 'string', description: 'Die Frage auf der Karte, Deutsch, höchstens 60 Zeichen, wie von einem Follower gestellt (Du-Form an sie), z. B. „Was ist dein größter Red Flag beim Date?“' },
+      skript: { type: 'string', description: 'Was sie sagt: zuerst liest sie die Frage vor (genau der Kartentext), dann antwortet sie in der Ich-Form – ehrlich, persönlich, witzig, ein bisschen flirty, passend zu ihrem Leben; gesprochene Umgangssprache, 55–80 Wörter (ca. 20–30 Sekunden), endet mit einer Gegenfrage an die Follower. Keine Emojis, keine Hashtags, Zahlen ausgeschrieben, kurze Sätze, natürliche Füllwörter (also, ehrlich gesagt, hm).' },
+      caption: { type: 'string', description: 'Bildunterschrift für Instagram, Deutsch, 1–2 Sätze, lädt zum Kommentieren ein' },
+      hashtags: { type: 'array', items: { type: 'string' } },
+      outfit_en: { type: 'string', description: 'Englisch: was sie trägt – gemütlich-sexy für zu Hause am Abend, z. B. fitted ribbed knit lounge set, oversized cardigan over a cami, silk shirt' } } } } } } };
+  route('POST', '/api/personas/:id/fragen', async (req, res, u, p) => {
+    needUser(u); needKeys(); needFal();
+    const ps = getP(Number(p.id)), pr = parse(ps.profil_json, {}), b = await readJson(req), eigene = str(b.frage, 120), l = lebenOf(ps.id);
+    if (!stimmeOf(ps.id).voiceId) throw new HttpError(409, 'Zuerst ihre Stimme wählen.');
+    const alt = db.prepare(`SELECT idee_json FROM persona_reels WHERE persona_id = ? AND art = 'frage' ORDER BY id DESC LIMIT 30`).all(ps.id).map(r => parse(r.idee_json, {}).frage).filter(Boolean);
+    const tr = parse(ps.trends_json, {}), K = l.kapitel;
+    const i = await askToolHttp(aiConfig(), 'Du schreibst Frage-Videos („Q&A“) für eine erfundene, offen als KI gekennzeichnete Influencerin. Sie sitzt im Sessel, hält eine Karte mit einer Follower-Frage, liest sie vor und antwortet. Die Antworten wirken echt, persönlich und sympathisch – gern ein bisschen flirty, aber nie explizit. Sie gibt sich nie als echter Mensch aus und behauptet keine echten Treffen mit Followern. Speichere mit dem Werkzeug „fragen“.',
+      `Sie: ${pr.name}, ${pr.alter}. ${pr.kurz || ''} Persönlichkeit: ${pr.persoenlichkeit || ''}\nWohnort: ${l.basis?.wohnort || ''} · Beruf: ${l.basis?.beruf || ''}${K ? `\nGerade in ihrem Leben: ${K.titel} (${K.ort})` : ''}\n${(tr.themen || []).length ? `Aktuelle Themen: ${tr.themen.map(t => t.name || t).join(', ')}\n` : ''}${alt.length ? `Schon beantwortet (nicht wiederholen): ${alt.slice(0, 20).join(' | ')}\n` : ''}${eigene ? `Die Frage ist vorgegeben: „${eigene}“ – schreibe DREI verschiedene Antworten darauf (frech, ehrlich-persönlich, romantisch), „frage“ ist jedes Mal genau dieser Text (bei mehr als 60 Zeichen sinnvoll kürzen).\n` : 'Schreibe drei verschiedene Fragen, wie sie Follower einer jungen Frau oft stellen (Dating, Beziehung, Beauty, Alltag, Job, Reisen, peinliche Momente, Geheimnisse) – mit Potenzial für viele Kommentare.\n'}`, FRAGEN_TOOL, 4000);
+    const liste = arr(i.fragen).slice(0, 3).filter(x => x.frage && x.skript);
+    if (!liste.length) throw new HttpError(502, 'Die KI hat keine Fragen geschrieben. Bitte noch einmal versuchen.');
+    db.prepare(`DELETE FROM persona_reels WHERE persona_id = ? AND art = 'frage' AND state = 'frage'`).run(ps.id);
+    const wahl = Date.now(), ins = db.prepare(`INSERT INTO persona_reels (persona_id, post_id, skript, bewegung, state, art, wahl, idee_json) VALUES (?, 0, ?, '', 'frage', 'frage', ?, ?)`);
+    for (const x of liste) {
+      let tags = arr(x.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
+      for (const must of ['#KIgeneriert', '#AIinfluencer', '#fragenrunde']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
+      ins.run(ps.id, s(x.skript, 900), wahl, JSON.stringify({ format: 'Frage-Video', frage: s(x.frage, 80), beschreibung: `Frage: „${s(x.frage, 80)}“`, caption: s(x.caption, 600), hashtags: tags, outfit_en: s(x.outfit_en, 400) }));
+    }
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/persona-reels/:id/frage-start', async (req, res, u, p) => {
+    needUser(u); needFal();
+    const rl = getReel(Number(p.id)), b = await readJson(req), idee = parse(rl.idee_json, {});
+    if (rl.art !== 'frage' || rl.state !== 'frage') throw new HttpError(409, 'Diese Frage wurde schon gewählt.');
+    const frage = str(b.frage, 80) || idee.frage, skript = str(b.skript, 900) || rl.skript;
+    idee.frage = frage; idee.beschreibung = `Frage: „${frage}“`;
+    db.prepare(`UPDATE persona_reels SET idee_json = ?, skript = ?, state = 'warten' WHERE id = ?`).run(JSON.stringify(idee), skript, rl.id);
+    db.prepare(`DELETE FROM persona_reels WHERE persona_id = ? AND wahl = ? AND state = 'frage'`).run(rl.persona_id, rl.wahl);
+    reelMachen(rl.id);
+    return out(getP(rl.persona_id));
+  });
+  route('POST', '/api/personas/:id/set', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const ps = getP(Number(p.id));
+    await setHolen(aiConfig(), ps, true).catch(e => { throw new HttpError(e.status && e.status < 600 ? e.status : 502, e.message); });
+    return out(getP(ps.id));
+  });
+  route('GET', '/api/persona-set/:id', (req, res, u, p) => { needUser(u); sendImg(res, getP(Number(p.id)).set_file); });
+
+  // Das Foto zum Frage-Video: im Sessel, Karte mit der Frage in der Hand (Text muss stimmen)
+  async function frageBild(cfg, rl) {
+    const p = getP(rl.persona_id), pr = parse(p.profil_json, {}), idee = parse(rl.idee_json, {});
+    const vorhanden = rl.post_id && db.prepare('SELECT id, file FROM persona_posts WHERE id = ?').get(rl.post_id);
+    if (vorhanden && readFile(vorhanden.file)) return;
+    const set = await setHolen(cfg, p), face = readFile(p.face_file), body = readFile(p.body_file), ref = readFile(p.ref_file);
+    const refs = [], info = [];
+    if (face) { refs.push(face); info.push(`Input image ${refs.length} is a close-up of HER FACE – copy it exactly.`); }
+    if (body) { refs.push(body); info.push(`Input image ${refs.length} shows HER BODY – same figure and proportions.`); }
+    if (ref) { refs.push(ref); info.push(`Input image ${refs.length} is her reference sheet.`); }
+    refs.push(set); info.push(`Input image ${refs.length} is HER LIVING ROOM CORNER with the armchair – the photo must be taken in exactly this spot: same armchair, wall, lamp, plant and light, from the same camera position.`);
+    let retry = [], best = null;
+    for (let k = 0; k < 3; k++) {
+      const prompt = `${REAL}
+She is the same fictional adult woman (${pr.alter}) as in the references, identical face and body: ${pr.look_en || ''}
+${info.join('\n')}
+Scene: she sits relaxed in the armchair, facing the camera, medium shot from the knees up, vertical phone video frame. She holds a white rectangular question card (about A5 size) in one hand at chest height, the card facing the camera, tilted slightly; her face and mouth are fully visible and not covered by the card. On the card, handwritten neatly in large black marker, exactly this German text: "${idee.frage}" – every letter spelled exactly like this (including ä, ö, ü, ß and the question mark), nothing else on the card.
+She wears: ${idee.outfit_en || 'a fitted ribbed knit lounge set in a warm colour'}. Natural, relaxed, friendly expression, as if she is about to read the question.
+Photo technique: phone on a tripod at seated eye level, warm evening light from the floor lamp, real colours, slight grain, not retouched.${retry.length ? `\nFix these problems from the last attempt: ${retry.join(' ')}` : ''}
+No other text, no watermark, no logos.`;
+      let buf;
+      try { buf = await bild(cfg, p, prompt, refs, quality(p), 2, false, '9:16'); }
+      catch (e) { if (e.status !== 422 || k === 2) throw e; retry = ['Calm, friendly, casual home photo.']; continue; }
+      const res = await check(cfg, [...(face ? [{ type: 'text', text: 'Vorlage – ihr Gesicht:' }, imgBlock(face)] : []), { type: 'text', text: 'Neues Foto, zu prüfen:' }, imgBlock(buf), { type: 'text', text:
+        `Prüfe streng: 1. Ist es eindeutig DIESELBE Frau wie in der Gesichts-Vorlage? Bewerte „gesicht“ 1–10. 2. Wirkt es wie ein echtes, unbearbeitetes Handyfoto? Bewerte „realismus“ 1–10. 3. Lies den Text auf der Karte Buchstabe für Buchstabe: Steht dort GENAU „${idee.frage}“, gut lesbar? Jeder Rechtschreibfehler, fehlende Umlaute oder zusätzliche Wörter sind ein Fehler (nenne den falschen Text). 4. Sitzt sie im Sessel, ist ihr Mund frei (nicht von der Karte verdeckt)? 5. Instagram-tauglich, keine Nacktheit. Speichere mit „pruefung“.` }]);
+      const sc = res ? (res.ok ? 1000 : 0) + (res.gesicht || 0) * 10 + (res.realismus || 0) : 0;
+      if (!best || sc > best.sc) best = { sc, buf, fehler: res ? res.fehler : [] };
+      if (!res || (res.ok && (res.gesicht || 0) >= 8 && (res.realismus || 0) >= 7)) break;
+      retry = res.fixes.length ? res.fixes : res.fehler;
+      if (!res.ok && res.fehler.some(f => /karte|text|buchstab|umlaut|schreib/i.test(f))) retry.push(`The card must show exactly: "${idee.frage}" – large, clear, correctly spelled handwriting.`);
+    }
+    const file = newName(`p${p.id}-frage`);
+    fs.writeFileSync(path.join(DIR, file), best.buf);
+    const plan = { frage: true, ort: 'Zuhause – Sessel', szene_de: `Frage-Video: „${idee.frage}“`, caption: idee.caption, hashtags: idee.hashtags };
+    const ins = db.prepare(`INSERT INTO persona_posts (persona_id, plan_json, state, auto, wahl, version, file, note) VALUES (?, ?, 'fertig', 0, 0, ?, ?, ?)`)
+      .run(p.id, JSON.stringify(plan), Math.floor(Date.now() / 1000), file, best.fehler.length ? 'Prüfung: ' + best.fehler.slice(0, 2).join('; ') : '');
+    if (vorhanden) db.prepare('DELETE FROM persona_posts WHERE id = ?').run(vorhanden.id);
+    db.prepare('UPDATE persona_reels SET post_id = ? WHERE id = ?').run(Number(ins.lastInsertRowid), rl.id);
+    if (best.fehler.length) console.warn('Frage-Bild mit Restfehlern:', best.fehler.join(' | '));
   }
 
   // ---------- Automatik: jeden Tag neue Posts ----------
