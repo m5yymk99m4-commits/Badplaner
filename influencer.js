@@ -129,10 +129,10 @@ const CHECK = {
 function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting, image }) {
   // Bild-KI je Influencerin: FLUX (fal.ai, einstellbarer Filter) oder OpenAI. Ohne Auswahl: FLUX, sobald ein fal.ai-Schlüssel da ist.
   const engineOf = (p, cfg) => (p.engine === 'openai' || !cfg.falKey ? (cfg.openaiKey ? 'openai' : (cfg.falKey ? 'flux' : 'openai')) : 'flux');
-  async function bild(cfg, p, prompt, refs, q, safety, dessous, aspect = '2:3') {
-    const eng = dessous && cfg.falKey ? 'flux' : engineOf(p, cfg);
+  async function bild(cfg, p, prompt, refs, q, safety, dessous, aspect = '2:3', opts = {}) {
+    const eng = (dessous || opts.kontext) && cfg.falKey ? 'flux' : engineOf(p, cfg);
     if (eng === 'flux') {
-      try { return await falImage(cfg, prompt, refs, q, dessous ? 4 : safety, aspect); }
+      try { return await falImage(cfg, prompt, refs, q, opts.kontext ? safety : dessous ? 4 : safety, aspect, opts); }
       catch (e) {
         // technische Probleme bei FLUX: OpenAI als Ersatz (nicht bei Ablehnung durch den Filter und nicht bei Dessous)
         if (dessous || e.status === 422 || !cfg.openaiKey) throw e;
@@ -406,11 +406,17 @@ No text, no captions, no watermark, no logos or brand names anywhere (signs and 
         plan.outfit_en = /badeanzug|swimsuit/i.test(hint) ? `a fashionable swimsuit (${hint}) – clearly visible` : `a fashionable two-piece bikini (${hint}) – separate bikini top and bikini bottoms like in a swimwear catalogue, clearly visible, no robe or towel covering it`;
         plan.szene_en = `${plan.szene_en || ''} She is at the water (spa, pool or beach) in swimwear; the pool or water is clearly visible; full or three-quarter body shot.`;
       }
-      let retry = [], last = null, fehler = [], best = null, lastScore = 0; let safe = null, blocked = 0, neutral = null;
+      let retry = [], last = null, fehler = [], best = null, lastScore = 0; let safe = null, blocked = 0, neutral = null, kontext = false;
+      const badePost = SWIM_RE.test(plan.outfit_en || '') && !plan.dessous;
       for (let k = 0; k < POST_TRIES; k++) {
         let buf;
-        try { buf = await bild(cfg, p, postPrompt(pr, safe ? { ...plan, outfit_en: safe, safe: true, dessous: false, ...(neutral ? { szene_en: neutral } : {}) } : plan, hint, retry, info.join('\n')), refs, quality(p), 4, !!plan.dessous && !safe); }
-        catch (e) {
+        try {
+          buf = kontext
+            ? await bild(cfg, p, postPrompt(pr, safe ? { ...plan, outfit_en: safe, safe: true, ...(neutral ? { szene_en: neutral } : {}) } : plan, hint, retry, info.slice(0, 4).join('\n')), refs.slice(0, 4), quality(p), 5, false, '2:3', { kontext: true })
+            : await bild(cfg, p, postPrompt(pr, safe ? { ...plan, outfit_en: safe, safe: true, dessous: false, ...(neutral ? { szene_en: neutral } : {}) } : plan, hint, retry, info.join('\n')), refs, quality(p), 4, !!plan.dessous && !safe);
+        } catch (e) {
+          // Bademode: FLUX 3 geht beim Filter nur bis Stufe 4 – dann mit FLUX Kontext Max (offizielle Stufe 5 von 6) und demselben Bikini noch einmal
+          if (e.status === 422 && badePost && !kontext && cfg.falKey) { kontext = true; console.log(`Influencer-Post ${postId}: FLUX 3 hat Bademode abgelehnt, versuche FLUX Kontext Max`); k--; continue; }
           // Sicherheitsfilter der Bild-KI: Outfit und Szene etwas entschärfen und weiter versuchen
           if (e.status !== 422 || blocked >= 3) throw e;
           blocked++;
@@ -465,7 +471,7 @@ Kleinigkeiten im Hintergrund sind egal. Speichere mit „pruefung“.` }]);
       fs.writeFileSync(path.join(DIR, file), last);
       if (row.file) fs.rm(path.join(DIR, row.file), () => {});
       db.prepare(`UPDATE persona_posts SET state = ?, file = ?, score = ?, note = ?, version = version + 1 WHERE id = ?`)
-        .run(fehler.length ? 'warnung' : 'fertig', file, lastScore, [fehler.length ? `Nach ${POST_TRIES} Versuchen noch nicht ganz richtig: ` + fehler.slice(0, 3).join('; ') : '', safe ? 'Hinweis: Das Outfit wurde etwas entschärft, weil der Sicherheitsfilter der Bild-KI das ursprüngliche abgelehnt hat.' : ''].filter(Boolean).join(' '), postId);
+        .run(fehler.length ? 'warnung' : 'fertig', file, lastScore, [fehler.length ? `Nach ${POST_TRIES} Versuchen noch nicht ganz richtig: ` + fehler.slice(0, 3).join('; ') : '', safe ? 'Hinweis: Das Outfit wurde etwas entschärft, weil der Sicherheitsfilter der Bild-KI das ursprüngliche abgelehnt hat.' : '', kontext ? 'Mit FLUX Kontext Max erstellt (FLUX 3 hatte die Bademode abgelehnt).' : ''].filter(Boolean).join(' '), postId);
     } catch (e) {
       console.warn(`Influencer-Post ${postId}:`, e.message);
       db.prepare(`UPDATE persona_posts SET state = 'fehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 600), postId);

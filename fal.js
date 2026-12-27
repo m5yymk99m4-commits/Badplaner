@@ -6,10 +6,20 @@ const { AiError } = require('./ai');
 const BASE = () => (process.env.FAL_BASE_URL || 'https://fal.run').replace(/\/$/, '');
 
 // refs: Buffer[] (JPEG/PNG), quality: 'medium' | 'high', safety: 0 (streng) … 4 (locker)
-async function falImage(cfg, prompt, refs, quality, safety = 2, aspect = '2:3') {
+// opts.kontext: FLUX Kontext Max (fal-ai/flux-pro/kontext/max/multi) – offizielle Filterstufe 1 (streng) … 6 (locker), max. 4 Vorlagen
+async function falImage(cfg, prompt, refs, quality, safety = 2, aspect = '2:3', opts = {}) {
   if (!cfg.falKey) throw new AiError(400, 'Für FLUX fehlt noch der fal.ai-Schlüssel. Ein Admin kann ihn unter „KI“ eintragen.');
   const edit = refs.length > 0;
-  const body = {
+  const kontext = !!opts.kontext && edit;
+  const body = kontext ? {
+    prompt: prompt.slice(0, 6000),
+    image_urls: refs.slice(0, 4).map(b => 'data:image/jpeg;base64,' + b.toString('base64')),
+    aspect_ratio: aspect,
+    safety_tolerance: String(Math.min(Math.max(Math.round(safety), 1), 6)),
+    output_format: 'jpeg',
+    num_images: 1,
+    sync_mode: true,
+  } : {
     prompt: prompt.slice(0, 9000),
     aspect_ratio: aspect, // Posts 2:3 (wie bei OpenAI, beim Teilen mittig auf 4:5), Storys 9:16
     resolution: quality === 'high' ? '2k' : '1k',
@@ -17,8 +27,8 @@ async function falImage(cfg, prompt, refs, quality, safety = 2, aspect = '2:3') 
     output_format: 'jpeg',
     sync_mode: true,
   };
-  if (edit) body.image_urls = refs.slice(0, 10).map(b => 'data:image/jpeg;base64,' + b.toString('base64'));
-  const url = BASE() + '/blackforestlabs/flux-3/' + (edit ? 'edit-image' : 'text-to-image');
+  if (edit && !kontext) body.image_urls = refs.slice(0, 10).map(b => 'data:image/jpeg;base64,' + b.toString('base64'));
+  const url = kontext ? BASE() + '/fal-ai/flux-pro/kontext/max/multi' : BASE() + '/blackforestlabs/flux-3/' + (edit ? 'edit-image' : 'text-to-image');
   let r, data;
   try {
     r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Key ' + cfg.falKey }, body: JSON.stringify(body), signal: AbortSignal.timeout(400000) });
