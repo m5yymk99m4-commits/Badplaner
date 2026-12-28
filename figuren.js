@@ -306,12 +306,28 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
     return buf;
   }
 
+  async function sprechBildOrt(cfg, f, ort) {
+    if (ort !== 'kaefig') return sprechBild(cfg, f);
+    const key = `sprech:${f.id}v${f.version}:kaefig`, alt = kvGet(key);
+    if (alt) { const b = readFile(alt.v); if (b) return b; }
+    const sheet = readFile(f.file), pr = parse(f.profil_json, {});
+    if (!sheet) throw new AiError(409, `${pr.name || f.name} hat noch kein Figuren-Blatt.`);
+    const prompt = `Input image 1 is the character sheet of ${pr.name || f.name}. Create ONE single vertical image (9:16) of exactly this character – identical face, hair, body, tattoos, clothes, accessories and colours.
+Framing: medium shot from the hips up, centred, facing the camera, relaxed friendly expression, mouth closed, ready to talk; hands visible.
+Location: ${ORTE.kaefig}.
+Style: ${pr.stil_en || 'high-end 3D animated feature film look'}, cinematic lighting. Not a character sheet – one single picture. No text, no letters, no logos, no watermark.`;
+    const buf = cfg.falKey ? await falImage(cfg, prompt, [sheet], 'high', 2, '9:16') : await image(cfg, prompt, [sheet], 'high');
+    const file = `sk${f.id}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
+    fs.writeFileSync(path.join(DIR, file), buf);
+    if (alt) fs.rm(path.join(DIR, path.basename(alt.v)), () => {});
+    kvSet(key, file);
+    return buf;
+  }
   const FONTS = ['/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/ttf-dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'];
   const ffmpeg = args => new Promise(resolve => { const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', ...args]); let err = ''; ff.stderr.on('data', d => { err += d; }); ff.on('error', () => resolve(false)); ff.on('close', code => { if (code !== 0) console.warn('ffmpeg:', err.slice(0, 300)); resolve(code === 0); }); });
   // Clips (mit Ton) aneinanderhängen, auf 720×1280. Kein eingebranntes KI-Label: die Figuren sind eindeutig animiert/gezeichnet
   // (Instagram verlangt die Kennzeichnung nur für realistische KI-Inhalte); offen als KI-Figuren ausgewiesen wird in Bio und Text.
-  async function clipsZuVideo(files, outFile) {
-    const label = 'null';
+  async function clipsZuVideo(files, outFile, label = 'null') {
     const n = files.length, v = files.map((_, k) => `[${k}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30[v${k}];[${k}:a]aresample=44100,aformat=channel_layouts=stereo[a${k}]`).join(';');
     return ffmpeg([...files.flatMap(x => ['-i', x]), '-filter_complex', `${v};${files.map((_, k) => `[v${k}][a${k}]`).join('')}concat=n=${n}:v=1:a=1[vv][aa];[vv]${label}[vo]`, '-map', '[vo]', '-map', '[aa]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', outFile]);
   }
@@ -486,7 +502,8 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
       const figs = Object.fromEntries(parse(v.figur_ids, []).map(i => [i, getF(i)]));
       for (const f of Object.values(figs)) { if (!stOf(f).voiceId) throw new AiError(409, `${parse(f.profil_json, {}).name || f.name} hat noch keine Stimme. Bitte zuerst eine Stimme wählen.`); }
       const opts = parse(v.opts_json, {}), ids = parse(v.figur_ids, []);
-      if (ids.length === 2 && opts.ort !== 'einzeln') {
+      const modus = opts.modus || (opts.ort === 'einzeln' ? 'einzeln' : 'zusammen'), ort = opts.ort === 'studio' || opts.ort === 'einzeln' ? 'studio' : 'kaefig';
+      if (ids.length === 2 && modus === 'zusammen') {
         try {
           const outFile = await duoSzene(cfg, v, zeilen, ids.map(i => figs[i]), opts, tmp);
           if (v.file) fs.rm(path.join(VDIR, path.basename(v.file)), () => {});
@@ -500,18 +517,24 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
         }
       }
       const bilder = {};
-      for (const [i, f] of Object.entries(figs)) bilder[i] = await sprechBild(cfg, f);
+      for (const [i, f] of Object.entries(figs)) bilder[i] = await sprechBildOrt(cfg, f, ort);
       // Zeilen parallel sprechen und animieren (höchstens 3 gleichzeitig)
       const clips = new Array(zeilen.length);
       let next = 0;
       const worker = async () => { while (next < zeilen.length) { const k = next++, z = zeilen[k], f = figs[z.wer];
         if (!f) throw new AiError(400, `Zeile ${k + 1}: unbekannte Figur.`);
         const sp = await falSpeech(cfg, stOf(f).voiceId, z.text);
-        const vid = await falTalkingVideo(cfg, bilder[z.wer], sp.url, 'The character talks naturally and expressively straight into the camera like in a lively social media video: real facial expressions, eyebrows, small head movements and natural hand gestures, smiling and reacting to what is said. Perfectly realistic lip sync. Keep the exact look of the character and the black studio with red accent light. The camera stays still.');
+        const vid = await falTalkingVideo(cfg, bilder[z.wer], sp.url, `The character talks naturally and expressively straight into the camera like in a lively social media video: real facial expressions, eyebrows, small head movements and natural hand gestures, smiling and reacting to what is said. Perfectly realistic lip sync. Keep the exact look of the character and the ${ort === 'kaefig' ? 'MMA cage with red and white spotlights' : 'black studio with red accent light'}. The camera stays still.`);
         const file = path.join(VDIR, `v${id}-z${k}-${Date.now()}.mp4`); fs.writeFileSync(file, vid.buf); tmp.push(file); clips[k] = file; } };
       await Promise.all([worker(), worker(), worker()].slice(0, Math.min(3, zeilen.length)));
       const outFile = `v${id}-${Date.now()}.mp4`;
-      const ok = await clipsZuVideo(clips, path.join(VDIR, outFile));
+      let ut = 'null';
+      if (opts.untertitel !== false) {
+        const tl = []; let t0 = 0;
+        for (let k = 0; k < clips.length; k++) { const d = (await dauerVon(clips[k])) || 3; tl.push({ start: t0 + 0.1, ende: t0 + d - 0.2, text: zeilen[k].text, farbe: zeilen[k].wer === ids[0] ? 'white' : '0xFFD6D6' }); t0 += d; }
+        ut = untertitelFilter(tl, VDIR, tmp);
+      }
+      const ok = await clipsZuVideo(clips, path.join(VDIR, outFile), ut);
       if (!ok) throw new AiError(502, 'Die Clips konnten nicht zusammengeschnitten werden (ffmpeg).');
       if (v.file) fs.rm(path.join(VDIR, path.basename(v.file)), () => {});
       db.prepare(`UPDATE figur_videos SET file = ?, state = 'fertig', note = ?, version = version + 1 WHERE id = ?`).run(outFile, typeof hinweis === 'string' ? hinweis : '', id);
@@ -700,7 +723,8 @@ Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende e
     if (v.state === 'laeuft' || videoBusy.has(v.id)) throw new HttpError(409, 'Das Video entsteht gerade schon.');
     for (const i of parse(v.figur_ids, [])) { const f = getF(i); if (!stOf(f).voiceId) throw new HttpError(409, `${parse(f.profil_json, {}).name || f.name} hat noch keine Stimme. Bitte zuerst bei der Figur eine Stimme wählen.`); }
     const b = await readJson(req).catch(() => ({})), opts = parse(v.opts_json, {});
-    if (['kaefig', 'studio', 'einzeln'].includes(b.ort)) opts.ort = b.ort;
+    if (['kaefig', 'studio'].includes(b.ort)) opts.ort = b.ort;
+    if (['zusammen', 'einzeln'].includes(b.modus)) opts.modus = b.modus;
     if (['top', 'günstig'].includes(b.qualitaet)) opts.qualitaet = b.qualitaet;
     if (typeof b.untertitel === 'boolean') opts.untertitel = b.untertitel;
     if (b.neueSzene) opts.neueSzene = true;
