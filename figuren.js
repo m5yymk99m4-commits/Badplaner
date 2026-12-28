@@ -638,6 +638,69 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
     } finally { fs.rm(src, () => {}); }
     return { ok: true };
   });
+  // ---------- Marke: Merch-Entwürfe, Spruch-Ideen, Gründungs-Checkliste ----------
+  db.exec(`CREATE TABLE IF NOT EXISTS marke_designs (id INTEGER PRIMARY KEY AUTOINCREMENT, produkt TEXT NOT NULL, motiv TEXT NOT NULL, spruch TEXT NOT NULL DEFAULT '', farbe TEXT NOT NULL DEFAULT '', wunsch TEXT NOT NULL DEFAULT '',
+    file TEXT, state TEXT NOT NULL DEFAULT 'laeuft', note TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+  db.prepare(`UPDATE marke_designs SET state = 'fehler', note = 'Der Server wurde neu gestartet – bitte „Neu“ tippen.' WHERE state = 'laeuft'`).run();
+  const PRODUKTE = {
+    shirt: 'a T-shirt', hoodie: 'a hoodie', cap: 'a baseball cap with the design embroidered on the front panel', tank: 'a gym tank top',
+    rashguard: 'a long-sleeve MMA rashguard with an all-over sublimation print', shorts: 'MMA fight shorts with the design printed on the leg',
+    handschuhe: 'a pair of MMA training gloves (open fingers) with the design printed on the back of the hand', mundschutz: 'a sports mouthguard with its case, the logo on the case',
+    sticker: 'a die-cut vinyl sticker', logo: 'LOGO' };
+  const FARBEN = { schwarz: 'black', weiss: 'white', rot: 'blood red' };
+  const mOut = d => { const { file, ...rest } = d; return { ...rest, has_image: !!file }; };
+  const getM = id => { const d = db.prepare('SELECT * FROM marke_designs WHERE id = ?').get(id); if (!d) throw new HttpError(404, 'Entwurf nicht gefunden'); return d; };
+  async function designMachen(id) {
+    const d = getM(id), cfg = aiConfig();
+    try {
+      const figs = db.prepare('SELECT * FROM figuren WHERE file IS NOT NULL ORDER BY id ASC LIMIT 2').all();
+      const refs = d.motiv === 'figuren' ? figs.map(f => readFile(f.file)).filter(Boolean) : [];
+      const spruch = d.spruch.replace(/["“”„]/g, '').slice(0, 60);
+      const motiv = d.motiv === 'figuren' ? `a bold graphic print of the two cartoon characters from the input images (${figs.map(f => parse(f.profil_json, {}).name || f.name).join(' and ')}), stylised like a fight poster, same faces, tattoos and outfits${spruch ? `, with the words "${spruch}" in big bold condensed letters` : ''}`
+        : d.motiv === 'logo' ? 'the brand logo: a bold monogram "F&G" combined with a clenched fist and a small crown, plus the wordmark "FAUST & GLAMOUR" in a heavy condensed fight-poster typeface'
+        : `the words "${spruch || 'FAUST & GLAMOUR'}" in big bold condensed fight-poster letters`;
+      const look = 'Brand look: black, white and blood red, a few small blood-splatter accents, raw fight-poster energy, clean and premium – like a modern MMA streetwear brand.';
+      const prompt = d.produkt === 'logo'
+        ? `A professional logo design for the MMA and fitness brand "FAUST & GLAMOUR" on a plain white background, centred, vector style, flat colours (black, white, blood red), crisp edges, no mockup. Show ${motiv}. It must work small and in one colour (for gloves, mouthguards, caps). Original design, no resemblance to existing brands or logos.${d.wunsch ? ' Wish: ' + d.wunsch : ''} Only the letters named above, no other text, no watermark.`
+        : `Professional e-commerce product photo of ${PRODUKTE[d.produkt] || PRODUKTE.shirt} in ${FARBEN[d.farbe] || 'black'}, on a clean light grey studio background, soft even light, the whole product visible. The print/design: ${motiv}. ${look}${d.wunsch ? ' Wish: ' + d.wunsch : ''} Original design, no existing brand logos, no other text than named, no watermark.`;
+      const buf = cfg.falKey ? await falImage(cfg, prompt, refs, 'high', 2, d.produkt === 'logo' ? '1:1' : '4:5') : await image(cfg, prompt, refs, 'high');
+      const file = `m${id}-${Date.now()}.jpg`;
+      fs.writeFileSync(path.join(DIR, file), buf);
+      if (d.file) fs.rm(path.join(DIR, path.basename(d.file)), () => {});
+      db.prepare(`UPDATE marke_designs SET file = ?, state = 'fertig', note = '', version = version + 1 WHERE id = ?`).run(file, id);
+    } catch (e) { db.prepare(`UPDATE marke_designs SET state = 'fehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 400), id); }
+  }
+  route('GET', '/api/marke-designs', (req, res, u) => { needUser(u); return db.prepare('SELECT * FROM marke_designs ORDER BY id DESC LIMIT 80').all().map(mOut); });
+  route('POST', '/api/marke-designs', async (req, res, u) => {
+    needUser(u); needKeys();
+    const b = await readJson(req), produkt = PRODUKTE[b.produkt] ? b.produkt : 'shirt', motiv = ['spruch', 'logo', 'figuren'].includes(b.motiv) ? b.motiv : 'spruch';
+    const r = db.prepare('INSERT INTO marke_designs (produkt, motiv, spruch, farbe, wunsch) VALUES (?, ?, ?, ?, ?)').run(produkt, produkt === 'logo' ? 'logo' : motiv, str(b.spruch, 60), FARBEN[b.farbe] ? b.farbe : 'schwarz', str(b.wunsch, 400));
+    const id = Number(r.lastInsertRowid); designMachen(id); return mOut(getM(id));
+  });
+  route('POST', '/api/marke-designs/:id/neu', async (req, res, u, p) => { needUser(u); needKeys(); const d = getM(Number(p.id)); db.prepare(`UPDATE marke_designs SET state = 'laeuft', note = '' WHERE id = ?`).run(d.id); designMachen(d.id); return mOut(getM(d.id)); });
+  route('DELETE', '/api/marke-designs/:id', (req, res, u, p) => { needUser(u); const d = getM(Number(p.id)); if (d.file) fs.rm(path.join(DIR, path.basename(d.file)), () => {}); db.prepare('DELETE FROM marke_designs WHERE id = ?').run(d.id); return { ok: true }; });
+  route('GET', '/api/marke-design/:id', (req, res, u, p) => {
+    needUser(u);
+    const d = getM(Number(p.id)), file = d.file && path.join(DIR, path.basename(d.file));
+    if (!file || !fs.existsSync(file)) throw new HttpError(404, 'Bild nicht gefunden');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
+    fs.createReadStream(file).pipe(res);
+  });
+  const SPRUCH_TOOL = { name: 'sprueche', description: 'Spruch-Ideen speichern.', input_schema: { type: 'object', required: ['sprueche'], properties: { sprueche: { type: 'array', minItems: 8, maxItems: 14, items: { type: 'string', description: 'Kurzer Merch-Spruch auf Deutsch, höchstens 5 Wörter' } } } } };
+  route('GET', '/api/marke-sprueche', (req, res, u) => { needUser(u); const k = kvGet('marke_sprueche'); return k ? JSON.parse(k.v) : []; });
+  route('POST', '/api/marke-sprueche', async (req, res, u) => {
+    needUser(u); needKeys();
+    const figs = db.prepare('SELECT profil_json, name FROM figuren ORDER BY id ASC LIMIT 2').all().map(f => { const pr = parse(f.profil_json, {}); return `${pr.name || f.name}: ${pr.persoenlichkeit || ''} Spruch: „${pr.catchphrase || ''}“`; }).join('\n');
+    const zeilen = db.prepare(`SELECT zeilen_json FROM figur_videos WHERE state = 'fertig' ORDER BY id DESC LIMIT 6`).all().flatMap(r => parse(r.zeilen_json, []).map(z => z.text)).slice(0, 30).join(' | ');
+    const i = await askToolHttp(aiConfig(), 'Du bist Texter für eine deutsche MMA-Streetwear-Marke „Faust & Glamour“ (Duo: er kämpft, sie glänzt). Schreib kurze, freche, druckbare Sprüche für Shirts, Hoodies und Caps: höchstens 5 Wörter, deutsch, mit Kampfsport-Bezug und Augenzwinkern, gut lesbar auf Brust oder Rücken. Keine Namen echter Personen, Ligen oder Marken, keine Songtexte oder bekannten geschützten Slogans, nichts Beleidigendes. Speichere mit „sprueche“.',
+      `Figuren:\n${figs}\n${zeilen ? `Sätze aus ihren Videos (gern aufgreifen):\n${zeilen}` : ''}`, SPRUCH_TOOL, 1500);
+    const liste = arr(i.sprueche).map(x => s(String(x), 60)).filter(Boolean).slice(0, 14);
+    kvSet('marke_sprueche', JSON.stringify(liste));
+    return liste;
+  });
+  route('GET', '/api/marke-check', (req, res, u) => { needUser(u); const k = kvGet('marke_check'); return k ? JSON.parse(k.v) : {}; });
+  route('PUT', '/api/marke-check', async (req, res, u) => { needUser(u); const b = await readJson(req), alt = kvGet('marke_check'), c = alt ? JSON.parse(alt.v) : {}; if (typeof b.key === 'string' && b.key.length < 40) c[b.key] = !!b.done; kvSet('marke_check', JSON.stringify(c)); return c; });
+
   // Bild für das Menü: neuestes Profilbild (1:1) der beiden, sonst das Hintergrundbild
   route('GET', '/api/figuren-avatar', (req, res, u) => {
     needUser(u);

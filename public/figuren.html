@@ -182,7 +182,7 @@ async function api(path,method='GET',body){
   if(r.status===401){location.href='/';throw new Error('abgemeldet')}
   if(!r.ok)throw new Error(d.error||'Fehler '+r.status);
   return d}
-const IC={
+const IC={m:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3 3 6l2 5 3-1v11h8V10l3 1 2-5-5-3a4 4 0 0 1-8 0Z"/></svg>',
   logo:'<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--pet)"/><path d="M16 6.5l2.3 6.2 6.2 2.3-6.2 2.3L16 23.5l-2.3-6.2L7.5 15l6.2-2.3z" fill="#fff"/><path d="M23.5 20.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="#e9c88a"/></svg>',
   s:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>',
   f:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M10.5 6.5h.01M13.5 6.5h.01M10.6 8.6c.8.6 2 .6 2.8 0"/><path d="M8 3.6 6.5 1.8M16 3.6l1.5-1.8"/><path d="M7 21v-4.5a5 5 0 0 1 10 0V21"/><path d="M9.5 21v-3M14.5 21v-3"/></svg>',
@@ -194,8 +194,9 @@ const IC={
 
 let me=null,timer=null,BAU={},IDEEN=null,AKT=null;
 function shell(inner){
-  const tabs=[['f','/figuren.html','Faust & Glamour'],['k','/#/konto','Konto']];
-  const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k==='f'?'on':''}">${k==='f'?`<img class="duoav" src="/api/figuren-avatar" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{innerHTML:IC.f}))">`:IC[k]}<span>${l}</span></a>`).join('');
+  const tabs=[['f','/figuren.html','Faust & Glamour'],['m','/figuren.html#/marke','Marke'],['k','/#/konto','Konto']];
+  const aktivTab=/^#\/(marke|md\/)/.test(location.hash)?'m':'f';
+  const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k===aktivTab?'on':''}">${k==='f'?`<img class="duoav" src="/api/figuren-avatar" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{innerHTML:IC.f}))">`:IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
   app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html">${IC.logo}<span>Faust &amp; Glamour<small>KI-Studio</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div><div class="splats" aria-hidden="true"><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="s5"></i></div>`}
 const img=f=>`/api/figur-bild/${f.id}?v=${f.version}`;
@@ -464,7 +465,67 @@ async function viewFigur(id,umbau){
   app.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>act(api(`/api/figuren/${id}/version`,'POST',{nr:+b.dataset.ver})));
   $('del').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich löschen?';return}try{await api('/api/figuren/'+id,'DELETE');location.hash='#/'}catch(x){fehler(x)}};
   if(lauf||(f.stimme&&f.stimme.laeuft))timer=setTimeout(()=>{if(location.hash==='#/f/'+id)viewFigur(id)},4000)}
-async function route(){const h=location.hash,m=h.match(/^#\/f\/(\d+)/),c=h.match(/^#\/([vb])\/(\d+)/);try{if(m)await viewFigur(+m[1]);else if(c)await viewInhalt(c[1],+c[2]);else if(h==='#/neu')await viewNeu();else await viewListe();scrollTo(0,0)}catch(x){shell(`<p class="err">${esc(x.message)}</p><a class="btn ghost" href="#/">Zur Übersicht</a>`)}}
+const PLAN_URL='https://claude.ai/artifact/5UQgNvqHUsersyJCKMfhQ6';
+let MK={produkt:'shirt',motiv:'spruch',spruch:'',farbe:'schwarz',wunsch:''},MPANEL='merch',SPR=null;
+const M_PRODUKTE=[['shirt','👕 T-Shirt'],['hoodie','🧥 Hoodie'],['cap','🧢 Cap'],['tank','🎽 Tank-Top'],['rashguard','🥋 Rashguard'],['shorts','🩳 Fight-Shorts'],['handschuhe','🥊 Handschuhe'],['mundschutz','🦷 Mundschutz'],['sticker','🏷️ Sticker'],['logo','✒️ Logo-Entwurf']];
+const M_CHECK=[['Tag 1–30 · Startklar',[['gewerbe','Gewerbe anmelden'],['marke_pruefen','Name im DPMAregister und bei EUIPO prüfen'],['marke_anmelden','Marke anmelden (Klassen 25, 28, 41)'],['lucid','LUCID-Registrierung + Verpackungslizenz'],['motive','3 Motive entwerfen'],['muster','Muster bei 2 Druckanbietern bestellen']]],
+ ['Tag 31–60 · Erster Drop',[['shop','Shop (Shopify) mit Druckdienst verbinden'],['recht','Impressum, AGB, Widerruf, Datenschutz'],['gpsr','Herstellerangaben (GPSR) in jedes Produkt'],['video','Video: Rocco & Mila zeigen die Kollektion'],['drop1','Drop 1 live mit 2–3 Motiven']]],
+ ['Tag 61–90 · Auswerten',[['auswerten','Verkäufe je Motiv auswerten'],['drop2','Drop 2 mit den Bestsellern'],['tiktok','TikTok Shop starten'],['fightwear','Angebote für Fightwear einholen']]]];
+async function viewMarke(){
+  stopPoll();
+  const [designs,check]=await Promise.all([api('/api/marke-designs'),api('/api/marke-check')]);
+  if(SPR===null){SPR=await api('/api/marke-sprueche').catch(()=>[])}
+  const alle=M_CHECK.flatMap(([,x])=>x),fertigN=alle.filter(([k])=>check[k]).length;
+  const T=[['merch','👕','Merch'],['sprueche','💬','Sprüche'],['check','✅',`Start ${fertigN}/${alle.length}`]];
+  const istLogo=MK.produkt==='logo';
+  const pMerch=`<div class="card">
+   <label style="margin-top:0">Produkt</label><div class="chips">${M_PRODUKTE.map(([k,l])=>`<button type="button" data-mprod="${k}" class="${MK.produkt===k?'on':''}">${l}</button>`).join('')}</div>
+   ${istLogo?'':`<label>Motiv</label><div class="chips">${[['spruch','💬 Spruch'],['logo','✒️ F&G-Logo'],['figuren','🥊 Rocco & Mila']].map(([k,l])=>`<button type="button" data-mmotiv="${k}" class="${MK.motiv===k?'on':''}">${l}</button>`).join('')}</div>`}
+   ${!istLogo&&MK.motiv!=='logo'?`<label for="msp">Spruch ${MK.motiv==='figuren'?'(optional)':''}</label><input id="msp" maxlength="60" value="${esc(MK.spruch)}" placeholder="z. B. Er kämpft. Sie glänzt." style="font-weight:700">
+   ${SPR&&SPR.length?`<div class="chips" style="margin-top:6px">${SPR.slice(0,8).map((x,n)=>`<button type="button" data-mspr="${n}">${esc(x)}</button>`).join('')}</div>`:''}`:''}
+   ${istLogo?'':`<label>Farbe</label><div class="chips">${[['schwarz','⚫ Schwarz'],['weiss','⚪ Weiß'],['rot','🔴 Blutrot']].map(([k,l])=>`<button type="button" data-mfarbe="${k}" class="${MK.farbe===k?'on':''}">${l}</button>`).join('')}</div>`}
+   <label for="mw">Wunsch (optional)</label><input id="mw" maxlength="400" value="${esc(MK.wunsch)}" placeholder="${istLogo?'z. B. eher schlicht, nur Monogramm, Krone weglassen':'z. B. Druck auf dem Rücken, kleiner Brust-Print vorne'}">
+   <div class="acts"><button class="btn" id="mgo">${istLogo?'✒️ Logo-Entwurf erstellen':'👕 Entwurf erstellen'}</button></div><p class="hint">Ca. 1–2 Minuten. Ein Entwurf zum Anschauen und Abstimmen – für den Druck braucht ihr später die Motiv-Datei in hoher Auflösung.</p></div>`;
+  const pSpr=`<div class="card"><p style="margin:0">Druckbare Sprüche im Ton von Rocco und Mila – antippen, um daraus ein Merch-Teil zu machen.</p>
+   ${SPR&&SPR.length?`<div class="chips" style="margin-top:12px">${SPR.map((x,n)=>`<button type="button" data-mspr="${n}" style="font-weight:700">${esc(x)}</button>`).join('')}</div>`:''}
+   <div class="acts"><button class="btn ${SPR&&SPR.length?'ghost':''}" id="msprgo">💬 ${SPR&&SPR.length?'Neue Sprüche':'Sprüche ausdenken'}</button></div></div>`;
+  const pCheck=`<div class="card"><div style="height:8px;border-radius:4px;background:var(--soft);overflow:hidden"><div style="height:100%;width:${Math.round(fertigN/alle.length*100)}%;background:var(--pet)"></div></div>
+   ${M_CHECK.map(([ph,items])=>`<h3 class="sec" style="margin-top:16px">${esc(ph)}</h3>${items.map(([k,l])=>`<label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:8px 0;${check[k]?'color:var(--mute);text-decoration:line-through':''}"><input type="checkbox" data-mchk="${k}" ${check[k]?'checked':''} style="width:22px;height:22px;flex:none;accent-color:var(--pet)"> ${esc(l)}</label>`).join('')}`).join('')}
+   <p class="hint">Details zu jedem Punkt stehen im Markenplan.</p></div>`;
+  shell(`<section class="hero" style="min-height:190px"><div class="bg" style="background-image:url(/api/figuren-avatar)"></div><div class="in"><small>Die Marke</small><h1>Faust <b>&amp;</b> Glamour</h1><div class="row"><p>Fan-Artikel · Fightwear · Equipment</p><a class="btn ghost sm" href="${PLAN_URL}" target="_blank" rel="noopener">📄 Markenplan</a></div></div></section>
+  <div class="tiles">${T.map(([k,i,l])=>`<button class="tile ${MPANEL===k?'on':''}" data-mpanel="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
+  ${MPANEL?`<div class="panel">${MPANEL==='merch'?pMerch:MPANEL==='sprueche'?pSpr:pCheck}</div>`:''}
+  <p class="err" id="err"></p>
+  ${designs.length?`<h2>Eure Entwürfe</h2><div class="grid3" style="margin:0">${designs.map(d=>`<a href="#/md/${d.id}" style="position:relative;display:block;aspect-ratio:${d.produkt==='logo'?'1/1':'4/5'};background:var(--soft) center/cover no-repeat;${d.has_image?`background-image:url(/api/marke-design/${d.id}?v=${d.version})`:''}">${d.state==='laeuft'?'<span style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.25)"><span class="spin"></span></span>':d.state==='fehler'&&!d.has_image?'<b class="err" style="position:absolute;inset:0;display:grid;place-items:center">!</b>':''}</a>`).join('')}</div><p class="hint">Antippen zum Ansehen, Teilen und Speichern.</p>`:''}`);
+  const $=i=>document.getElementById(i),re=()=>viewMarke();
+  app.querySelectorAll('[data-mpanel]').forEach(b=>b.onclick=()=>{MPANEL=MPANEL===b.dataset.mpanel?'':b.dataset.mpanel;re()});
+  app.querySelectorAll('[data-mprod]').forEach(b=>b.onclick=()=>{MK.produkt=b.dataset.mprod;re()});
+  app.querySelectorAll('[data-mmotiv]').forEach(b=>b.onclick=()=>{MK.motiv=b.dataset.mmotiv;re()});
+  app.querySelectorAll('[data-mfarbe]').forEach(b=>b.onclick=()=>{MK.farbe=b.dataset.mfarbe;re()});
+  app.querySelectorAll('[data-mspr]').forEach(b=>b.onclick=()=>{MK.spruch=SPR[+b.dataset.mspr];MK.motiv=MK.motiv==='logo'?'spruch':MK.motiv;if(MK.produkt==='logo')MK.produkt='shirt';MPANEL='merch';re()});
+  $('msp')&&($('msp').oninput=e=>{MK.spruch=e.target.value});
+  $('mw')&&($('mw').oninput=e=>{MK.wunsch=e.target.value});
+  $('mgo')&&($('mgo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Wird gestartet …';try{await api('/api/marke-designs','POST',MK);MPANEL='';await re();scrollTo(0,document.body.scrollHeight)}catch(x){b.disabled=false;b.textContent='Noch einmal';fehler(x)}});
+  $('msprgo')&&($('msprgo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Claude denkt sich Sprüche aus …';try{SPR=await api('/api/marke-sprueche','POST');re()}catch(x){b.disabled=false;b.textContent='💬 Noch einmal';fehler(x)}});
+  app.querySelectorAll('[data-mchk]').forEach(c=>c.onchange=async()=>{try{await api('/api/marke-check','PUT',{key:c.dataset.mchk,done:c.checked});re()}catch(x){fehler(x)}});
+  if(designs.some(d=>d.state==='laeuft'))timer=setTimeout(function nochmal(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)){timer=setTimeout(nochmal,5000);return}if(location.hash==='#/marke')viewMarke()},5000)}
+async function viewDesign(id){
+  stopPoll();
+  const d=(await api('/api/marke-designs')).find(x=>x.id===id);if(!d){location.hash='#/marke';return}
+  const datei=`/api/marke-design/${d.id}?v=${d.version}`,lauf=d.state==='laeuft',name=(M_PRODUKTE.find(([k])=>k===d.produkt)||[,''])[1];
+  shell(`<a class="back" href="#/marke">‹ Zurück</a><h1 style="font-size:28px!important">${esc(name)}</h1>
+  ${d.has_image?`<img src="${datei}" alt="" style="display:block;width:100%;max-width:440px;margin:0 auto;border-radius:14px">`:''}
+  ${lauf?'<div class="card busy"><span class="spin sm"></span> Entwurf entsteht (ca. 1–2 Minuten) …</div>':''}
+  ${d.note?`<div class="note ${d.state==='fehler'?'bad':''}">${esc(d.note)}</div>`:''}
+  ${d.has_image?`<div class="acts" style="justify-content:center"><button class="btn" data-teilen="${datei}" data-name="faust-glamour-${d.produkt}-${d.id}.jpg">📤 Teilen / Speichern</button>${d.produkt==='logo'?'<button class="btn ghost" id="appsym">📱 Als App-Symbol</button>':''}</div>`:''}
+  <p class="small muted" style="text-align:center">${esc([d.spruch&&`„${d.spruch}“`,d.motiv==='figuren'&&'Rocco & Mila',d.wunsch].filter(Boolean).join(' · '))}</p>
+  <div class="acts" style="margin-top:20px">${!lauf?'<button class="btn ghost sm" id="neu">↻ Neu erstellen</button>':''}<button class="btn warn sm" id="del">Löschen</button></div><p class="err" id="err"></p>`);
+  const $=i=>document.getElementById(i);bindTeilen();
+  $('appsym')&&($('appsym').onclick=async e=>{e.target.disabled=true;try{await alsAppSymbol(datei);e.target.textContent='✓ App-Symbol'}catch(x){e.target.disabled=false;fehler(x)}});
+  $('neu')&&($('neu').onclick=async e=>{e.target.disabled=true;try{await api(`/api/marke-designs/${id}/neu`,'POST');viewDesign(id)}catch(x){e.target.disabled=false;fehler(x)}});
+  $('del').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich löschen?';return}try{await api(`/api/marke-designs/${id}`,'DELETE');location.hash='#/marke'}catch(x){fehler(x)}};
+  if(lauf)timer=setTimeout(()=>{if(location.hash===`#/md/${id}`)viewDesign(id)},5000)}
+async function route(){const h=location.hash,m=h.match(/^#\/f\/(\d+)/),c=h.match(/^#\/([vb])\/(\d+)/);try{if(m)await viewFigur(+m[1]);else if(c)await viewInhalt(c[1],+c[2]);else if(h==='#/neu')await viewNeu();else if(h==='#/marke')await viewMarke();else if(/^#\/md\/\d+/.test(h))await viewDesign(+h.split('/')[2]);else await viewListe();scrollTo(0,0)}catch(x){shell(`<p class="err">${esc(x.message)}</p><a class="btn ghost" href="#/">Zur Übersicht</a>`)}}
 document.getElementById('dclose').onclick=()=>document.getElementById('dlg').close();
 (async()=>{try{me=await api('/api/me')}catch(e){return}addEventListener('hashchange',route);route()})();
 addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.btn,.tile,.chips button');if(!b||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const s=document.createElement('span');s.className='tapsplat';s.style.left=e.clientX+'px';s.style.top=e.clientY+'px';document.body.appendChild(s);setTimeout(()=>s.remove(),600)});
