@@ -77,6 +77,9 @@ function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DAT
     version INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   db.prepare(`UPDATE figur_videos SET state = 'fehler', note = 'Unterbrochen (Server-Neustart). Bitte neu starten.' WHERE state IN ('warten','laeuft')`).run();
+  try { db.exec('ALTER TABLE figur_videos ADD COLUMN gruppe INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
+  try { db.exec("ALTER TABLE figur_videos ADD COLUMN titel TEXT NOT NULL DEFAULT ''"); } catch { /* existiert schon */ }
+  try { db.exec('ALTER TABLE figur_videos ADD COLUMN dauer INTEGER NOT NULL DEFAULT 30'); } catch { /* existiert schon */ }
   const DIR = path.join(DATA_DIR, 'figuren');
   fs.mkdirSync(DIR, { recursive: true });
   db.prepare(`UPDATE figuren SET state = 'fehler', note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE state = 'laeuft'`).run();
@@ -308,12 +311,14 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
     return ffmpeg([...files.flatMap(x => ['-i', x]), '-filter_complex', `${v};${files.map((_, k) => `[v${k}][a${k}]`).join('')}concat=n=${n}:v=1:a=1[vv][aa];[vv]${label}[vo]`, '-map', '[vo]', '-map', '[aa]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', outFile]);
   }
 
-  const DIALOG_TOOL = { name: 'dialog', description: 'Das Video-Skript speichern.', input_schema: { type: 'object', required: ['zeilen', 'caption', 'hashtags'], properties: {
-    zeilen: { type: 'array', minItems: 2, maxItems: 10, items: { type: 'object', required: ['wer', 'text'], properties: {
+  const DIALOG_TOOL = { name: 'dialog', description: 'Drei Video-Skripte speichern.', input_schema: { type: 'object', required: ['skripte'], properties: {
+   skripte: { type: 'array', minItems: 3, maxItems: 3, description: 'Drei deutlich verschiedene Skripte (anderer Ansatz, anderer Hook, anderer Witz)', items: { type: 'object', required: ['titel', 'zeilen', 'caption', 'hashtags'], properties: {
+    titel: { type: 'string', description: 'Kurz, worum es in dieser Variante geht (z. B. „Mila verhört Rocco“)' },
+    zeilen: { type: 'array', minItems: 2, maxItems: 14, items: { type: 'object', required: ['wer', 'text'], properties: {
       wer: { type: 'string', description: 'Genau der Name einer der Figuren' },
       text: { type: 'string', description: 'Was sie sagt: gesprochene, lockere deutsche Umgangssprache, kurze Sätze, keine Emojis, Zahlen ausgeschrieben, höchstens 30 Wörter pro Zeile' } } } },
     caption: { type: 'string', description: 'Instagram/TikTok-Bildunterschrift auf Deutsch, 1–2 Sätze, lädt zum Kommentieren ein' },
-    hashtags: { type: 'array', items: { type: 'string' } } } } };
+    hashtags: { type: 'array', items: { type: 'string' } } } } } } } };
   const ARTEN = {
     vorstellung: 'VORSTELLUNGS-REEL: Die Figuren stellen sich und den Kanal vor – wer sie sind, was man hier bekommt (Kampfsport, Fitness, Mythen, Rekorde), wie sie ticken. Eine Zeile sagt offen und mit Humor, dass sie KI-Figuren sind (z. B. „Ja, wir sind KI – aber das Training ist echt.“). Endet mit einer Frage an die Zuschauer, worüber sie zuerst reden sollen.',
     mythos: 'MYTHOS-CHECK: Eine Figur bringt einen verbreiteten Fitness- oder Kampfsport-Mythos, die andere klärt auf – nur mit gesichertem Wissen, keine Heilversprechen, keine Diät-Zahlen für jedermann.',
@@ -400,19 +405,26 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
   route('POST', '/api/figuren-videos', async (req, res, u) => {
     needUser(u); needKeys();
     const b = await readJson(req), ids = arr(b.ids).map(Number).filter(Boolean).slice(0, 3), art = ARTEN[b.art] ? b.art : 'vorstellung', thema = str(b.thema, 400);
+    const dauer = [10, 15, 20, 30, 45].includes(Number(b.dauer)) ? Number(b.dauer) : 30, woerter = Math.round(dauer * 2.5);
     if (!ids.length) throw new HttpError(400, 'Bitte mindestens eine Figur auswählen.');
     const figs = ids.map(getF), namen = figs.map(f => parse(f.profil_json, {}).name || f.name);
     const info = figs.map(f => { const pr = parse(f.profil_json, {}); return `${pr.name || f.name}: ${pr.kurz || ''} Persönlichkeit: ${pr.persoenlichkeit || ''} Spruch: „${pr.catchphrase || ''}“`; }).join('\n');
     const alt = db.prepare(`SELECT thema, zeilen_json FROM figur_videos ORDER BY id DESC LIMIT 15`).all().map(r => r.thema || (parse(r.zeilen_json, [])[0]?.text || '').slice(0, 60)).filter(Boolean);
-    const i = await askToolHttp(aiConfig(), `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren eines Kampfsport- und Fitness-Kanals. Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen). Insgesamt 60–90 Wörter (ca. 25–35 Sekunden), Zeilen abwechselnd, jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt. Keine Heilversprechen, keine erfundenen Fakten. Speichere mit „dialog“.`,
-      `Figuren:\n${info}\n${ARTEN[art]}\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`, DIALOG_TOOL, 3000);
-    const zeilen = arr(i.zeilen).map(z => { const n = namen.findIndex(x => x.toLowerCase() === String(z.wer || '').toLowerCase().trim()); return { wer: ids[n >= 0 ? n : 0], text: s(z.text, 300) }; }).filter(z => z.text).slice(0, 10);
-    if (!zeilen.length) throw new HttpError(502, 'Die KI hat keinen Dialog geschrieben. Bitte noch einmal versuchen.');
-    let tags = arr(i.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
-    for (const must of ['#KIgeneriert', '#AIcharacters']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
-    const r = db.prepare(`INSERT INTO figur_videos (figur_ids, art, thema, zeilen_json, caption, hashtags, state, version) VALUES (?, ?, ?, ?, ?, ?, 'vorschlag', ?)`)
-      .run(JSON.stringify(ids), art, thema, JSON.stringify(zeilen), s(i.caption, 600), JSON.stringify(tags), Math.floor(Date.now() / 1000));
-    return vOut(getV(Number(r.lastInsertRowid)));
+    const i = await askToolHttp(aiConfig(), `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren eines Kampfsport- und Fitness-Kanals. Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen). Halte die vorgegebene Länge genau ein. Zeilen abwechselnd, jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`,
+      `Figuren:\n${info}\n${ARTEN[art]}\nLÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(2, Math.min(12, Math.round(dauer / 5)))} Zeilen (±1).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`, DIALOG_TOOL, 3000);
+    const gruppe = Date.now(), neu = [];
+    db.prepare(`DELETE FROM figur_videos WHERE state = 'vorschlag'`).run();
+    for (const sk of arr(i.skripte).slice(0, 3)) {
+      const zeilen = arr(sk.zeilen).map(z => { const n = namen.findIndex(x => x.toLowerCase() === String(z.wer || '').toLowerCase().trim()); return { wer: ids[n >= 0 ? n : 0], text: s(z.text, 300) }; }).filter(z => z.text).slice(0, 14);
+      if (!zeilen.length) continue;
+      let tags = arr(sk.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
+      for (const must of ['#KIgeneriert', '#AIcharacters']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
+      const r = db.prepare(`INSERT INTO figur_videos (figur_ids, art, thema, zeilen_json, caption, hashtags, state, version, gruppe, titel, dauer) VALUES (?, ?, ?, ?, ?, ?, 'vorschlag', ?, ?, ?, ?)`)
+        .run(JSON.stringify(ids), art, thema, JSON.stringify(zeilen), s(sk.caption, 600), JSON.stringify(tags), Math.floor(Date.now() / 1000), gruppe, s(sk.titel, 120), dauer);
+      neu.push(Number(r.lastInsertRowid));
+    }
+    if (!neu.length) throw new HttpError(502, 'Die KI hat keinen Dialog geschrieben. Bitte noch einmal versuchen.');
+    return neu.map(id => vOut(getV(id)));
   });
   route('PUT', '/api/figuren-videos/:id', async (req, res, u, p) => {
     needUser(u);
@@ -428,6 +440,7 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
     if (v.state === 'laeuft' || videoBusy.has(v.id)) throw new HttpError(409, 'Das Video entsteht gerade schon.');
     for (const i of parse(v.figur_ids, [])) { const f = getF(i); if (!stOf(f).voiceId) throw new HttpError(409, `${parse(f.profil_json, {}).name || f.name} hat noch keine Stimme. Bitte zuerst bei der Figur eine Stimme wählen.`); }
     db.prepare(`UPDATE figur_videos SET state = 'warten', note = '' WHERE id = ?`).run(v.id);
+    if (v.state === 'vorschlag' && v.gruppe) db.prepare(`DELETE FROM figur_videos WHERE gruppe = ? AND state = 'vorschlag' AND id <> ?`).run(v.gruppe, v.id);
     videoMachen(v.id);
     return vOut(getV(v.id));
   });

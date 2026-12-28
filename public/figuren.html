@@ -258,23 +258,27 @@ function teamBilder(list,bilder){const fertig=list.filter(f=>f.has_image);if(!fe
   ${bilder.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px">${bilder.map(b=>`<div class="vk" style="padding:0;overflow:hidden;gap:0">
    ${b.has_image?`<a href="/api/figur-team-bild/${b.id}?v=${b.version}" target="_blank" rel="noopener" style="display:block;aspect-ratio:${b.format.replace(':','/')};background:var(--soft) center/cover url(/api/figur-team-bild/${b.id}?v=${b.version})" aria-label="Bild groß öffnen"></a>`:`<div style="aspect-ratio:${b.format.replace(':','/')};display:grid;place-items:center;background:var(--soft)">${b.state==='laeuft'?'<span class="spin"></span>':'<b class="err">!</b>'}</div>`}
    <div style="padding:8px 10px">${b.note?`<p class="small err" style="margin:0 0 6px">${esc(b.note)}</p>`:''}<p class="small muted" style="margin:0 0 6px">${esc(b.wunsch||'Standard-Szene')}</p><div class="acts" style="margin:0;gap:6px">${b.state!=='laeuft'?`<button class="btn ghost sm" data-tbneu="${b.id}">↻ Neu</button>`:''}<button class="btn warn sm" data-tbdel="${b.id}">Löschen</button></div></div></div>`).join('')}</div><p class="hint">Antippen öffnet das Bild groß – dort lange drücken zum Speichern.</p>`:''}`}
-let VD={ids:null,art:'vorstellung',thema:''};
+let VD={ids:null,art:'vorstellung',thema:'',dauer:20};
+const preis=sek=>(Math.round((sek*0.115+sek*0.004)*20)/20).toFixed(2).replace('.',',');
+const sekVon=z=>Math.max(3,Math.round(z.reduce((n,x)=>n+x.text.split(/\s+/).filter(Boolean).length,0)/2.5));
 const VD_ARTEN=[['vorstellung','👋 Vorstellung'],['mythos','❓ Mythos-Check'],['rekord','🏆 Rekord-Story'],['frei','💬 Freies Thema']];
 function duoVideos(list,videos){const fertig=list.filter(f=>f.has_image);if(!fertig.length)return '';
   if(!VD.ids)VD.ids=fertig.slice(0,2).map(f=>f.id);
   const name=i=>{const f=list.find(x=>x.id===i);return f?(f.profil.name||f.name):'?'};
   const ohne=VD.ids.map(i=>list.find(f=>f.id===i)).filter(f=>f&&!f.stimme.hat);
-  const vor=videos.filter(v=>v.state==='vorschlag'),rest=videos.filter(v=>v.state!=='vorschlag');
+  const vor=videos.filter(v=>v.state==='vorschlag').sort((a,b)=>a.id-b.id),rest=videos.filter(v=>v.state!=='vorschlag');
   return `<h2>🎬 Duo-Videos</h2><div class="card"><p style="margin:0">Die Figuren sprechen miteinander – Claude schreibt den Dialog, jede Zeile wird lippensynchron gesprochen, alles im schwarz-roten Studio.</p>
   <label>Wer spricht?</label><div class="chips">${fertig.map(f=>`<button type="button" data-vdf="${f.id}" class="${VD.ids.includes(f.id)?'on':''}">${esc(f.profil.name||f.name)}${f.stimme.hat?' 🎙':''}</button>`).join('')}</div>
   ${ohne.length?`<div class="note bad">${ohne.map(f=>`<b>${esc(f.profil.name||f.name)}</b> braucht noch eine Stimme – <a href="#/f/${f.id}">jetzt wählen →</a>`).join('<br>')}</div>`:''}
   <label>Art des Videos</label><div class="chips">${VD_ARTEN.map(([k,l])=>`<button type="button" data-vdart="${k}" class="${VD.art===k?'on':''}">${l}</button>`).join('')}</div>
   <label for="vdt">Thema / Wunsch ${VD.art==='vorstellung'?'(optional)':''}</label><input id="vdt" maxlength="400" value="${esc(VD.thema)}" placeholder="${VD.art==='mythos'?'z. B. Muss man nach dem Training sofort Protein essen?':VD.art==='rekord'?'z. B. der schwerste Kreuzheber-Rekord':'z. B. kurz und witzig, Mila zieht Rocco auf'}">
-  <div class="acts"><button class="btn" id="vdgo">✍️ Dialog schreiben</button></div><p class="hint">Erst kommt das Skript – du kannst jede Zeile ändern, bevor das Video entsteht. Video: ca. 25–35 Sek., ca. 3–4 $, Dauer ca. 10–20 Min.</p></div>
-  ${vor.map(v=>`<div class="vk" style="margin-top:12px"><p class="vk-o" style="margin:0"><b>✍️ Skript</b> · ${esc((VD_ARTEN.find(a=>a[0]===v.art)||[])[1]||'')}${v.thema?' · '+esc(v.thema):''}</p>
+  <label>Länge</label><div class="chips">${[10,15,20,30,45].map(d=>`<button type="button" data-vddauer="${d}" class="${VD.dauer===d?'on':''}">${d} Sek. · ca. ${preis(d)} $</button>`).join('')}</div>
+  <div class="acts"><button class="btn" id="vdgo">✍️ 3 Vorschläge schreiben</button></div><p class="hint">Du bekommst 3 verschiedene Skripte und wählst eins – jede Zeile kannst du noch ändern. Kosten: ca. 0,12 $ pro Sekunde Video (Stimme + Bewegung). Beim allerersten Video kommen einmalig ca. 0,10 $ pro Figur fürs Sprech-Bild dazu. Dauer ca. 10–20 Min.</p></div>
+  ${vor.length?`<h3 class="sec">✍️ Wähle ein Skript</h3>`:''}
+  ${vor.map((v,n)=>`<div class="vk" style="margin-top:12px"><p class="vk-o" style="margin:0"><b>${n+1}. ${esc(v.titel||'Skript')}</b></p><p class="small muted" style="margin:0" data-vkost="${v.id}">ca. ${sekVon(v.zeilen)} Sek. · ca. ${preis(sekVon(v.zeilen))} $</p>
    ${v.zeilen.map((z,k)=>`<div style="display:flex;gap:6px;align-items:flex-start;margin-top:6px"><select data-vzw="${v.id}:${k}" style="width:auto;padding:6px 8px;font-size:14px">${v.figuren.map(i=>`<option value="${i}" ${i===z.wer?'selected':''}>${esc(name(i))}</option>`).join('')}</select><textarea data-vzt="${v.id}:${k}" style="min-height:64px;font-size:15px">${esc(z.text)}</textarea></div>`).join('')}
    <p class="small" style="margin:8px 0 0">✍️ ${esc(v.caption)} <span class="muted">${esc(v.hashtags.join(' '))}</span></p>
-   <div class="acts" style="margin:8px 0 0"><button class="btn sm" data-vstart="${v.id}">🎬 Video erstellen</button><button class="btn ghost sm" data-vdel="${v.id}">Verwerfen</button></div></div>`).join('')}
+   <div class="acts" style="margin:8px 0 0"><button class="btn sm" data-vstart="${v.id}">🎬 Dieses Video erstellen</button></div></div>`).join('')}
   ${rest.length?`<h3 class="sec">Eure Videos</h3>${rest.map(v=>`<div class="vk" style="margin-bottom:10px">
    ${v.has_video?`<video controls playsinline preload="metadata" src="/api/figur-video/${v.id}?v=${v.version}" style="width:100%;max-width:320px;border-radius:10px;background:#000;aspect-ratio:9/16"></video>`:''}
    ${v.state==='warten'||v.state==='laeuft'?'<div class="busy"><span class="spin sm"></span> Video entsteht – Stimmen, Szenen, Schnitt (ca. 10–20 Minuten). Du kannst die Seite schließen.</div>':''}
@@ -300,7 +304,9 @@ async function viewListe(){
   const vdt=document.getElementById('vdt');vdt&&(vdt.oninput=()=>{VD.thema=vdt.value});
   app.querySelectorAll('[data-vdf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.vdf;VD.ids=VD.ids.includes(i)?VD.ids.filter(x=>x!==i):[...VD.ids,i].slice(-3);viewListe()});
   app.querySelectorAll('[data-vdart]').forEach(b=>b.onclick=()=>{VD.art=b.dataset.vdart;viewListe()});
-  const vdgo=document.getElementById('vdgo');vdgo&&(vdgo.onclick=async()=>{vdgo.disabled=true;vdgo.textContent='Claude schreibt …';try{await api('/api/figuren-videos','POST',{ids:VD.ids,art:VD.art,thema:vdt.value.trim()});viewListe()}catch(x){vdgo.disabled=false;vdgo.textContent='✍️ Dialog schreiben';fehler(x)}});
+  app.querySelectorAll('[data-vddauer]').forEach(b=>b.onclick=()=>{VD.dauer=+b.dataset.vddauer;viewListe()});
+  app.querySelectorAll('[data-vzt]').forEach(t=>t.addEventListener('input',()=>{const id=t.dataset.vzt.split(':')[0],k=app.querySelector(`[data-vkost="${id}"]`);if(k){const z=[];app.querySelectorAll(`[data-vzt^="${id}:"]`).forEach(x=>z.push({text:x.value}));const sek=sekVon(z);k.textContent=`ca. ${sek} Sek. · ca. ${preis(sek)} $`}}));
+  const vdgo=document.getElementById('vdgo');vdgo&&(vdgo.onclick=async()=>{vdgo.disabled=true;vdgo.textContent='Claude schreibt 3 Skripte …';try{await api('/api/figuren-videos','POST',{ids:VD.ids,art:VD.art,thema:vdt.value.trim(),dauer:VD.dauer});viewListe()}catch(x){vdgo.disabled=false;vdgo.textContent='✍️ 3 Vorschläge schreiben';fehler(x)}});
   const zeilenVon=id=>{const z=[];app.querySelectorAll(`[data-vzt^="${id}:"]`).forEach(t=>{const k=t.dataset.vzt.split(':')[1],w=app.querySelector(`[data-vzw="${id}:${k}"]`);z.push({wer:+w.value,text:t.value.trim()})});return z};
   app.querySelectorAll('[data-vstart]').forEach(b=>b.onclick=async()=>{const id=b.dataset.vstart;b.disabled=true;b.textContent='Startet …';try{await api(`/api/figuren-videos/${id}`,'PUT',{zeilen:zeilenVon(id)});await api(`/api/figuren-videos/${id}/start`,'POST');viewListe()}catch(x){b.disabled=false;b.textContent='🎬 Video erstellen';fehler(x)}});
   app.querySelectorAll('[data-vneu]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api(`/api/figuren-videos/${b.dataset.vneu}/start`,'POST');viewListe()}catch(x){b.disabled=false;fehler(x)}});
