@@ -86,7 +86,7 @@ function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DAT
   const blattPrompt = (pr, extra) => `Character design sheet of ONE original character, on a clean light neutral background, landscape format.
 Style: ${pr.stil_en}
 The character: ${pr.look_en}
-Layout: large full-body front view in the centre-left; a full-body side view and a full-body back view to the right; a row of 4 small head close-ups along the bottom with different expressions (happy, surprised, grumpy, laughing). Every view shows exactly the same character with identical proportions, colours, clothes and accessories. Even, soft studio lighting. Clean, professional, high detail.
+Layout: large full-body front view in the centre-left; a full-body side view and a full-body back view to the right; a row of 4 small head close-ups along the bottom with 4 CLEARLY DIFFERENT, lively, animated expressions: a big open-mouthed laugh, a warm friendly smile, a cheeky grin with a wink, and a funny over-the-top surprised face – each face must look clearly different, never four times the same look. Every view shows exactly the same character with identical proportions, colours, clothes and accessories. Even, soft studio lighting. Clean, professional, high detail.
 It is an original design and must not resemble any existing character, mascot or brand. No text, no labels, no logos, no watermark.${extra ? `\n${extra}` : ''}`;
 
   const PRUEF_TOOL = { name: 'pruefung', description: 'Ergebnis der Prüfung.', input_schema: { type: 'object', required: ['passt', 'aehnlich', 'fehler'], properties: {
@@ -150,7 +150,7 @@ It is an original design and must not resemble any existing character, mascot or
       const i = await askTool(cfg, `Du änderst eine bestehende Figur genau nach Wunsch und lässt alles andere unverändert. ${ORIGINAL} Speichere mit „anpassen“.`,
         `Aktuelle Beschreibung: ${pr.look_en}\nStil: ${pr.stil_en}\nName: ${pr.name}\nWunsch: ${wunsch}`, ANPASSEN_TOOL, 4000);
       const neu = { ...pr, look_en: s(i.look_en, 3000) || pr.look_en, ...(s(i.name, 60) ? { name: s(i.name, 60) } : {}) };
-      const extra = alt ? `Input image 1 is the current character sheet: keep EVERYTHING identical (style, proportions, face, colours, layout) and change ONLY this: ${s(i.aenderung_en, 600) || wunsch}` : '';
+      const extra = alt ? `Input image 1 is the current character sheet: keep EVERYTHING identical (style, proportions, face, colours, layout; the 4 expression close-ups stay 4 clearly different, lively expressions) and change ONLY this: ${s(i.aenderung_en, 600) || wunsch}` : '';
       const best = await blattMachen(cfg, neu, alt ? [alt] : [], extra);
       db.prepare(`UPDATE figuren SET name = ?, profil_json = ? WHERE id = ?`).run(neu.name, JSON.stringify(neu), id);
       const g = getF(id); g._altNotiz = `vor: ${s(i.aenderung_de, 80) || s(wunsch, 80)}`;
