@@ -167,7 +167,7 @@ h3.sec{font-size:16px;margin:18px 0 8px}
 .legal{border-left:3px solid var(--pet);background:var(--petbg);border-radius:0 12px 12px 0;padding:10px 14px;font-size:14px;margin:0 0 16px}
 .seg.s4{grid-template-columns:repeat(4,1fr)}.seg.s4 a{font-size:13px;padding:8px 2px;white-space:nowrap}
 </style>
-<link rel="stylesheet" href="/ui.css?v=19">
+<link rel="stylesheet" href="/ui.css?v=20">
 </head>
 <body>
 <div class="wrap" id="app"><p class="muted">Lädt …</p></div>
@@ -197,7 +197,7 @@ function shell(inner){
   const aktiv=/\/singen/.test(location.hash)?'s':'i';
   const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k===aktiv?'on':''}">${k==='f'?`<img class="duoav" src="/api/figuren-avatar" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{innerHTML:IC.f}))">`:IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
-  app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html">${IC.logo}<span>Faust &amp; Glamour<small>KI-Studio</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div>`}
+  app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html">${IC.logo}<span>Faust &amp; Glamour<small>KI-Studio</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div><div class="splats" aria-hidden="true"><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="s5"></i></div>`}
 const refImg=p=>`/api/persona-ref/${p.id}?v=${p.ref_version}`;
 const postImg=q=>`/api/persona-post-images/${q.id}?v=${q.version}`;
 const LEGAL=`<div class="legal"><b>Kennzeichnung ist Pflicht.</b> Realistische KI-Bilder von Menschen müssen als KI erkennbar sein (EU AI Act, Instagram-Regeln). Die App setzt beim Speichern automatisch ein dezentes „KI-generiert“ unten rechts ins Bild, die Bio enthält „KI-generiert“. Beim Posten zusätzlich bei Instagram „KI-Info“ einschalten.</div>`;
@@ -679,6 +679,7 @@ async function route(){
   try{if(m)await viewPersona(+m[1]);else{cur=null;await viewList()}}
   catch(x){shell(`<p class="err">${esc(x.message)}</p><a class="btn ghost" href="#/">Zur Übersicht</a>`)}}
 (async()=>{try{me=await api('/api/me')}catch(e){return}addEventListener('hashchange',route);route()})();
+addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.btn,.tile,.chips button');if(!b||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const s=document.createElement('span');s.className='tapsplat';s.style.left=e.clientX+'px';s.style.top=e.clientY+'px';document.body.appendChild(s);setTimeout(()=>s.remove(),600)});
 </script>
 </body>
 </html>

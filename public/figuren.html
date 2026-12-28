@@ -167,7 +167,7 @@ h3.sec{font-size:16px;margin:18px 0 8px}
 .legal{border-left:3px solid var(--pet);background:var(--petbg);border-radius:0 12px 12px 0;padding:10px 14px;font-size:14px;margin:0 0 16px}
 .seg.s4{grid-template-columns:repeat(4,1fr)}.seg.s4 a{font-size:13px;padding:8px 2px;white-space:nowrap}
 </style>
-<link rel="stylesheet" href="/ui.css?v=19">
+<link rel="stylesheet" href="/ui.css?v=20">
 </head>
 <body>
 <div class="wrap" id="app"><p class="muted">Lädt …</p></div>
@@ -197,7 +197,7 @@ function shell(inner){
   const tabs=[['f','/figuren.html','Faust & Glamour'],['k','/#/konto','Konto']];
   const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k==='f'?'on':''}">${k==='f'?`<img class="duoav" src="/api/figuren-avatar" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{innerHTML:IC.f}))">`:IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
-  app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html">${IC.logo}<span>Faust &amp; Glamour<small>KI-Studio</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div>`}
+  app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html">${IC.logo}<span>Faust &amp; Glamour<small>KI-Studio</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div><div class="splats" aria-hidden="true"><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="s5"></i></div>`}
 const img=f=>`/api/figur-bild/${f.id}?v=${f.version}`;
 const stopPoll=()=>{clearTimeout(timer);timer=null};
 // Baukasten: Felder mit Vorschlägen zum Antippen
@@ -345,8 +345,8 @@ async function viewListe(){
   const schreibt=videos.filter(v=>v.state==='schreibt'||v.state==='schreibfehler');
   const inhalte=[...videos.filter(v=>!['vorschlag','schreibt','schreibfehler'].includes(v.state)).map(v=>({...v,typ:'v'})),...bilder.map(b=>({...b,state:b.state,typ:'b'}))].sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||'')||b.id-a.id);
   const T=[['video','🎬','Video'],['bild','🖼️','Bild'],['stimme','🎙','Stimmen']];
-  shell(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0">Figuren</h1><a class="btn ghost sm" href="#/neu">＋ Neue Figur</a></div>
-  ${list.length?`<div class="strip" style="margin:14px 0">${list.map(f=>`<a href="#/f/${f.id}" style="flex:none;width:140px;text-decoration:none;color:inherit"><div style="aspect-ratio:3/2;border-radius:12px;background:var(--soft) center/cover no-repeat;${f.has_image?`background-image:url(${img(f)})`:''};display:grid;place-items:center">${f.state==='laeuft'?'<span class="spin"></span>':''}</div><b style="display:block;font-size:14.5px;margin-top:4px">${esc(f.profil.name||f.name)}${f.stimme.hat?' 🎙':''}</b></a>`).join('')}</div>`:`<div class="card" style="margin-top:14px"><p style="margin:0">Noch keine Figuren.</p><div class="acts"><a class="btn" href="#/neu">＋ Erste Figur erstellen</a></div></div>`}
+  shell(`<section class="hero"><div class="bg" style="background-image:url(/api/figuren-avatar)"></div><div class="in"><small>KI-Studio · MMA · Fitness</small><h1>Faust <b>&amp;</b> Glamour</h1><div class="row"><p>Er kämpft. Sie glänzt. 🥊✨</p><a class="btn ghost sm" href="#/neu">＋ Neue Figur</a></div></div></section>
+  ${list.length?`<div class="strip" style="margin:0 0 16px;gap:10px">${list.map(f=>`<a href="#/f/${f.id}" class="teamk" style="flex:none;width:150px;aspect-ratio:3/2;text-decoration:none;background:#fff center/cover no-repeat;${f.has_image?`background-image:url(${img(f)})`:''};display:grid;place-items:center">${f.state==='laeuft'?'<span class="spin"></span>':''}<b>${esc((f.profil.name||f.name).split(' ')[0])}${f.stimme.hat?' 🎙':''}</b></a>`).join('')}</div>`:`<div class="card" style="margin-top:14px"><p style="margin:0">Noch keine Figuren.</p><div class="acts"><a class="btn" href="#/neu">＋ Erste Figur erstellen</a></div></div>`}
   ${vorschlaege(list,vor,schreibt)}
   ${fertig.length?`<div class="tiles">${T.map(([k,i,l])=>`<button class="tile ${PANEL===k?'on':''}" data-panel="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
   <button class="tile ${PANEL==='radar'?'on':''}" data-panel="radar" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 10px;margin:0 0 12px"><span style="margin:0">📰</span>MMA-Radar · News &amp; Highlights</button>
@@ -467,6 +467,7 @@ async function viewFigur(id,umbau){
 async function route(){const h=location.hash,m=h.match(/^#\/f\/(\d+)/),c=h.match(/^#\/([vb])\/(\d+)/);try{if(m)await viewFigur(+m[1]);else if(c)await viewInhalt(c[1],+c[2]);else if(h==='#/neu')await viewNeu();else await viewListe();scrollTo(0,0)}catch(x){shell(`<p class="err">${esc(x.message)}</p><a class="btn ghost" href="#/">Zur Übersicht</a>`)}}
 document.getElementById('dclose').onclick=()=>document.getElementById('dlg').close();
 (async()=>{try{me=await api('/api/me')}catch(e){return}addEventListener('hashchange',route);route()})();
+addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.btn,.tile,.chips button');if(!b||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const s=document.createElement('span');s.className='tapsplat';s.style.left=e.clientX+'px';s.style.top=e.clientY+'px';document.body.appendChild(s);setTimeout(()=>s.remove(),600)});
 </script>
 </body>
 </html>

@@ -97,7 +97,7 @@ details.more summary{cursor:pointer;font-weight:600;color:var(--pet);min-height:
 .login h1{margin-bottom:6px}
 .muted{color:var(--mute)}
 </style>
-<link rel="stylesheet" href="/ui.css?v=19">
+<link rel="stylesheet" href="/ui.css?v=20">
 </head>
 <body>
 <div class="wrap" id="app"><p class="muted">Lädt …</p></div>
@@ -127,7 +127,7 @@ function shell(active,inner){
   const tabs=[['f','/figuren.html','Faust & Glamour'],['k','#/konto','Konto']];
   const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${(['t','a'].includes(active)?'k':active)===k?'on':''}">${k==='f'?`<img class="duoav" src="/api/figuren-avatar" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{innerHTML:IC.f}))">`:IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
-  app.innerHTML=`<header class="appbar">${logoH}<nav class="topnav2">${links()}</nav></header>${inner}<p class="muted" style="font-size:12.5px;margin-top:36px;text-align:center">Version ${esc(me.version||'?')}</p><nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div>`}
+  app.innerHTML=`<header class="appbar">${logoH}<nav class="topnav2">${links()}</nav></header>${inner}<p class="muted" style="font-size:12.5px;margin-top:36px;text-align:center">Version ${esc(me.version||'?')}</p><nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div><div class="splats" aria-hidden="true"><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="s5"></i></div>`}
 function showLogin(){
   document.body.classList.remove('hastabs');app.innerHTML=`<div class="loginwrap"><div class="login" style="margin:0;width:100%">${logoH}<h1>Anmelden</h1><p class="muted">Nur für Mitarbeiter.</p>
   <form class="card" id="f"><label for="em">E-Mail</label><input id="em" type="email" autocomplete="username" autocapitalize="off" required>
@@ -216,6 +216,7 @@ async function route(){
   catch(e){if(me)shell('k',`<p class="err">${esc(e.message)}</p><a class="btn line" href="/figuren.html">Zur Übersicht</a>`)}}
 addEventListener('hashchange',route);route();
 }
+addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.btn,.tile,.chips button');if(!b||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const s=document.createElement('span');s.className='tapsplat';s.style.left=e.clientX+'px';s.style.top=e.clientY+'px';document.body.appendChild(s);setTimeout(()=>s.remove(),600)});
 </script>
 </body>
 </html>
