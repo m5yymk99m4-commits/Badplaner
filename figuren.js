@@ -303,10 +303,10 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
 
   const FONTS = ['/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/ttf-dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'];
   const ffmpeg = args => new Promise(resolve => { const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', ...args]); let err = ''; ff.stderr.on('data', d => { err += d; }); ff.on('error', () => resolve(false)); ff.on('close', code => { if (code !== 0) console.warn('ffmpeg:', err.slice(0, 300)); resolve(code === 0); }); });
-  // Clips (mit Ton) aneinanderhängen, auf 720×1280, und das KI-Label einbrennen
+  // Clips (mit Ton) aneinanderhängen, auf 720×1280. Kein eingebranntes KI-Label: die Figuren sind eindeutig animiert/gezeichnet
+  // (Instagram verlangt die Kennzeichnung nur für realistische KI-Inhalte); offen als KI-Figuren ausgewiesen wird in Bio und Text.
   async function clipsZuVideo(files, outFile) {
-    const font = FONTS.find(f => fs.existsSync(f));
-    const label = `drawtext=${font ? `fontfile=${font}:` : ''}text='KI-generiert':fontsize=h*0.019:fontcolor=white@0.9:box=1:boxcolor=black@0.32:boxborderw=8:x=w-tw-28:y=h-th-28`;
+    const label = 'null';
     const n = files.length, v = files.map((_, k) => `[${k}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30[v${k}];[${k}:a]aresample=44100,aformat=channel_layouts=stereo[a${k}]`).join(';');
     return ffmpeg([...files.flatMap(x => ['-i', x]), '-filter_complex', `${v};${files.map((_, k) => `[v${k}][a${k}]`).join('')}concat=n=${n}:v=1:a=1[vv][aa];[vv]${label}[vo]`, '-map', '[vo]', '-map', '[aa]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', outFile]);
   }
@@ -418,7 +418,7 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
       const zeilen = arr(sk.zeilen).map(z => { const n = namen.findIndex(x => x.toLowerCase() === String(z.wer || '').toLowerCase().trim()); return { wer: ids[n >= 0 ? n : 0], text: s(z.text, 300) }; }).filter(z => z.text).slice(0, 14);
       if (!zeilen.length) continue;
       let tags = arr(sk.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
-      for (const must of ['#KIgeneriert', '#AIcharacters']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
+      for (const must of ['#KIfiguren']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
       const r = db.prepare(`INSERT INTO figur_videos (figur_ids, art, thema, zeilen_json, caption, hashtags, state, version, gruppe, titel, dauer) VALUES (?, ?, ?, ?, ?, ?, 'vorschlag', ?, ?, ?, ?)`)
         .run(JSON.stringify(ids), art, thema, JSON.stringify(zeilen), s(sk.caption, 600), JSON.stringify(tags), Math.floor(Date.now() / 1000), gruppe, s(sk.titel, 120), dauer);
       neu.push(Number(r.lastInsertRowid));
