@@ -207,10 +207,11 @@ It is an original design and must not resemble any existing character, mascot or
   route('POST', '/api/figuren-ideen', async (req, res, u) => {
     needUser(u);
     if (!aiConfig().key) throw new HttpError(400, 'Es ist noch kein KI-Schlüssel (Anthropic) hinterlegt.');
-    const b = await readJson(req), w = str(b.wunsch, 300);
+    const b = await readJson(req), w = str(b.wunsch, 300), fit = b.modus === 'fitness';
     const alt = db.prepare('SELECT name, profil_json FROM figuren ORDER BY id DESC LIMIT 20').all().map(r => `${r.name}: ${parse(r.profil_json, {}).kurz || ''}`);
     const i = await askToolHttp(aiConfig(), `Du erfindest völlig verrückte, aber sympathische Figuren für Erklärvideos und Social-Media-Serien auf Deutsch – so absurd und eigen, dass man sie nach einem Video nicht mehr vergisst: überraschende Kombinationen (ein Gegenstand mit Beruf, ein Tier mit Macke, ein Gemüse mit Lebenskrise), ein starkes Markenzeichen, eine klare Haltung zum Thema. ${ORIGINAL} Speichere mit „ideen“.`,
-      `${w ? `Wunsch: ${w}\n` : 'Sechs komplett verschiedene Figuren (Mensch, Tier, Gegenstand, Essen, Fantasiewesen, Maschine), jede für ein anderes Erklär-Thema (Geld, Autos, Recht im Alltag, Technik, Gesundheit, Geschichte …).\n'}${alt.length ? `Gibt es schon (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Fülle bei jeder Idee alle Baukasten-Felder kurz und konkret auf Deutsch aus.`, IDEEN_TOOL, 6000);
+      (fit ? 'FITNESS: Alle sechs sind erwachsene MENSCHEN (art: „Mensch“) für einen deutschen Fitness-Kanal mit Erklärvideos, Mythen-Checks und Rekord-Geschichten – sportlich, muskulös oder athletisch, gern mit Tattoos, jede mit starkem, unverwechselbarem Charakter, Markenzeichen und Spruch; verschiedene Sportarten (Kraftsport, Strongman, Calisthenics, Boxen, Laufen, Ernährung), Männer und Frauen gemischt, verschiedene Altersstufen ab 25. Keine Ähnlichkeit mit echten Sportlern.\n' : '') +
+      `${w ? `Wunsch: ${w}\n` : fit ? '' : 'Sechs komplett verschiedene Figuren (Mensch, Tier, Gegenstand, Essen, Fantasiewesen, Maschine), jede für ein anderes Erklär-Thema (Geld, Autos, Recht im Alltag, Technik, Gesundheit, Geschichte …).\n'}${alt.length ? `Gibt es schon (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Fülle bei jeder Idee alle Baukasten-Felder kurz und konkret auf Deutsch aus.`, IDEEN_TOOL, 6000);
     return arr(i.ideen).slice(0, 6).map(x => Object.fromEntries(['titel', 'warum', ...FELDER].map(k => [k, s(x[k], k === 'extra' ? 600 : 240)])));
   });
   route('GET', '/api/figur-bild/:id', (req, res, u, p) => {

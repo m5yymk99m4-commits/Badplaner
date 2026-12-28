@@ -190,40 +190,39 @@ function shell(inner){
   const tabs=[['i','/influencer.html','Influencerin'],['s','/influencer.html#/singen','Singen'],['f','/figuren.html','Figuren'],...(me.role==='admin'?[['t','/#/team','Team'],['a','/#/ki','KI']]:[]),['k','/#/konto','Konto']];
   const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k==='f'?'on':''}">${IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
-  app.innerHTML=`<header class="appbar"><a class="logo" href="/influencer.html">${IC.logo}<span>KI-Studio<small>Figuren</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav>`}
+  app.innerHTML=`<header class="appbar"><a class="logo" href="/influencer.html">${IC.logo}<span>KI-Studio<small>Fitness-Figuren</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav>`}
 const img=f=>`/api/figur-bild/${f.id}?v=${f.version}`;
 const stopPoll=()=>{clearTimeout(timer);timer=null};
 // Baukasten: Felder mit Vorschlägen zum Antippen
 const GRUPPEN=[
  ['Grundidee',[
-  ['art','Was ist es?',['Mensch','Tier','Gegenstand','Essen','Fantasiewesen','Roboter','Pflanze']],
-  ['stil','Stil',['3D-Animationsfilm','Knetfigur','Comic 2D','Plüschfigur','Anime','Fotorealistisch']],
-  ['name','Name',[],'z. B. Günther Grantig'],
-  ['thema','Wofür / Erklär-Thema',['Geld & Finanzen','Autos','Technik & KI','Recht im Alltag','Gesundheit','Geschichte']],
-  ['persoenlichkeit','Persönlichkeit',['grantig, aber herzlich','übermotiviert','schüchtern-genial','Besserwisser','chaotisch','cool wie Eis']],
-  ['markenzeichen','Markenzeichen (das, woran man sie sofort erkennt)',[],'z. B. raucht Seifenblasen-Pfeife, hat immer einen Taschenrechner']]],
+  ['stil','Stil',['3D-Animationsfilm','Fotorealistisch','Comic 2D','Knetfigur','Anime']],
+  ['name','Name',[],'z. B. Bruno Bizeps'],
+  ['thema','Wofür steht die Person?',['Kraftsport & Rekorde','Ernährung & Supermarkt-Check','Mythen-Check','Geschichte des Bodybuildings','Calisthenics','Ausdauer & Laufen','Boxen & Kampfsport','Mobility & Yoga']],
+  ['persoenlichkeit','Persönlichkeit',['laut und herzlich','schlagfertige Besserwisserin','ruhiger Profi','übermotivierter Hype-Coach','trockener Humor','Old-School-Haudegen']],
+  ['markenzeichen','Markenzeichen (woran man die Person sofort erkennt)',['klatscht vor jeder Antwort in die Hände','Stoppuhr um den Hals','immer ein Shaker in der Hand','Kreide an den Händen','Pfeife im Mundwinkel','zählt jede Wiederholung laut mit']]]],
  ['Kopf',[
-  ['kopf','Kopfform & Gesicht',['rund','eckig wie ein Toaster','birnenförmig','riesig mit kleinem Körper','mit Schnurrbart','Sommersprossen']],
-  ['augen','Augen',['große Kulleraugen','schläfrig','eine Monokel-Brille','leuchtend','verschieden farbig','Sonnenbrille']],
-  ['haare','Haare / Fell',['wilde Locken','Glatze mit Haarkranz','neonfarbener Iro','Dutt','zotteliges Fell','gegelter Scheitel']],
-  ['kopfbedeckung','Kopfbedeckung',['keine','Basecap rückwärts','Bauarbeiterhelm','Zylinder','Wollmütze mit Bommel','Krone']]]],
+  ['kopf','Gesicht',['kantiges Kinn mit Vollbart','Sommersprossen','Dreitagebart','markante Wangenknochen','Narbe an der Augenbraue','breites Grinsen']],
+  ['augen','Augen',['warme braune Augen','wache grüne Augen','stahlblaue Augen','buschige Brauen','verspiegelte Sportbrille']],
+  ['haare','Haare',['Undercut, zurückgegelt','hoher geflochtener Zopf','Glatze','Buzzcut','Locken mit Stirnband','langer Pferdeschwanz']],
+  ['kopfbedeckung','Kopfbedeckung',['keine','Stirnband','Basecap rückwärts','Bandana','Schweißband-Set','Laborbrille im Haar']]]],
  ['Körper',[
-  ['statur','Körperbau',['massiv muskulös, breite Schultern','athletisch-muskulös wie eine Sprinterin','Kraftsportler-Typ, kompakt','drahtig','kurvig-sportlich','schmal']],
+  ['statur','Körperbau',['massiv muskulös, breite Schultern','athletisch-muskulös wie eine Sprinterin','Kraftsportler-Typ, kompakt','definiert wie ein Turner','Strongman, kräftig mit Bauch','drahtig wie ein Läufer']],
   ['tattoos','Tattoos',['keine','Sleeve am rechten Arm','Brust- und Schulter-Tattoo','feine Linien-Tattoos','großes Rücken-Tattoo','Tattoos an beiden Armen']],
-  ['oberteil','Oberteil',['Hawaiihemd','Anzug mit Weste','Strickpulli mit Rentier','Latzhose','Kittel','Lederjacke']],
-  ['unterteil','Hose / Rock',['Cargohose','Schottenrock','Jogginghose','Anzughose','kurze Hose','keine (Gegenstand)']],
-  ['schuhe','Schuhe / Füße',['Gummistiefel','Plateau-Sneaker','Pantoffeln','Lackschuhe','Barfuß','Rollschuhe']]]],
+  ['oberteil','Oberteil',['ärmelloses Retro-Ringertrikot','Tanktop','Kompressionsshirt','Sport-BH / Sport-Top','offener Hoodie','oberkörperfrei']],
+  ['unterteil','Hose',['kurze Sporthose','Radlerhose','Jogger','Leggings','Boxershorts (Kampfsport)','Retro-Turnhose']],
+  ['schuhe','Schuhe',['Gewichtheber-Schuhe','Laufschuhe','Barfußschuhe','Boxstiefel','Sprint-Spikes','Retro-Sneaker']]]],
  ['Extras',[
-  ['accessoires','Accessoires',['Klemmbrett','Thermoskanne','Aktentasche','Zeigestock','Kopfhörer','Bauchtasche']],
-  ['farben','Farben',['Senfgelb & Petrol','Pink & Grün','Schwarz & Gold','Pastell','Knallrot & Weiß','Erdtöne']],
-  ['extra','Sonst noch was?',[],'Alles, was dir noch einfällt – je verrückter, desto besser']]]];
+  ['accessoires','Accessoires',['Gewichthebergürtel','Kreidebeutel','Shaker','Springseil','Stoppuhr & Klemmbrett','Handwraps']],
+  ['farben','Farben',['Petrol & Senfgelb','Schwarz & Neongrün','Rot & Weiß','Navy & Orange','Grau & Pink','Schwarz & Gold']],
+  ['extra','Sonst noch was?',[],'Alles, was dir noch einfällt']]]];
 function bauForm(b,label){return `${GRUPPEN.map(([g,felder])=>`<h3 class="sec">${g}</h3><div class="card" style="padding:14px">${felder.map(([k,l,chips,ph])=>`
   <label for="b_${k}" style="margin-top:${k===felder[0][0]?'0':'14px'}">${l}</label>
   ${k==='extra'?`<textarea id="b_${k}" data-bau="${k}" placeholder="${esc(ph||'')}">${esc(b[k]||'')}</textarea>`:`<input id="b_${k}" data-bau="${k}" value="${esc(b[k]||'')}" placeholder="${esc(ph||'Eigene Idee oder unten antippen')}">`}
   ${chips.length?`<div class="chips" style="margin-top:6px">${chips.map(c=>`<button type="button" data-chip="${k}" data-v="${esc(c)}" class="${b[k]===c?'on':''}">${esc(c)}</button>`).join('')}</div>`:''}`).join('')}</div>`).join('')}
   <div class="acts"><button class="btn" id="bmach">${label}</button><button class="btn ghost" id="bleer" type="button">Alles leeren</button></div>
   <p class="hint">Leere Felder füllt die KI passend und mutig. Es entsteht ein Figuren-Blatt mit Vorder-, Seiten- und Rückansicht und Gesichtsausdrücken (ca. 1–3 Minuten).</p>`}
-function leseBau(){const b={};app.querySelectorAll('[data-bau]').forEach(i=>{if(i.value.trim())b[i.dataset.bau]=i.value.trim()});return b}
+function leseBau(){const b={art:'Mensch'};app.querySelectorAll('[data-bau]').forEach(i=>{if(i.value.trim())b[i.dataset.bau]=i.value.trim()});return b}
 function bindBau(onGo){
   app.querySelectorAll('[data-chip]').forEach(c=>c.onclick=()=>{const k=c.dataset.chip,i=document.getElementById('b_'+k);const an=!c.classList.contains('on');app.querySelectorAll(`[data-chip="${k}"]`).forEach(x=>x.classList.remove('on'));if(an){c.classList.add('on');i.value=c.dataset.v}else i.value='';BAU=leseBau()});
   app.querySelectorAll('[data-bau]').forEach(i=>i.oninput=()=>{BAU=leseBau();app.querySelectorAll(`[data-chip="${i.dataset.bau}"]`).forEach(x=>x.classList.toggle('on',x.dataset.v===i.value))});
@@ -245,32 +244,32 @@ const karte=f=>`<a class="vk" href="#/f/${f.id}" style="text-decoration:none;col
 async function viewListe(){
   stopPoll();
   const list=await api('/api/figuren');
-  shell(`<h1>Figuren</h1><p class="muted" style="margin-top:0">Gestalte eigene Figuren von Kopf bis Fuß – für Erklärvideos, Serien oder was immer wir daraus machen. Jede Figur bekommt ein Figuren-Blatt, damit sie später überall gleich aussieht.</p>
+  shell(`<h1>Fitness-Figuren</h1><p class="muted" style="margin-top:0">Eure Fitness-Personen für Erklärvideos, Mythen-Checks und Rekord-Geschichten – von Kopf bis Fuß gestaltet. Jede bekommt ein Figuren-Blatt, damit sie später überall gleich aussieht.</p>
   ${list.length?`<h2>Deine Figuren</h2><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px">${list.map(karte).join('')}</div>`:''}
   ${duoKarte()}
-  <h2>🎲 Verrückte Ideen</h2><div class="card"><p style="margin:0">Die KI denkt sich 6 völlig verrückte Figuren aus, die man nicht mehr vergisst. Du übernimmst eine in den Baukasten und änderst, was du willst.</p>
-   <input id="iw" placeholder="Wunsch (optional), z. B. für Autos, oder: Tiere mit Bürojob" style="margin-top:10px"><div class="acts"><button class="btn ghost" id="ideen">🎲 6 Ideen holen</button></div></div>
+  <h2>🎲 Fitness-Ideen</h2><div class="card"><p style="margin:0">Die KI denkt sich 6 Fitness-Personen mit starkem Charakter aus, die man nicht mehr vergisst. Du übernimmst eine in den Baukasten und änderst, was du willst.</p>
+   <input id="iw" placeholder="Wunsch (optional), z. B. Boxerin, Strongman-Opa, Calisthenics-Profi" style="margin-top:10px"><div class="acts"><button class="btn ghost" id="ideen">🎲 6 Ideen holen</button></div></div>
   ${IDEEN?`<div style="display:grid;gap:10px;margin-top:12px">${IDEEN.map((x,n)=>`<div class="vk"><b>${esc(x.titel)}</b><p class="small" style="margin:0">${esc(x.warum)}</p><p class="small muted" style="margin:0">${esc([x.art,x.stil,x.markenzeichen].filter(Boolean).join(' · '))}</p><div class="acts" style="margin:4px 0 0"><button class="btn sm" data-ide="${n}">In den Baukasten</button><button class="btn ghost sm" data-idgo="${n}">Gleich erstellen</button></div></div>`).join('')}</div>`:''}
-  <h2 id="bk">Neue Figur bauen</h2>${bauForm(BAU,'✨ Figur erstellen')}
+  <h2 id="bk">Eigene Fitness-Person bauen</h2>${bauForm(BAU,'✨ Person erstellen')}
   <p class="err" id="err"></p>`);
   const neu=async b=>{const f=await api('/api/figuren','POST',b);BAU={};location.hash='#/f/'+f.id};
   bindBau(neu);
   app.querySelectorAll('[data-duostil]').forEach(b=>b.onclick=()=>{DUOSTIL=b.dataset.duostil;viewListe()});
   app.querySelectorAll('[data-duo]').forEach(b=>b.onclick=()=>{BAU={...DUO[b.dataset.duo],stil:DUOSTIL};viewListe().then(()=>document.getElementById('bk').scrollIntoView())});
   document.getElementById('duogo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Wird gestartet …';try{await api('/api/figuren','POST',{...DUO.er,stil:DUOSTIL});await api('/api/figuren','POST',{...DUO.sie,stil:DUOSTIL});viewListe()}catch(x){b.disabled=false;b.textContent='💪 Beide erstellen';fehler(x)}};
-  document.getElementById('ideen').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Claude denkt sich was aus …';try{IDEEN=await api('/api/figuren-ideen','POST',{wunsch:document.getElementById('iw').value.trim()});viewListe()}catch(x){b.disabled=false;b.textContent='🎲 6 Ideen holen';fehler(x)}};
+  document.getElementById('ideen').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Claude denkt sich was aus …';try{IDEEN=await api('/api/figuren-ideen','POST',{wunsch:document.getElementById('iw').value.trim(),modus:'fitness'});viewListe()}catch(x){b.disabled=false;b.textContent='🎲 6 Ideen holen';fehler(x)}};
   app.querySelectorAll('[data-ide]').forEach(b=>b.onclick=()=>{const x=IDEEN[+b.dataset.ide];BAU=Object.fromEntries(Object.entries(x).filter(([k,v])=>v&&k!=='titel'&&k!=='warum'));viewListe().then(()=>document.getElementById('bk').scrollIntoView())});
   app.querySelectorAll('[data-idgo]').forEach(b=>b.onclick=async()=>{b.disabled=true;const x=IDEEN[+b.dataset.idgo];try{await neu(Object.fromEntries(Object.entries(x).filter(([k,v])=>v&&k!=='titel'&&k!=='warum')))}catch(e){b.disabled=false;fehler(e)}});
   if(list.some(f=>f.state==='laeuft'))timer=setTimeout(()=>{if(!location.hash.startsWith('#/f/'))viewListe()},5000)}
 async function viewFigur(id,umbau){
   stopPoll();
   const f=await api('/api/figuren/'+id),P=f.profil||{},lauf=f.state==='laeuft';
-  shell(`<a class="back" href="#/">‹ Alle Figuren</a><h1 style="margin-bottom:4px">${esc(P.name||f.name)}</h1>${P.kurz?`<p class="muted" style="margin-top:0">${esc(P.kurz)}</p>`:''}
+  shell(`<a class="back" href="#/">‹ Alle Fitness-Figuren</a><h1 style="margin-bottom:4px">${esc(P.name||f.name)}</h1>${P.kurz?`<p class="muted" style="margin-top:0">${esc(P.kurz)}</p>`:''}
   <div class="card" style="padding:0;overflow:hidden">${f.has_image?`<button id="gross" style="border:0;padding:0;display:block;width:100%;background:none;cursor:zoom-in"><img src="${img(f)}" alt="Figuren-Blatt von ${esc(P.name||f.name)}" style="display:block;width:100%"></button>`:''}
    ${lauf?`<div style="padding:16px" class="busy"><span class="spin sm"></span> ${f.has_image?'Wird angepasst':'Entsteht gerade'} – ca. 1–3 Minuten. Du kannst die Seite schließen.</div>`:''}
    ${f.note?`<div class="note ${f.state==='fehler'?'bad':''}" style="margin:12px">${esc(f.note)}</div>`:''}</div>
   ${P.persoenlichkeit||P.catchphrase?`<div class="card" style="margin-top:12px">${P.persoenlichkeit?`<p style="margin:0">${esc(P.persoenlichkeit)}</p>`:''}${P.catchphrase?`<p style="margin:8px 0 0"><b>Spruch:</b> „${esc(P.catchphrase)}“</p>`:''}</div>`:''}
-  ${f.has_image&&!lauf?`<h2>✏️ Anpassen</h2><div class="card"><input id="aw" maxlength="500" placeholder="Was soll anders sein? z. B. Schuhe rot statt grün, größere Nase, Brille dazu"><div class="acts"><button class="btn" id="ago">Ändern</button><button class="btn ghost" id="nblatt">↻ Neues Blatt</button><button class="btn ghost" id="umbau">Im Baukasten ändern</button></div><p class="hint">„Ändern“ ändert nur das, was du schreibst – der Rest bleibt gleich.</p></div>`:''}
+  ${f.has_image&&!lauf?`<h2>✏️ Anpassen</h2><div class="card"><input id="aw" maxlength="500" placeholder="Was soll anders sein? z. B. mehr Tattoos am linken Arm, Bart kürzer, Shirt in Schwarz"><div class="acts"><button class="btn" id="ago">Ändern</button><button class="btn ghost" id="nblatt">↻ Neues Blatt</button><button class="btn ghost" id="umbau">Im Baukasten ändern</button></div><p class="hint">„Ändern“ ändert nur das, was du schreibst – der Rest bleibt gleich.</p></div>`:''}
   ${f.state==='fehler'&&!lauf?`<div class="acts"><button class="btn" id="nochmal">Noch einmal versuchen</button></div>`:''}
   ${umbau?`<h2 id="bk">Im Baukasten ändern</h2>${bauForm(f.bau||{},'Neu entwerfen')}`:''}
   ${f.verlauf.length?`<h3 class="sec">Frühere Versionen</h3><div class="strip">${f.verlauf.map((v,n)=>`<button class="th3" data-ver="${n}" title="${esc(v.notiz)}" style="width:120px;aspect-ratio:3/2;background-image:url(/api/figur-bild/${f.id}?h=${n}&v=${f.version})" aria-label="Version zurückholen"></button>`).join('')}</div><p class="hint">Antippen, um eine frühere Version zurückzuholen.</p>`:''}
