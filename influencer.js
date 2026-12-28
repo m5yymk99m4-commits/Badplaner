@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ai = require('./ai');
-const { falImage, falVoiceDesign, falSpeech, falVoiceClone, falTalkingVideo, falImageToVideo } = require('./fal');
+const { falImage, falVoiceDesign, falSpeech, falVoiceClone, falTalkingVideo, falImageToVideo, falMusic3, falMusicRef } = require('./fal');
 const { spawn } = require('node:child_process');
 const { AiError } = ai;
 
@@ -201,7 +201,7 @@ CREATE TABLE IF NOT EXISTS persona_posts (
   const DIR = path.join(DATA_DIR, 'influencer');
   fs.mkdirSync(DIR, { recursive: true });
   db.prepare(`UPDATE persona_posts SET state = 'warten' WHERE state = 'laeuft'`).run();
-  db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE phase IN ('profil','plant','trends','kapitel','stimme','stimmen')`).run();
+  db.prepare(`UPDATE personas SET phase = 'fehler', phase_note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE phase IN ('profil','plant','trends','kapitel','stimme','stimmen','gesang')`).run();
   db.prepare(`UPDATE personas SET phase = '', ref_note = 'Unterbrochen (Server-Neustart). Bitte neu erstellen.' WHERE phase = 'referenz'`).run();
 
   const AUTO_DEF = { an: false, proTag: 1, zeiten: ['18:00'], maxBilder: 10, freigabe: true };
@@ -211,7 +211,7 @@ CREATE TABLE IF NOT EXISTS persona_posts (
     .map(({ plan_json, ...r }) => ({ ...r, plan: parse(plan_json, {}) }));
   const vorlagenOf = p => parse(p.vorlagen, []).map(Number).filter(Boolean).slice(0, 2);
   const out = p => { const { profil_json, auto_json, auto_state, ref_file, face_file, body_file, zimmer_file, set_file, vorlagen, trends_json, leben_json, stimme_json, ...rest } = p;
-    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, has_zimmer: !!zimmer_file, has_set: !!set_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), stimme: (({ voiceId, kandidaten, ...x }) => ({ ...x, hat: !!voiceId, kandidaten: arr(kandidaten).map(k => ({ kurz: k.kurz, hat_probe: !!k.probe })) }))(parse(stimme_json, {})), storys: storyOut(p.id), storyRunning: storyRunning.has(p.id), reels: db.prepare('SELECT id, post_id, skript, bewegung, state, note, gelabelt, art, wahl, idee_json, created_at, file IS NOT NULL AS has_video FROM persona_reels WHERE persona_id = ? ORDER BY id DESC').all(p.id).map(({ idee_json, ...r }) => ({ ...r, idee: parse(idee_json, {}) })), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
+    return { ...rest, has_ref: !!ref_file, has_face: !!face_file, has_body: !!body_file, has_zimmer: !!zimmer_file, has_set: !!set_file, trends: parse(trends_json, {}), leben: parse(leben_json, {}), stimme: (({ voiceId, kandidaten, gesang, gesang_kandidaten, ...x }) => ({ ...x, hat: !!voiceId, kandidaten: arr(kandidaten).map(k => ({ kurz: k.kurz, hat_probe: !!k.probe })), gesang: gesang ? { kurz: gesang.kurz, at: gesang.at } : null, gesang_kandidaten: arr(gesang_kandidaten).map(k => ({ kurz: k.kurz })) }))(parse(stimme_json, {})), storys: storyOut(p.id), storyRunning: storyRunning.has(p.id), reels: db.prepare('SELECT id, post_id, skript, bewegung, state, note, gelabelt, art, wahl, idee_json, created_at, file IS NOT NULL AS has_video FROM persona_reels WHERE persona_id = ? ORDER BY id DESC').all(p.id).map(({ idee_json, ...r }) => ({ ...r, idee: parse(idee_json, {}) })), engine_aktiv: engineOf(p, aiConfig()), has_fal: !!aiConfig().falKey, vorlagen: vorlagenOf(p), profil: parse(profil_json, {}), auto: { ...AUTO_DEF, ...parse(auto_json, {}) }, autoState: parse(auto_state, {}), posts: posts(p.id), running: running.has(p.id) }; };
   const touch = id => db.prepare(`UPDATE personas SET updated_at = datetime('now') WHERE id = ?`).run(id);
   const readFile = f => (f && fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f)) : null);
   const newName = (pre) => `${pre}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
@@ -1148,12 +1148,16 @@ ${plan.mit_ihr ? `Camera angle and head position: ${zufallsPerspektive()}. Do no
     try {
       const cfg = aiConfig(), st = stimmeOf(rl.persona_id);
       if (rl.art === 'frage') { if (!st.voiceId) throw new AiError(409, 'Zuerst ihre Stimme wählen.'); await frageBild(cfg, rl); Object.assign(rl, db.prepare('SELECT * FROM persona_reels WHERE id = ?').get(reelId)); }
+      if (rl.art === 'gesang') { if (!st.gesang) throw new AiError(409, 'Zuerst ihre Gesangsstimme wählen.'); await gesangBild(cfg, rl); Object.assign(rl, db.prepare('SELECT * FROM persona_reels WHERE id = ?').get(reelId)); }
       const post = db.prepare('SELECT file, plan_json FROM persona_posts WHERE id = ?').get(rl.post_id), img = post && readFile(post.file);
       if (!img) throw new AiError(409, 'Das Foto zu diesem Reel fehlt.');
       let vid, hinweis = '';
       if (rl.art === 'outfit') {
         const o = await outfitVideo(cfg, rl, post);
         vid = { buf: o.buf }; hinweis = o.hinweis; fs.rm(o.roh, () => {});
+      } else if (rl.art === 'gesang') {
+        const mp3 = await gesangAudio(cfg, getP(rl.persona_id), rl), idee = parse(rl.idee_json, {});
+        vid = await falTalkingVideo(cfg, img, 'data:audio/mpeg;base64,' + mp3.toString('base64'), `She suddenly starts to sing in public at ${idee.ort || 'a public place'} – with full emotion and a powerful voice: eyes partly closed, then open, expressive eyebrows, breathing between the lines, natural head and shoulder movement, one hand gesturing with the music. Perfectly realistic lip sync to the singing, mouth shapes match every word and long notes. The people around her slowly turn and look at her, surprised and impressed. Real candid vertical smartphone video filmed by a friend, slight handheld shake, real light of the place, realistic skin and teeth.`);
       } else if (rl.art === 'bewegt') {
         // Trend-Reel ohne Sprechen: das Foto wird zum echten Handyvideo
         const idee = parse(rl.idee_json, {}), plan = parse(post.plan_json, {});
@@ -1574,6 +1578,174 @@ No other text, no watermark, no logos.`;
     if (vorhanden) db.prepare('DELETE FROM persona_posts WHERE id = ?').run(vorhanden.id);
     db.prepare('UPDATE persona_reels SET post_id = ? WHERE id = ?').run(Number(ins.lastInsertRowid), rl.id);
     if (best.fehler.length) console.warn('Frage-Bild mit Restfehlern:', best.fehler.join(' | '));
+  }
+
+  // ---------- Gesangs-Videos: sie fängt in der Öffentlichkeit plötzlich an zu singen ----------
+  // Audio zuschneiden/umwandeln: → mp3, höchstens maxSek, sanft ausblenden
+  function audioMp3(buf, maxSek = 0) {
+    return new Promise(resolve => {
+      const tmp = path.join(DIR, 'voice'); fs.mkdirSync(tmp, { recursive: true });
+      const inF = path.join(tmp, `in-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`), outF = inF + '.mp3';
+      fs.writeFileSync(inF, buf);
+      const args = ['-y', '-loglevel', 'error', '-i', inF];
+      if (maxSek) args.push('-t', String(maxSek), '-af', `afade=t=out:st=${Math.max(maxSek - 1.5, 0)}:d=1.5`);
+      args.push('-ac', '2', '-ar', '44100', '-b:a', '192k', outF);
+      const ff = spawn('ffmpeg', args);
+      ff.on('error', () => { fs.rm(inF, () => {}); resolve(null); });
+      ff.on('close', code => { fs.rm(inF, () => {}); const r = code === 0 && fs.existsSync(outF) ? fs.readFileSync(outF) : null; fs.rm(outF, () => {}); resolve(r); });
+    });
+  }
+  const GESANG_STIMMEN_TOOL = { name: 'gesangsstimmen', description: 'Drei Gesangsstimmen beschreiben.', input_schema: { type: 'object', required: ['stimmen'], properties: {
+    stimmen: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', required: ['prompt_en', 'lyrics', 'kurz_de'], properties: {
+      prompt_en: { type: 'string', description: 'Englische Beschreibung für eine Musik-KI: Genre, Stimmung, Tempo, und vor allem die GESANGSSTIMME (female lead in her late twenties, z. B. raspy smoky soulful alto, powerful belting, warm husky low register …). A cappella oder nur sehr leise Begleitung. KEINE Künstlernamen, keine echten Songs.' },
+      lyrics: { type: 'string', description: 'Eigener, neuer deutscher Songtext (kein existierender Song), ca. 25–30 Sekunden: [verse] und [chorus], jeder Tag auf eigener Zeile, kurze singbare Zeilen' },
+      kurz_de: { type: 'string', description: 'Kurz, wie die Stimme klingt (z. B. „Rauchiger Soul, kraftvoll in der Höhe“)' } } } } } } };
+  async function gesangsstimmenVorschlagen(id, wunsch) {
+    const p = getP(id), pr = parse(p.profil_json, {}), cfg = aiConfig();
+    const i = await askTool(cfg, 'Du entwirfst Gesangsstimmen für eine erfundene, als KI gekennzeichnete Influencerin. Keine Stimme darf eine echte Sängerin nachahmen, keine Künstlernamen, keine bestehenden Songs. Speichere mit dem Werkzeug „gesangsstimmen“.',
+      `Sie: ${pr.name}, ${pr.alter}. ${pr.kurz || ''}\nGewünscht: eine wirklich beeindruckende Stimme, bei der Leute in der Straßenbahn Gänsehaut bekommen – ein bisschen rauchig, soulig, kraftvoll, mit Gefühl.${wunsch ? ` Wunsch: ${wunsch}` : ''}\nDrei Varianten, alle rauchig, aber deutlich verschieden (z. B. Soul-Ballade, Pop mit Power, jazzig-tief).`, GESANG_STIMMEN_TOOL, 3000);
+    const liste = arr(i.stimmen).slice(0, 3);
+    if (!liste.length) throw new AiError(502, 'Die KI hat keine Gesangsstimmen beschrieben.');
+    const ergebnisse = await Promise.allSettled(liste.map(x => falMusic3(cfg, `${s(x.prompt_en, 1500)} Sung in German. Intimate, real, emotional, studio-quality vocal recording, the voice is in the foreground.`, s(x.lyrics, 1500), 30)));
+    const st = stimmeOf(id), DIRV = path.join(DIR, 'voice');
+    fs.mkdirSync(DIRV, { recursive: true });
+    for (const k of arr(st.gesang_kandidaten)) if (k.file) fs.rm(path.join(DIRV, k.file), () => {});
+    st.gesang_kandidaten = [];
+    for (let k = 0; k < ergebnisse.length; k++) {
+      const e = ergebnisse[k];
+      if (e.status !== 'fulfilled') { console.warn('Gesangsstimme', k + 1, e.reason?.message); continue; }
+      const mp3 = await audioMp3(e.value.buf, 30);
+      if (!mp3) continue;
+      const file = `p${id}-gesang-k${k}-${Date.now()}.mp3`;
+      fs.writeFileSync(path.join(DIRV, file), mp3);
+      st.gesang_kandidaten.push({ file, kurz: s(liste[k].kurz_de, 200), prompt_en: s(liste[k].prompt_en, 1500) });
+    }
+    if (!st.gesang_kandidaten.length) throw ergebnisse.find(e => e.status === 'rejected')?.reason || new AiError(502, 'Kein Gesang erstellt.');
+    st.gesang_kandidat_at = Date.now();
+    db.prepare('UPDATE personas SET stimme_json = ? WHERE id = ?').run(JSON.stringify(st), id);
+  }
+  route('POST', '/api/personas/:id/gesangsstimmen', async (req, res, u, p) => {
+    needUser(u); needKeys(); needFal();
+    const ps = getP(Number(p.id)), b = await readJson(req);
+    if (ps.phase) throw new HttpError(409, 'Bitte kurz warten, es läuft gerade schon etwas.');
+    db.prepare(`UPDATE personas SET phase = 'gesang', phase_note = '' WHERE id = ?`).run(ps.id);
+    gesangsstimmenVorschlagen(ps.id, str(b.wunsch, 500))
+      .then(() => db.prepare(`UPDATE personas SET phase = '' WHERE id = ?`).run(ps.id))
+      .catch(e => db.prepare(`UPDATE personas SET phase = '', phase_note = ? WHERE id = ?`).run('Gesangsstimmen fehlgeschlagen: ' + String(e.message).slice(0, 400), ps.id))
+      .finally(() => touch(ps.id));
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/personas/:id/gesangsstimme-waehlen', async (req, res, u, p) => {
+    needUser(u);
+    const ps = getP(Number(p.id)), b = await readJson(req), st = stimmeOf(ps.id), k = arr(st.gesang_kandidaten)[Number(b.nr)];
+    if (!k) throw new HttpError(404, 'Diese Probe gibt es nicht mehr. Bitte neu erstellen.');
+    const DIRV = path.join(DIR, 'voice');
+    if (st.gesang?.file) fs.rm(path.join(DIRV, st.gesang.file), () => {});
+    for (const x of arr(st.gesang_kandidaten)) if (x !== k && x.file) fs.rm(path.join(DIRV, x.file), () => {});
+    st.gesang = { ...k, at: new Date().toISOString() }; st.gesang_kandidaten = [];
+    db.prepare('UPDATE personas SET stimme_json = ? WHERE id = ?').run(JSON.stringify(st), ps.id);
+    return out(getP(ps.id));
+  });
+  route('GET', '/api/persona-gesang/:id', (req, res, u, p) => {
+    needUser(u);
+    const st = stimmeOf(Number(p.id)), nr = new URL(req.url, 'http://x').searchParams.get('k');
+    const name = nr !== null ? arr(st.gesang_kandidaten)[Number(nr)]?.file : st.gesang?.file, f = name && path.join(DIR, 'voice', path.basename(name));
+    if (!f || !fs.existsSync(f)) throw new HttpError(404, 'Keine Gesangsprobe');
+    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=31536000, immutable' });
+    fs.createReadStream(f).pipe(res);
+  });
+
+  const SONGS_TOOL = { name: 'songs', description: 'Gesangs-Videos speichern.', input_schema: { type: 'object', required: ['songs'], properties: {
+    songs: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', required: ['ort', 'szene_en', 'outfit_en', 'songtext', 'caption', 'hashtags'], properties: {
+      ort: { type: 'string', description: 'Ort in der Öffentlichkeit auf Deutsch, z. B. „Straßenbahn in Frankfurt“, „U-Bahn-Station“, „Fußgängerzone“, „Supermarkt-Kasse“, „Rolltreppe im Kaufhaus“, „Café“, „Bahnsteig“' },
+      szene_en: { type: 'string', description: 'Englisch: der Ort im Detail, mit echten Menschen drumherum (Fahrgäste, Passanten), Tageszeit, Licht; gefilmt von einer Freundin mit dem Handy, vertikal, aus ca. 1–2 Metern, sie ist von der Hüfte aufwärts zu sehen' },
+      outfit_en: { type: 'string', description: 'Englisch: was sie trägt – alltagstauglich, stylish, passend zu Ort und Jahreszeit' },
+      songtext: { type: 'string', description: 'EIGENER, neuer deutscher Songtext (kein existierender Song, keine Zeilen aus echten Songs): 4–6 kurze, eingängige, gefühlvolle Zeilen (Refrain), ca. 15–20 Sekunden gesungen, jede Zeile in einer eigenen Zeile, ohne Tags' },
+      caption: { type: 'string', description: 'Bildunterschrift, Deutsch, locker, z. B. „Wenn die Bahn wieder Verspätung hat… 🎤“' },
+      hashtags: { type: 'array', items: { type: 'string' } } } } } } } };
+  route('POST', '/api/personas/:id/songs', async (req, res, u, p) => {
+    needUser(u); needKeys(); needFal();
+    const ps = getP(Number(p.id)), pr = parse(ps.profil_json, {}), b = await readJson(req), wunsch = str(b.wunsch, 300), l = lebenOf(ps.id), K = l.kapitel;
+    if (!stimmeOf(ps.id).gesang) throw new HttpError(409, 'Zuerst ihre Gesangsstimme wählen.');
+    const alt = db.prepare(`SELECT idee_json FROM persona_reels WHERE persona_id = ? AND art = 'gesang' ORDER BY id DESC LIMIT 20`).all(ps.id).map(r => { const x = parse(r.idee_json, {}); return `${x.ort}: ${(x.songtext || '').split('\n')[0]}`; }).filter(Boolean);
+    const i = await askToolHttp(aiConfig(), 'Du planst virale „Sie fängt plötzlich in der Öffentlichkeit an zu singen“-Reels für eine erfundene, offen als KI gekennzeichnete Influencerin. Alle Songtexte sind neu und eigen – niemals Texte oder Titel echter Songs, keine Künstlernamen. Speichere mit dem Werkzeug „songs“.',
+      `Heute ist der ${heuteDe()}. Sie: ${pr.name}, ${pr.alter}. Wohnort: ${l.basis?.wohnort || 'Frankfurt am Main'}.${K ? ` Gerade: ${K.titel} (${K.ort}).` : ''}\nIhre Gesangsstimme: ${stimmeOf(ps.id).gesang.kurz}\n${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}${wunsch ? `WUNSCH (hat Vorrang): ${wunsch}\n` : 'Drei verschiedene alltägliche Orte, an denen man nicht mit Gesang rechnet; der Text passt zur Situation (Verspätung, Montagmorgen, Liebeskummer, Fernweh …).\n'}`, SONGS_TOOL, 3000);
+    const liste = arr(i.songs).slice(0, 3).filter(x => x.songtext && x.ort);
+    if (!liste.length) throw new HttpError(502, 'Die KI hat keine Songs geplant. Bitte noch einmal versuchen.');
+    db.prepare(`DELETE FROM persona_reels WHERE persona_id = ? AND art = 'gesang' AND state = 'song'`).run(ps.id);
+    const wahl = Date.now(), ins = db.prepare(`INSERT INTO persona_reels (persona_id, post_id, skript, bewegung, state, art, wahl, idee_json) VALUES (?, 0, ?, '', 'song', 'gesang', ?, ?)`);
+    for (const x of liste) {
+      let tags = arr(x.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
+      for (const must of ['#KIgeneriert', '#AIinfluencer', '#singing']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
+      ins.run(ps.id, s(x.songtext, 590), wahl, JSON.stringify({ format: 'Gesang', ort: s(x.ort, 120), beschreibung: `🎤 ${s(x.ort, 120)}`, szene_en: s(x.szene_en, 1200), outfit_en: s(x.outfit_en, 500), songtext: s(x.songtext, 590), caption: s(x.caption, 600), hashtags: tags }));
+    }
+    return out(getP(ps.id));
+  });
+  route('POST', '/api/persona-reels/:id/song-start', async (req, res, u, p) => {
+    needUser(u); needFal();
+    const rl = getReel(Number(p.id)), b = await readJson(req), idee = parse(rl.idee_json, {});
+    if (rl.art !== 'gesang' || rl.state !== 'song') throw new HttpError(409, 'Dieser Song wurde schon gewählt.');
+    const text = str(b.songtext, 590) || idee.songtext;
+    idee.songtext = text;
+    db.prepare(`UPDATE persona_reels SET idee_json = ?, skript = ?, state = 'warten' WHERE id = ?`).run(JSON.stringify(idee), text, rl.id);
+    db.prepare(`DELETE FROM persona_reels WHERE persona_id = ? AND wahl = ? AND state = 'song'`).run(rl.persona_id, rl.wahl);
+    reelMachen(rl.id);
+    return out(getP(rl.persona_id));
+  });
+
+  // Startbild: sie am öffentlichen Ort, kurz bevor sie anfängt zu singen
+  async function gesangBild(cfg, rl) {
+    const p = getP(rl.persona_id), pr = parse(p.profil_json, {}), idee = parse(rl.idee_json, {});
+    const vorhanden = rl.post_id && db.prepare('SELECT id, file FROM persona_posts WHERE id = ?').get(rl.post_id);
+    if (vorhanden && readFile(vorhanden.file)) return;
+    const face = readFile(p.face_file), body = readFile(p.body_file), ref = readFile(p.ref_file);
+    const refs = [], info = [];
+    if (face) { refs.push(face); info.push(`Input image ${refs.length} is a close-up of HER FACE – copy it exactly.`); }
+    if (body) { refs.push(body); info.push(`Input image ${refs.length} shows HER BODY – same figure and proportions.`); }
+    if (ref) { refs.push(ref); info.push(`Input image ${refs.length} is her reference sheet.`); }
+    let retry = [], best = null;
+    for (let k = 0; k < 3; k++) {
+      const prompt = `${REAL}
+She is the same fictional adult woman (${pr.alter}) as in the references, identical face and body: ${pr.look_en || ''}
+${info.join('\n')}
+Place: ${idee.ort}. ${idee.szene_en || ''}
+Moment: a candid vertical phone video still, filmed by a friend from about 1–2 metres: she is just about to start singing – head slightly raised, lips slightly parted, eyes half closed, a hand on her chest or holding the handrail; her face and mouth clearly visible and in focus. Real people around her in the background (other passengers or passers-by), slightly out of focus, some looking at their phones.
+She wears: ${idee.outfit_en || 'a stylish everyday outfit that fits the season'}.
+Real light of the place, real colours, slight grain, not retouched.${retry.length ? `\nFix these problems from the last attempt: ${retry.join(' ')}` : ''}
+No text, no watermark, no logos.`;
+      let buf;
+      try { buf = await bild(cfg, p, prompt, refs, quality(p), 2, false, '9:16'); }
+      catch (e) { if (e.status !== 422 || k === 2) throw e; retry = ['Calm, friendly, everyday public scene.']; continue; }
+      const res = await check(cfg, [...(face ? [{ type: 'text', text: 'Vorlage – ihr Gesicht:' }, imgBlock(face)] : []), { type: 'text', text: 'Neues Foto, zu prüfen:' }, imgBlock(buf), { type: 'text', text:
+        `Prüfe streng: 1. Ist es eindeutig DIESELBE Frau wie in der Gesichts-Vorlage? Bewerte „gesicht“ 1–10. 2. Wirkt es wie ein echtes, unbearbeitetes Handyfoto aus dem Alltag? Bewerte „realismus“ 1–10 (Hände, Gesichter der anderen Menschen, Schilder ohne Buchstabensalat). 3. Ist der Ort erkennbar (${idee.ort}) und ihr Mund gut sichtbar? 4. Instagram-tauglich. Speichere mit „pruefung“.` }]);
+      const sc = res ? (res.ok ? 1000 : 0) + (res.gesicht || 0) * 10 + (res.realismus || 0) : 0;
+      if (!best || sc > best.sc) best = { sc, buf, fehler: res ? res.fehler : [] };
+      if (!res || ((res.gesicht || 0) >= 8 && (res.realismus || 0) >= 7)) break;
+      retry = res.fixes.length ? res.fixes : res.fehler;
+    }
+    const file = newName(`p${p.id}-gesang`);
+    fs.writeFileSync(path.join(DIR, file), best.buf);
+    const plan = { frage: true, gesang: true, ort: idee.ort, szene_de: `Gesang: ${idee.ort}`, caption: idee.caption, hashtags: idee.hashtags };
+    const ins = db.prepare(`INSERT INTO persona_posts (persona_id, plan_json, state, auto, wahl, version, file, note) VALUES (?, ?, 'fertig', 0, 0, ?, ?, '')`).run(p.id, JSON.stringify(plan), Math.floor(Date.now() / 1000), file);
+    if (vorhanden) db.prepare('DELETE FROM persona_posts WHERE id = ?').run(vorhanden.id);
+    db.prepare('UPDATE persona_reels SET post_id = ? WHERE id = ?').run(Number(ins.lastInsertRowid), rl.id);
+  }
+  // Der Gesang: mit ihrer gewählten Gesangsprobe als Referenz (gleiche Stimme), sonst Music 3 mit derselben Stimmbeschreibung
+  async function gesangAudio(cfg, p, rl) {
+    const st = stimmeOf(p.id), idee = parse(rl.idee_json, {}), text = rl.skript || idee.songtext, DIRV = path.join(DIR, 'voice');
+    const ref = st.gesang?.file && fs.existsSync(path.join(DIRV, st.gesang.file)) ? fs.readFileSync(path.join(DIRV, st.gesang.file)) : null;
+    let roh;
+    try {
+      if (!ref) throw new AiError(409, 'keine Referenz');
+      roh = (await falMusicRef(cfg, text.split('\n').map(x => x.trim()).filter(Boolean).join('\n'), ref, false)).buf;
+    } catch (e) {
+      if (e.status === 402) throw e;
+      console.warn('Gesang mit Referenz ging nicht, nehme Music 3:', e.message);
+      roh = (await falMusic3(cfg, `${st.gesang?.prompt_en || 'raspy, smoky, soulful female alto vocals, powerful and emotional'} A cappella – only her voice, no instruments, as if she suddenly sings in public. Sung in German.`, `[chorus]\n${text}`, 25)).buf;
+    }
+    const mp3 = await audioMp3(roh, 22);
+    if (!mp3) throw new AiError(502, 'Der Gesang konnte nicht umgewandelt werden (ffmpeg).');
+    return mp3;
   }
 
   // ---------- Automatik: jeden Tag neue Posts ----------

@@ -137,4 +137,21 @@ async function falImageToVideo(cfg, imageJpg, prompt, sekunden, ton, endJpg) {
   return { buf: await download(url, 'Das Video') };
 }
 
-module.exports = { falImage, falVoiceDesign, falSpeech, falVoiceClone, falTalkingVideo, falImageToVideo };
+// ---------- Gesang ----------
+// MiniMax Music 3: kompletter Song aus Stilbeschreibung + Text (für die Gesangsproben). Liefert WAV.
+async function falMusic3(cfg, prompt, lyrics, sekunden = 30, seed) {
+  const d = await falQueue(cfg, 'minimax/music-3', { prompt: prompt.slice(0, 2000), lyrics: lyrics.slice(0, 3000), duration: Math.min(Math.max(sekunden, 5), 120), ...(seed ? { seed } : {}) }, 'Der Gesang', 10 * 60000);
+  const url = d.audio?.url;
+  if (!url) throw new AiError(502, 'fal.ai hat keinen Gesang geliefert.');
+  return { url, buf: await download(url, 'Der Gesang') };
+}
+// MiniMax Music (mit Referenz-Song): singt neuen Text im Stil und mit der Stimme der Referenz (mp3, > 15 Sek.)
+async function falMusicRef(cfg, lyrics, refMp3, begleitung = false) {
+  const text = lyrics.replace(/\r/g, '').trim().slice(0, 590);
+  const d = await falQueue(cfg, 'fal-ai/minimax-music', { prompt: begleitung ? `##${text}##` : text, reference_audio_url: 'data:audio/mpeg;base64,' + refMp3.toString('base64') }, 'Der Gesang', 10 * 60000);
+  const url = d.audio?.url;
+  if (!url) throw new AiError(502, 'fal.ai hat keinen Gesang geliefert.');
+  return { url, buf: await download(url, 'Der Gesang') };
+}
+
+module.exports = { falImage, falVoiceDesign, falSpeech, falVoiceClone, falTalkingVideo, falImageToVideo, falMusic3, falMusicRef };
