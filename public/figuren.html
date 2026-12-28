@@ -208,6 +208,8 @@ const GRUPPEN=[
   ['haare','Haare / Fell',['wilde Locken','Glatze mit Haarkranz','neonfarbener Iro','Dutt','zotteliges Fell','gegelter Scheitel']],
   ['kopfbedeckung','Kopfbedeckung',['keine','Basecap rückwärts','Bauarbeiterhelm','Zylinder','Wollmütze mit Bommel','Krone']]]],
  ['Körper',[
+  ['statur','Körperbau',['massiv muskulös, breite Schultern','athletisch-muskulös wie eine Sprinterin','Kraftsportler-Typ, kompakt','drahtig','kurvig-sportlich','schmal']],
+  ['tattoos','Tattoos',['keine','Sleeve am rechten Arm','Brust- und Schulter-Tattoo','feine Linien-Tattoos','großes Rücken-Tattoo','Tattoos an beiden Armen']],
   ['oberteil','Oberteil',['Hawaiihemd','Anzug mit Weste','Strickpulli mit Rentier','Latzhose','Kittel','Lederjacke']],
   ['unterteil','Hose / Rock',['Cargohose','Schottenrock','Jogginghose','Anzughose','kurze Hose','keine (Gegenstand)']],
   ['schuhe','Schuhe / Füße',['Gummistiefel','Plateau-Sneaker','Pantoffeln','Lackschuhe','Barfuß','Rollschuhe']]]],
@@ -228,6 +230,15 @@ function bindBau(onGo){
   const bl=document.getElementById('bleer');bl&&(bl.onclick=()=>{BAU={};app.querySelectorAll('[data-bau]').forEach(i=>i.value='');app.querySelectorAll('[data-chip]').forEach(x=>x.classList.remove('on'))});
   const go=document.getElementById('bmach');go&&(go.onclick=async()=>{go.disabled=true;go.textContent='Wird gestartet …';try{await onGo(leseBau())}catch(x){go.disabled=false;go.textContent='Noch einmal versuchen';fehler(x)}})}
 function fehler(x){const e=document.getElementById('err');if(e){e.textContent=x.message;e.scrollIntoView({block:'center'})}}
+
+const DUO={
+ er:{art:'Mensch',stil:'3D-Animationsfilm',name:'Bruno Bizeps',thema:'Fitness, Kraftsport-Rekorde und Geschichte',persoenlichkeit:'laut, herzlich, Old-School-Kraftsportler, wandelndes Rekord-Lexikon, übertreibt gern',markenzeichen:'Kreide an den Händen, klatscht vor jeder Antwort einmal laut in die Hände',kopf:'kantiges Kinn, gepflegter Vollbart, breites Grinsen',augen:'warme braune Augen, buschige Brauen',haare:'dunkler Undercut, oben zurückgegelt',kopfbedeckung:'keine',statur:'massiv muskulös, breite Schultern, mächtige Arme',tattoos:'Sleeve am rechten Arm mit Hantel, Lorbeerzweigen und Ornamenten, ohne Schrift',oberteil:'ärmelloses Retro-Ringertrikot in Petrol mit senfgelben Streifen',unterteil:'kurze Sporthose in Senfgelb',schuhe:'hohe Gewichtheber-Schuhe in Petrol',accessoires:'breiter Gewichthebergürtel, Kreidebeutel',farben:'Petrol & Senfgelb'},
+ sie:{art:'Mensch',stil:'3D-Animationsfilm',name:'Dr. Fee Faser',thema:'Fitness, Sportwissenschaft und Mythen-Check',persoenlichkeit:'ruhig, schlagfertig, Sportwissenschaftlerin, prüft jede Behauptung, trockener Humor',markenzeichen:'Stoppuhr um den Hals und eine Laborbrille im Haar, fragt immer „Quelle?“',kopf:'ovales Gesicht, Sommersprossen, markante Wangenknochen',augen:'wache grüne Augen',haare:'langer, hoher geflochtener Zopf, kupferrot',kopfbedeckung:'Laborbrille ins Haar geschoben',statur:'athletisch-muskulös wie eine Sprinterin, definierte Arme und Schultern',tattoos:'feine Linien-Tattoos: Herzschlag-Linie am Unterarm, kleine Blüten an der Schulter',oberteil:'Sport-Top mit kurzem Reißverschluss in Senfgelb',unterteil:'Radlerhose in Petrol',schuhe:'Sprint-Spikes mit neonfarbener Sohle',accessoires:'Stoppuhr, Klemmbrett',farben:'Petrol & Senfgelb (passend zu Bruno)'}};
+let DUOSTIL='3D-Animationsfilm';
+function duoKarte(){return `<h2>💪 Fitness-Duo</h2><div class="card"><p style="margin:0">Er und sie als festes Team für Erklärvideos, Mythen-Checks und Rekord-Geschichten: <b>Bruno Bizeps</b>, der laute Old-School-Kraftsportler mit Tattoos, und <b>Dr. Fee Faser</b>, die schlagfertige Sportwissenschaftlerin. Gleiche Farben, damit man sie als Duo erkennt.</p>
+ <label>Stil für beide</label><div class="chips">${['3D-Animationsfilm','Fotorealistisch','Comic 2D','Knetfigur'].map(x=>`<button type="button" data-duostil="${esc(x)}" class="${DUOSTIL===x?'on':''}">${esc(x)}</button>`).join('')}</div>
+ <p class="hint">Empfehlung: 3D-Animationsfilm – bleibt im Kopf, wirkt wie eine Marke und niemand hält sie für echte Menschen.</p>
+ <div class="acts"><button class="btn" id="duogo">💪 Beide erstellen</button><button class="btn ghost" data-duo="er">Ihn im Baukasten anpassen</button><button class="btn ghost" data-duo="sie">Sie im Baukasten anpassen</button></div></div>`}
 const karte=f=>`<a class="vk" href="#/f/${f.id}" style="text-decoration:none;color:inherit;padding:0;overflow:hidden;gap:0">
   <div style="aspect-ratio:3/2;background:var(--soft) center/cover no-repeat;${f.has_image?`background-image:url(${img(f)})`:''};display:grid;place-items:center">${f.state==='laeuft'?'<span class="spin"></span>':!f.has_image&&f.state==='fehler'?'<b class="err">!</b>':''}</div>
   <div style="padding:10px 12px"><b>${esc(f.profil.name||f.name)}</b><div class="small muted" style="font-size:13px">${esc(f.profil.kurz||(f.state==='laeuft'?'Entsteht gerade …':''))}</div></div></a>`;
@@ -236,6 +247,7 @@ async function viewListe(){
   const list=await api('/api/figuren');
   shell(`<h1>Figuren</h1><p class="muted" style="margin-top:0">Gestalte eigene Figuren von Kopf bis Fuß – für Erklärvideos, Serien oder was immer wir daraus machen. Jede Figur bekommt ein Figuren-Blatt, damit sie später überall gleich aussieht.</p>
   ${list.length?`<h2>Deine Figuren</h2><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px">${list.map(karte).join('')}</div>`:''}
+  ${duoKarte()}
   <h2>🎲 Verrückte Ideen</h2><div class="card"><p style="margin:0">Die KI denkt sich 6 völlig verrückte Figuren aus, die man nicht mehr vergisst. Du übernimmst eine in den Baukasten und änderst, was du willst.</p>
    <input id="iw" placeholder="Wunsch (optional), z. B. für Autos, oder: Tiere mit Bürojob" style="margin-top:10px"><div class="acts"><button class="btn ghost" id="ideen">🎲 6 Ideen holen</button></div></div>
   ${IDEEN?`<div style="display:grid;gap:10px;margin-top:12px">${IDEEN.map((x,n)=>`<div class="vk"><b>${esc(x.titel)}</b><p class="small" style="margin:0">${esc(x.warum)}</p><p class="small muted" style="margin:0">${esc([x.art,x.stil,x.markenzeichen].filter(Boolean).join(' · '))}</p><div class="acts" style="margin:4px 0 0"><button class="btn sm" data-ide="${n}">In den Baukasten</button><button class="btn ghost sm" data-idgo="${n}">Gleich erstellen</button></div></div>`).join('')}</div>`:''}
@@ -243,6 +255,9 @@ async function viewListe(){
   <p class="err" id="err"></p>`);
   const neu=async b=>{const f=await api('/api/figuren','POST',b);BAU={};location.hash='#/f/'+f.id};
   bindBau(neu);
+  app.querySelectorAll('[data-duostil]').forEach(b=>b.onclick=()=>{DUOSTIL=b.dataset.duostil;viewListe()});
+  app.querySelectorAll('[data-duo]').forEach(b=>b.onclick=()=>{BAU={...DUO[b.dataset.duo],stil:DUOSTIL};viewListe().then(()=>document.getElementById('bk').scrollIntoView())});
+  document.getElementById('duogo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Wird gestartet …';try{await api('/api/figuren','POST',{...DUO.er,stil:DUOSTIL});await api('/api/figuren','POST',{...DUO.sie,stil:DUOSTIL});viewListe()}catch(x){b.disabled=false;b.textContent='💪 Beide erstellen';fehler(x)}};
   document.getElementById('ideen').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Claude denkt sich was aus …';try{IDEEN=await api('/api/figuren-ideen','POST',{wunsch:document.getElementById('iw').value.trim()});viewListe()}catch(x){b.disabled=false;b.textContent='🎲 6 Ideen holen';fehler(x)}};
   app.querySelectorAll('[data-ide]').forEach(b=>b.onclick=()=>{const x=IDEEN[+b.dataset.ide];BAU=Object.fromEntries(Object.entries(x).filter(([k,v])=>v&&k!=='titel'&&k!=='warum'));viewListe().then(()=>document.getElementById('bk').scrollIntoView())});
   app.querySelectorAll('[data-idgo]').forEach(b=>b.onclick=async()=>{b.disabled=true;const x=IDEEN[+b.dataset.idgo];try{await neu(Object.fromEntries(Object.entries(x).filter(([k,v])=>v&&k!=='titel'&&k!=='warum')))}catch(e){b.disabled=false;fehler(e)}});

@@ -10,7 +10,7 @@ const ai = require('./ai');
 const { falImage } = require('./fal');
 const { AiError } = ai;
 
-const FELDER = ['art', 'stil', 'name', 'thema', 'persoenlichkeit', 'markenzeichen', 'kopf', 'augen', 'haare', 'kopfbedeckung', 'oberteil', 'unterteil', 'schuhe', 'accessoires', 'farben', 'extra'];
+const FELDER = ['art', 'stil', 'name', 'thema', 'persoenlichkeit', 'markenzeichen', 'kopf', 'augen', 'haare', 'kopfbedeckung', 'statur', 'tattoos', 'oberteil', 'unterteil', 'schuhe', 'accessoires', 'farben', 'extra'];
 const ORIGINAL = 'Die Figur ist komplett NEU und EIGEN: Sie darf keiner bekannten Figur aus Filmen, Serien, Spielen, Comics, Werbung oder einem Marken-Maskottchen ähneln (keine Studio- oder Künstlernamen, keine Markenlogos) und keiner echten Person.';
 
 const FIGUR_SYSTEM = `Du bist Charakter-Designerin für Erklärvideos und Social-Media-Serien. Du entwirfst Figuren, die man nach einer Sekunde wiedererkennt und nie vergisst: eine klare Silhouette, ein auffälliges Markenzeichen, wenige starke Farben, ein Detail, das überrascht.
@@ -18,7 +18,7 @@ const FIGUR_SYSTEM = `Du bist Charakter-Designerin für Erklärvideos und Social
 look_en: sehr genaue englische Beschreibung der Figur von Kopf bis Fuß (species/type, proportions, head shape, face, eyes, hair/fur, headwear, top, bottom, shoes/feet, accessories, exact colours with names, materials, signature item, size) – so genau, dass ein Zeichner sie jedes Mal identisch zeichnet.
 stil_en: englische Beschreibung des Darstellungsstils (z. B. high-end 3D animated feature film look with soft global illumination, stop-motion clay, hand-drawn 2D cartoon, plush toy, photoreal) – ohne Studio- oder Künstlernamen.
 ${ORIGINAL}
-Kinderfreundlich bis jugendfrei, nichts Sexualisiertes. Speichere mit dem Werkzeug „figur“.`;
+Muskeln, Tattoos und Sportkleidung (Tanktop, Sport-BH, kurze Hosen, oberkörperfrei beim Mann) sind in Ordnung, aber nichts Sexualisiertes, keine Posen in Unterwäsche. Bei Menschen: eindeutig erwachsen, und sie dürfen keinem echten Sportler, Bodybuilder oder Prominenten ähneln. Tattoos ohne lesbare Schrift. Speichere mit dem Werkzeug „figur“.`;
 const FIGUR_TOOL = { name: 'figur', description: 'Die Figur speichern.', input_schema: { type: 'object', required: ['name', 'kurz', 'persoenlichkeit', 'catchphrase', 'look_en', 'stil_en'], properties: {
   name: { type: 'string', description: 'Einprägsamer Name' },
   kurz: { type: 'string', description: 'Ein deutscher Satz: wer oder was die Figur ist' },
