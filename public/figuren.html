@@ -190,7 +190,7 @@ function shell(inner){
   const tabs=[['f','/figuren.html','Figuren'],...(me.role==='admin'?[['t','/#/team','Team'],['a','/#/ki','KI']]:[]),['k','/#/konto','Konto']];
   const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k==='f'?'on':''}">${IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
-  app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html">${IC.logo}<span>KI-Studio<small>MMA-Figuren</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div>`}
+  app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html">${IC.logo}<span>Faust &amp; Glamour<small>KI-Studio</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div>`}
 const img=f=>`/api/figur-bild/${f.id}?v=${f.version}`;
 const stopPoll=()=>{clearTimeout(timer);timer=null};
 // Baukasten: Felder mit Vorschlägen zum Antippen
