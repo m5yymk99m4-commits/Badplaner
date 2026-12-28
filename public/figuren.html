@@ -245,11 +245,25 @@ function duoKarte(k){const D=DUOS[k];return `<h2>${D.titel}</h2><div class="card
 const karte=f=>`<a class="vk" href="#/f/${f.id}" style="text-decoration:none;color:inherit;padding:0;overflow:hidden;gap:0">
   <div style="aspect-ratio:3/2;background:var(--soft) center/cover no-repeat;${f.has_image?`background-image:url(${img(f)})`:''};display:grid;place-items:center">${f.state==='laeuft'?'<span class="spin"></span>':!f.has_image&&f.state==='fehler'?'<b class="err">!</b>':''}</div>
   <div style="padding:10px 12px"><b>${esc(f.profil.name||f.name)}</b><div class="small muted" style="font-size:13px">${esc(f.profil.kurz||(f.state==='laeuft'?'Entsteht gerade …':''))}</div></div></a>`;
+let TB={ids:null,format:'1:1',wunsch:''};
+const TB_IDEEN={'1:1':['Profilbild: beide Rücken an Rücken, er mit verschränkten Armen, sie lächelt über die Schulter, schwarz-roter Hintergrund','Profilbild: beide Köpfe nah zusammen, er grinst, sie zwinkert, sauberer dunkler Hintergrund'],'4:5':['Er im Käfig nach dem Sieg, sie springt ihm jubelnd in die Arme','Beide auf der Couch, schauen gebannt einen Kampf, Popcorn, sie hält ihm die Augen zu'],'9:16':['Reel-Cover: beide im Gym, er hebt eine schwere Hantel, sie zeigt mit ernster Miene auf die Kamera','Reel-Cover: beide streiten sich lachend, er mit Proteinshake, sie mit einem Donut']};
+function teamBilder(list,bilder){const fertig=list.filter(f=>f.has_image);if(!fertig.length)return '';
+  if(!TB.ids)TB.ids=fertig.slice(0,2).map(f=>f.id);
+  return `<h2>🖼️ Gemeinsame Bilder</h2><div class="card"><p style="margin:0">Mehrere Figuren in einem Bild – fürs Profilbild, Posts oder Reel-Cover.</p>
+  <label>Wer ist drauf?</label><div class="chips">${fertig.map(f=>`<button type="button" data-tbf="${f.id}" class="${TB.ids.includes(f.id)?'on':''}">${esc(f.profil.name||f.name)}</button>`).join('')}</div>
+  <label>Format</label><div class="chips">${[['1:1','Profilbild (rund)'],['4:5','Post'],['9:16','Reel-Cover / Story']].map(([k,l])=>`<button type="button" data-tbformat="${k}" class="${TB.format===k?'on':''}">${l}</button>`).join('')}</div>
+  <label for="tbw">Szene</label><textarea id="tbw" maxlength="600" placeholder="Was passiert im Bild? Leer = beide nebeneinander vor schwarz-rotem Hintergrund">${esc(TB.wunsch)}</textarea>
+  <div class="chips" style="margin-top:6px">${TB_IDEEN[TB.format].map((x,n)=>`<button type="button" data-tbidee="${n}">${esc(x.length>48?x.slice(0,46)+'…':x)}</button>`).join('')}</div>
+  <div class="acts"><button class="btn" id="tbgo">🖼️ Bild erstellen</button></div><p class="hint">Ca. 1–2 Minuten. Die Figuren-Blätter dienen als Vorlage, damit beide genau gleich aussehen.</p></div>
+  ${bilder.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px">${bilder.map(b=>`<div class="vk" style="padding:0;overflow:hidden;gap:0">
+   ${b.has_image?`<a href="/api/figur-team-bild/${b.id}?v=${b.version}" target="_blank" rel="noopener" style="display:block;aspect-ratio:${b.format.replace(':','/')};background:var(--soft) center/cover url(/api/figur-team-bild/${b.id}?v=${b.version})" aria-label="Bild groß öffnen"></a>`:`<div style="aspect-ratio:${b.format.replace(':','/')};display:grid;place-items:center;background:var(--soft)">${b.state==='laeuft'?'<span class="spin"></span>':'<b class="err">!</b>'}</div>`}
+   <div style="padding:8px 10px">${b.note?`<p class="small err" style="margin:0 0 6px">${esc(b.note)}</p>`:''}<p class="small muted" style="margin:0 0 6px">${esc(b.wunsch||'Standard-Szene')}</p><div class="acts" style="margin:0;gap:6px">${b.state!=='laeuft'?`<button class="btn ghost sm" data-tbneu="${b.id}">↻ Neu</button>`:''}<button class="btn warn sm" data-tbdel="${b.id}">Löschen</button></div></div></div>`).join('')}</div><p class="hint">Antippen öffnet das Bild groß – dort lange drücken zum Speichern.</p>`:''}`}
 async function viewListe(){
   stopPoll();
-  const list=await api('/api/figuren');
+  const [list,bilder]=await Promise.all([api('/api/figuren'),api('/api/figuren-bilder')]);
   shell(`<h1>Fitness-Figuren</h1><p class="muted" style="margin-top:0">Eure Fitness-Personen für Erklärvideos, Mythen-Checks und Rekord-Geschichten – von Kopf bis Fuß gestaltet. Jede bekommt ein Figuren-Blatt, damit sie später überall gleich aussieht.</p>
   ${list.length?`<h2>Deine Figuren</h2><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px">${list.map(karte).join('')}</div>`:''}
+  ${teamBilder(list,bilder)}
   ${duoKarte('mma')}${duoKarte('fitness')}
   <h2>🎲 Fitness-Ideen</h2><div class="card"><p style="margin:0">Die KI denkt sich 6 Fitness-Personen mit starkem Charakter aus, die man nicht mehr vergisst. Du übernimmst eine in den Baukasten und änderst, was du willst.</p>
    <input id="iw" placeholder="Wunsch (optional), z. B. Boxerin, Strongman-Opa, Calisthenics-Profi" style="margin-top:10px"><div class="acts"><button class="btn ghost" id="ideen">🎲 6 Ideen holen</button></div></div>
@@ -258,13 +272,20 @@ async function viewListe(){
   <p class="err" id="err"></p>`);
   const neu=async b=>{const f=await api('/api/figuren','POST',b);BAU={};location.hash='#/f/'+f.id};
   bindBau(neu);
+  const tbw=document.getElementById('tbw');tbw&&(tbw.oninput=()=>{TB.wunsch=tbw.value});
+  app.querySelectorAll('[data-tbf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.tbf;TB.ids=TB.ids.includes(i)?TB.ids.filter(x=>x!==i):[...TB.ids,i].slice(-4);viewListe()});
+  app.querySelectorAll('[data-tbformat]').forEach(b=>b.onclick=()=>{TB.format=b.dataset.tbformat;viewListe()});
+  app.querySelectorAll('[data-tbidee]').forEach(b=>b.onclick=()=>{TB.wunsch=TB_IDEEN[TB.format][+b.dataset.tbidee];tbw.value=TB.wunsch});
+  const tbgo=document.getElementById('tbgo');tbgo&&(tbgo.onclick=async()=>{tbgo.disabled=true;tbgo.textContent='Wird gestartet …';try{await api('/api/figuren-bilder','POST',{ids:TB.ids,format:TB.format,wunsch:tbw.value.trim()});viewListe()}catch(x){tbgo.disabled=false;tbgo.textContent='🖼️ Bild erstellen';fehler(x)}});
+  app.querySelectorAll('[data-tbneu]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api(`/api/figuren-bilder/${b.dataset.tbneu}/neu`,'POST');viewListe()}catch(x){fehler(x)}});
+  app.querySelectorAll('[data-tbdel]').forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicher?';return}try{await api(`/api/figuren-bilder/${b.dataset.tbdel}`,'DELETE');viewListe()}catch(x){fehler(x)}});
   app.querySelectorAll('[data-duostil]').forEach(b=>b.onclick=()=>{DUOSTIL=b.dataset.duostil;viewListe()});
   app.querySelectorAll('[data-duo]').forEach(b=>b.onclick=()=>{const [k,w]=b.dataset.duo.split(':');BAU={...DUOS[k][w],stil:DUOSTIL};viewListe().then(()=>document.getElementById('bk').scrollIntoView())});
   app.querySelectorAll('[data-duogo]').forEach(b=>b.onclick=async()=>{const D=DUOS[b.dataset.duogo],alt=b.textContent;b.disabled=true;b.textContent='Wird gestartet …';try{await api('/api/figuren','POST',{...D.er,stil:DUOSTIL});await api('/api/figuren','POST',{...D.sie,stil:DUOSTIL});viewListe()}catch(x){b.disabled=false;b.textContent=alt;fehler(x)}});
   document.getElementById('ideen').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Claude denkt sich was aus …';try{IDEEN=await api('/api/figuren-ideen','POST',{wunsch:document.getElementById('iw').value.trim(),modus:'fitness'});viewListe()}catch(x){b.disabled=false;b.textContent='🎲 6 Ideen holen';fehler(x)}};
   app.querySelectorAll('[data-ide]').forEach(b=>b.onclick=()=>{const x=IDEEN[+b.dataset.ide];BAU=Object.fromEntries(Object.entries(x).filter(([k,v])=>v&&k!=='titel'&&k!=='warum'));viewListe().then(()=>document.getElementById('bk').scrollIntoView())});
   app.querySelectorAll('[data-idgo]').forEach(b=>b.onclick=async()=>{b.disabled=true;const x=IDEEN[+b.dataset.idgo];try{await neu(Object.fromEntries(Object.entries(x).filter(([k,v])=>v&&k!=='titel'&&k!=='warum')))}catch(e){b.disabled=false;fehler(e)}});
-  if(list.some(f=>f.state==='laeuft'))timer=setTimeout(()=>{if(!location.hash.startsWith('#/f/'))viewListe()},5000)}
+  if(list.some(f=>f.state==='laeuft')||bilder.some(b=>b.state==='laeuft'))timer=setTimeout(()=>{if(!location.hash.startsWith('#/f/'))viewListe()},5000)}
 async function viewFigur(id,umbau){
   stopPoll();
   const f=await api('/api/figuren/'+id),P=f.profil||{},lauf=f.state==='laeuft';

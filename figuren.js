@@ -49,6 +49,17 @@ function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DAT
     version INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+  db.exec(`CREATE TABLE IF NOT EXISTS figur_bilder (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    figur_ids TEXT NOT NULL DEFAULT '[]',
+    wunsch TEXT NOT NULL DEFAULT '',
+    format TEXT NOT NULL DEFAULT '1:1',
+    file TEXT,
+    state TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+  db.prepare(`UPDATE figur_bilder SET state = 'fehler', note = 'Unterbrochen (Server-Neustart). Bitte neu erstellen.' WHERE state = 'laeuft'`).run();
   const DIR = path.join(DATA_DIR, 'figuren');
   fs.mkdirSync(DIR, { recursive: true });
   db.prepare(`UPDATE figuren SET state = 'fehler', note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE state = 'laeuft'`).run();
@@ -157,6 +168,66 @@ It is an original design and must not resemble any existing character, mascot or
       speichern(g, best.buf, s(i.aenderung_de, 80), best.note);
     } catch (e) { fehler(id, e); }
   }
+
+  // ---------- Gemeinsame Bilder: mehrere Figuren in einem Bild (Profilbild, Post, Reel-Cover) ----------
+  const FORMATE = { '1:1': 'square profile picture (the faces large and centred, works when cropped to a circle)', '4:5': 'portrait Instagram post', '9:16': 'vertical reel cover / story' };
+  const bildOut = b => { const { figur_ids, file, ...rest } = b; return { ...rest, figuren: parse(figur_ids, []), has_image: !!file }; };
+  async function teamBildMachen(id) {
+    const cfg = aiConfig();
+    try {
+      const b = db.prepare('SELECT * FROM figur_bilder WHERE id = ?').get(id);
+      const figs = parse(b.figur_ids, []).map(i => db.prepare('SELECT * FROM figuren WHERE id = ?').get(i)).filter(Boolean);
+      if (!figs.length) throw new AiError(400, 'Die Figuren gibt es nicht mehr.');
+      const refs = [], info = [];
+      for (const f of figs) { const buf = readFile(f.file); const pr = parse(f.profil_json, {}); if (buf) { refs.push(buf); info.push(`Input image ${refs.length} is the character sheet of ${pr.name || f.name}: ${pr.look_en || ''}`); } }
+      if (!refs.length) throw new AiError(400, 'Die Figuren haben noch kein Figuren-Blatt.');
+      const stil = parse(figs[0].profil_json, {}).stil_en || 'high-end 3D animated feature film look';
+      const prompt = `A single new image showing these ${figs.length} original characters TOGETHER in one scene. Each character must look EXACTLY like on their character sheet: identical face, hair, body, tattoos, clothes, accessories and colours – do not change or mix them.
+${info.join('\n')}
+Style: ${stil}
+Format: ${FORMATE[b.format] || FORMATE['1:1']}.
+Scene: ${b.wunsch || 'both side by side, confident and friendly, looking into the camera, strong simple background in black and red, dramatic but clean studio lighting'}
+Only these characters, no other people. No text, no letters, no logos, no watermark. Not a character sheet – one single picture.`;
+      const buf = cfg.falKey ? await falImage(cfg, prompt, refs, 'high', 2, b.format) : await image(cfg, prompt, refs, 'high');
+      const file = `t${id}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
+      fs.writeFileSync(path.join(DIR, file), buf);
+      if (b.file) fs.rm(path.join(DIR, path.basename(b.file)), () => {});
+      db.prepare(`UPDATE figur_bilder SET file = ?, state = '', note = '', version = version + 1 WHERE id = ?`).run(file, id);
+    } catch (e) { console.warn(`Team-Bild ${id}:`, e.message); db.prepare(`UPDATE figur_bilder SET state = 'fehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 500), id); }
+  }
+  route('GET', '/api/figuren-bilder', (req, res, u) => { needUser(u); return db.prepare('SELECT * FROM figur_bilder ORDER BY id DESC LIMIT 60').all().map(bildOut); });
+  route('POST', '/api/figuren-bilder', async (req, res, u) => {
+    needUser(u); needKeys();
+    const b = await readJson(req), ids = arr(b.ids).map(Number).filter(Boolean).slice(0, 4), format = FORMATE[b.format] ? b.format : '1:1';
+    if (!ids.length) throw new HttpError(400, 'Bitte mindestens eine Figur auswählen.');
+    for (const i of ids) { const f = getF(i); if (!f.file) throw new HttpError(409, `${f.name} hat noch kein Figuren-Blatt.`); }
+    const r = db.prepare(`INSERT INTO figur_bilder (figur_ids, wunsch, format, state, version) VALUES (?, ?, ?, 'laeuft', ?)`).run(JSON.stringify(ids), str(b.wunsch, 600), format, Math.floor(Date.now() / 1000));
+    teamBildMachen(Number(r.lastInsertRowid));
+    return bildOut(db.prepare('SELECT * FROM figur_bilder WHERE id = ?').get(r.lastInsertRowid));
+  });
+  route('POST', '/api/figuren-bilder/:id/neu', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const b = db.prepare('SELECT * FROM figur_bilder WHERE id = ?').get(Number(p.id));
+    if (!b) throw new HttpError(404, 'Bild nicht gefunden');
+    if (b.state === 'laeuft') throw new HttpError(409, 'Das Bild entsteht gerade schon.');
+    db.prepare(`UPDATE figur_bilder SET state = 'laeuft', note = '' WHERE id = ?`).run(b.id);
+    teamBildMachen(b.id);
+    return { ok: true };
+  });
+  route('DELETE', '/api/figuren-bilder/:id', (req, res, u, p) => {
+    needUser(u);
+    const b = db.prepare('SELECT * FROM figur_bilder WHERE id = ?').get(Number(p.id));
+    if (b && b.file) fs.rm(path.join(DIR, path.basename(b.file)), () => {});
+    db.prepare('DELETE FROM figur_bilder WHERE id = ?').run(Number(p.id));
+    return { ok: true };
+  });
+  route('GET', '/api/figur-team-bild/:id', (req, res, u, p) => {
+    needUser(u);
+    const b = db.prepare('SELECT file FROM figur_bilder WHERE id = ?').get(Number(p.id)), file = b && b.file && path.join(DIR, path.basename(b.file));
+    if (!file || !fs.existsSync(file)) throw new HttpError(404, 'Bild nicht gefunden');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
+    fs.createReadStream(file).pipe(res);
+  });
 
   // ---------- Routen ----------
   route('GET', '/api/figuren', (req, res, u) => { needUser(u); return db.prepare('SELECT * FROM figuren ORDER BY updated_at DESC').all().map(out); });
