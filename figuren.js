@@ -566,6 +566,29 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
   // Hintergrund der App: beide Figuren auf reinem Weiß (wird in der Oberfläche blass und transparent gezeigt)
   let bgLaeuft = false;
   route('GET', '/api/figuren-hintergrund/status', (req, res, u) => { needUser(u); const k = kvGet('hintergrund'); return { has: !!(k && readFile(k.v)), laeuft: bgLaeuft }; });
+  // Eigenes App-Symbol für den Home-Bildschirm (öffentlich abrufbar, sonst das Standard-Symbol)
+  route('GET', '/api/app-icon/:id', (req, res, u, p) => {
+    const n = [180, 192, 512].includes(Number(p.id)) ? Number(p.id) : 180, eigen = path.join(DIR, `app-icon-${n}.png`);
+    const file = fs.existsSync(eigen) ? eigen : path.join(__dirname, 'public', `icon-${n}.png`);
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' });
+    fs.createReadStream(file).pipe(res);
+  });
+  route('POST', '/api/app-icon', async (req, res, u) => {
+    needUser(u);
+    const b = await readJson(req, 4e6);
+    if (b.standard) { for (const n of [180, 192, 512]) fs.rm(path.join(DIR, `app-icon-${n}.png`), () => {}); return { ok: true }; }
+    const m = /^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.bild || ''));
+    if (!m) throw new HttpError(400, 'Bitte ein Bild (JPG oder PNG) schicken.');
+    const src = path.join(DIR, `app-icon-src-${Date.now()}.${m[1] === 'png' ? 'png' : 'jpg'}`);
+    fs.writeFileSync(src, Buffer.from(m[2], 'base64'));
+    try {
+      for (const n of [180, 192, 512]) {
+        const ok = await ffmpeg(['-i', src, '-vf', `crop='min(iw,ih)':'min(iw,ih)',scale=${n}:${n}:flags=lanczos`, '-frames:v', '1', path.join(DIR, `app-icon-${n}.png`)]);
+        if (!ok) throw new HttpError(400, 'Das Bild konnte nicht verarbeitet werden.');
+      }
+    } finally { fs.rm(src, () => {}); }
+    return { ok: true };
+  });
   // Bild für das Menü: neuestes Profilbild (1:1) der beiden, sonst das Hintergrundbild
   route('GET', '/api/figuren-avatar', (req, res, u) => {
     needUser(u);

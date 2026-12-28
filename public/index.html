@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="/manifest.json">
-<link rel="apple-touch-icon" href="/icon-180.png">
-<link rel="icon" type="image/png" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/api/app-icon/180">
+<link rel="icon" type="image/png" href="/api/app-icon/192">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -177,14 +177,26 @@ async function viewTeam(){
   f.onsubmit=async e=>{e.preventDefault();try{await api('/api/users','POST',{name:un.value,email:ue.value,password:up.value,role:ur.value});viewTeam()}catch(x){err.textContent=x.message}};
   app.querySelector('.card').onclick=async e=>{const b=e.target.closest('[data-del]');if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich?';return}await api('/api/users/'+b.dataset.del,'DELETE');viewTeam()}}
 
+async function alsAppSymbol(quelle){
+  const url=typeof quelle==='string'?quelle:URL.createObjectURL(quelle);
+  const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('Bild konnte nicht geladen werden'));i.src=url});
+  const w=img.naturalWidth,h=img.naturalHeight,q=Math.min(w,h),c=document.createElement('canvas');c.width=c.height=1024;
+  c.getContext('2d').drawImage(img,(w-q)/2,h>w?(h-q)*0.2:0,q,q,0,0,1024,1024);
+  await api('/api/app-icon','POST',{bild:c.toDataURL('image/jpeg',0.9)})}
 function viewAccount(){
-  shell('k',`<h1>Konto</h1><p>${esc(me.name)} · ${esc(me.email)}</p>${me.role==='admin'?`<div class="menu"><a href="#/team">${IC.t}<span><b>Team</b><small>Wer die App nutzen darf</small></span><i>›</i></a><a href="#/ki">${IC.a}<span><b>KI</b><small>Schlüssel für Claude, fal.ai und OpenAI</small></span><i>›</i></a></div>`:''}${me.role==='admin'?'<h2>Server und Updates</h2><div class="card" id="sys"><p class="muted" style="margin:0">Lädt …</p></div>':''}<h2>Passwort ändern</h2><form class="card" id="f"><label for="c1">Aktuelles Passwort</label><input id="c1" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+  shell('k',`<h1>Konto</h1><p>${esc(me.name)} · ${esc(me.email)}</p>${me.role==='admin'?`<div class="menu"><a href="#/team">${IC.t}<span><b>Team</b><small>Wer die App nutzen darf</small></span><i>›</i></a><a href="#/ki">${IC.a}<span><b>KI</b><small>Schlüssel für Claude, fal.ai und OpenAI</small></span><i>›</i></a></div>`:''}${me.role==='admin'?'<h2>Server und Updates</h2><div class="card" id="sys"><p class="muted" style="margin:0">Lädt …</p></div>':''}<h2>App-Symbol</h2><div class="card"><div style="display:flex;gap:14px;align-items:center"><img id="symb" src="/api/app-icon/180?t=${Date.now()}" alt="Aktuelles App-Symbol" style="width:72px;height:72px;border-radius:16px;flex:none;box-shadow:var(--shadow)"><p style="margin:0">Das Bild für die App auf deinem Home-Bildschirm.</p></div>
+    <div class="acts"><label class="btn" style="margin:0;cursor:pointer">🖼️ Bild aus Fotos wählen<input type="file" id="symf" accept="image/*" style="display:none"></label><button class="btn line" id="symstd" type="button">Standard</button></div>
+    <p class="hint">Tipp: In „Faust & Glamour“ bei einem Bild auf „📱 Als App-Symbol nehmen“. Danach das alte Symbol vom Home-Bildschirm löschen und die App neu hinzufügen – das iPhone übernimmt das Bild nur beim Hinzufügen.</p><p class="err" id="symerr"></p></div>
+    <h2>Passwort ändern</h2><form class="card" id="f"><label for="c1">Aktuelles Passwort</label><input id="c1" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
     <label for="c2">Neues Passwort (mind. 10 Zeichen)</label><input id="c2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" minlength="10" required>
     <label for="c3">Neues Passwort wiederholen</label><input id="c3" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" minlength="10" required>
     <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sh" style="width:auto"> Passwörter anzeigen</label>
     <div class="acts"><button class="btn">Ändern</button></div><p class="err" id="err"></p></form>
     <div class="acts"><button class="btn line" id="lo">Abmelden</button></div>
     <details style="margin-top:28px"><summary>Archiv</summary><p class="hint">Ältere Bereiche, die gerade nicht im Menü sind.</p><div class="acts"><a class="btn line" href="/influencer.html">Leni (Influencerin)</a><a class="btn line" href="/influencer.html#/singen">Singen</a></div></details>`);
+  const symOk=()=>{symb.src='/api/app-icon/180?t='+Date.now();symerr.className='ok';symerr.textContent='Übernommen ✓ Jetzt das alte Symbol löschen und die App neu zum Home-Bildschirm hinzufügen.'};
+  symf.onchange=async()=>{const f=symf.files[0];if(!f)return;symerr.className='err';symerr.textContent='Wird übernommen …';try{await alsAppSymbol(f);symOk()}catch(x){symerr.className='err';symerr.textContent=x.message}symf.value=''};
+  symstd.onclick=async()=>{try{await api('/api/app-icon','POST',{standard:true});symOk()}catch(x){symerr.textContent=x.message}};
   sh.onchange=()=>[c1,c2,c3].forEach(i=>i.type=sh.checked?'text':'password');
   f.onsubmit=async e=>{e.preventDefault();err.className='err';
     if(c2.value!==c3.value){err.textContent='Die beiden neuen Passwörter sind nicht gleich.';return}

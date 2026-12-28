@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="/manifest.json">
-<link rel="apple-touch-icon" href="/icon-180.png">
-<link rel="icon" type="image/png" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/api/app-icon/180">
+<link rel="icon" type="image/png" href="/api/app-icon/192">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -247,6 +247,12 @@ async function teilen(btn,url,name,text){
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);btn.textContent='Gespeichert ✓'}
   }catch(e){btn.textContent='Fehler: '+e.message}
   btn.disabled=false;setTimeout(()=>{if(btn.isConnected)btn.textContent=alt},4000)}
+async function alsAppSymbol(quelle){
+  const url=typeof quelle==='string'?quelle:URL.createObjectURL(quelle);
+  const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('Bild konnte nicht geladen werden'));i.src=url});
+  const w=img.naturalWidth,h=img.naturalHeight,q=Math.min(w,h),c=document.createElement('canvas');c.width=c.height=1024;
+  c.getContext('2d').drawImage(img,(w-q)/2,h>w?(h-q)*0.2:0,q,q,0,0,1024,1024);
+  await api('/api/app-icon','POST',{bild:c.toDataURL('image/jpeg',0.9)})}
 function bindTeilen(){app.querySelectorAll('[data-teilen]').forEach(b=>b.onclick=()=>teilen(b,b.dataset.teilen,b.dataset.name||'datei',b.dataset.text||''))}
 function fehler(x){const e=document.getElementById('err');if(e){e.textContent=x.message;e.scrollIntoView({block:'center'})}}
 
@@ -372,10 +378,12 @@ async function viewInhalt(typ,id){
   ${text?`<div class="card"><p style="margin:0">${esc(text)}</p><div class="acts" style="margin:8px 0 0"><button class="btn ghost sm" id="copy">Text kopieren</button></div></div>`:''}
   ${typ==='v'&&x.opts&&x.opts.quellen&&x.opts.quellen.length?`<details class="card"><summary><b>Quellen</b></summary>${x.opts.quellen.map(q=>`<p class="small" style="margin:4px 0"><a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.titel)}</a></p>`).join('')}</details>`:''}
   ${typ==='v'?`<details class="card"><summary><b>Skript</b></summary>${x.zeilen.map(z=>`<p class="small" style="margin:6px 0"><b>${esc(fname(list,z.wer))}:</b> ${esc(z.text)}</p>`).join('')}</details>`:x.wunsch?`<p class="small muted">${esc(x.wunsch)}</p>`:''}
+  ${typ==='b'&&hat?`<div class="acts" style="justify-content:center;margin-top:6px"><button class="btn ghost sm" id="appsym">📱 Als App-Symbol nehmen</button></div>`:''}
   <div class="acts" style="margin-top:20px">${!lauf?`<button class="btn ghost sm" id="neu">↻ Neu erstellen</button>`:''}${!lauf&&typ==='v'&&x.figuren.length===2&&(x.opts||{}).ort!=='einzeln'?`<button class="btn ghost sm" id="neusz">↻ Neu mit neuem Szenenbild</button>`:''}<button class="btn warn sm" id="del">Löschen</button></div><p class="err" id="err"></p>`);
   const $=i=>document.getElementById(i);bindTeilen();
   $('copy')&&($('copy').onclick=async e=>{try{await navigator.clipboard.writeText(text);e.target.textContent='Kopiert ✓'}catch(_){e.target.textContent='Kopieren nicht möglich'}});
   $('neu')&&($('neu').onclick=async e=>{e.target.disabled=true;try{await api(typ==='v'?`/api/figuren-videos/${id}/start`:`/api/figuren-bilder/${id}/neu`,'POST');viewInhalt(typ,id)}catch(x){e.target.disabled=false;fehler(x)}});
+  $('appsym')&&($('appsym').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Wird übernommen …';try{await alsAppSymbol(datei);b.textContent='✓ Ist jetzt das App-Symbol';fehler({message:''});document.getElementById('err').innerHTML='<span class="ok">Jetzt das alte Symbol vom Home-Bildschirm löschen und die App neu hinzufügen (Safari → Teilen → „Zum Home-Bildschirm“).</span>'}catch(x){b.disabled=false;b.textContent='📱 Als App-Symbol nehmen';fehler(x)}});
   $('neusz')&&($('neusz').onclick=async e=>{e.target.disabled=true;try{await api(`/api/figuren-videos/${id}/start`,'POST',{neueSzene:true});viewInhalt(typ,id)}catch(x){e.target.disabled=false;fehler(x)}});
   $('del').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich löschen?';return}try{await api(typ==='v'?`/api/figuren-videos/${id}`:`/api/figuren-bilder/${id}`,'DELETE');location.hash='#/'}catch(x){fehler(x)}};
   if(lauf)timer=setTimeout(()=>{if(location.hash===`#/${typ}/${id}`)viewInhalt(typ,id)},6000)}
