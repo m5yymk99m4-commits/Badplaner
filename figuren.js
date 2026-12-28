@@ -52,6 +52,8 @@ function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DAT
   const DIR = path.join(DATA_DIR, 'figuren');
   fs.mkdirSync(DIR, { recursive: true });
   db.prepare(`UPDATE figuren SET state = 'fehler', note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE state = 'laeuft'`).run();
+  // falsche Warnungen aus der ersten Version („erinnert an Keine …“) entfernen
+  db.prepare(`UPDATE figuren SET note = '' WHERE note LIKE 'Achtung: erinnert an Kein%' OR note LIKE 'Achtung: erinnert an kein%'`).run();
 
   const parse = (t, d) => { try { return JSON.parse(t || '') ?? d; } catch { return d; } };
   const s = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -87,26 +89,30 @@ The character: ${pr.look_en}
 Layout: large full-body front view in the centre-left; a full-body side view and a full-body back view to the right; a row of 4 small head close-ups along the bottom with different expressions (happy, surprised, grumpy, laughing). Every view shows exactly the same character with identical proportions, colours, clothes and accessories. Even, soft studio lighting. Clean, professional, high detail.
 It is an original design and must not resemble any existing character, mascot or brand. No text, no labels, no logos, no watermark.${extra ? `\n${extra}` : ''}`;
 
-  const PRUEF_TOOL = { name: 'pruefung', description: 'Ergebnis der Prüfung.', input_schema: { type: 'object', required: ['passt', 'aehnlich_bekannt', 'fehler'], properties: {
+  const PRUEF_TOOL = { name: 'pruefung', description: 'Ergebnis der Prüfung.', input_schema: { type: 'object', required: ['passt', 'aehnlich', 'fehler'], properties: {
     passt: { type: 'boolean', description: 'Figuren-Blatt sauber und passt zur Beschreibung' },
-    aehnlich_bekannt: { type: 'string', description: 'Leer, oder welche bekannte Figur/Marke/Person sie stark ähnelt' },
+    aehnlich: { type: 'boolean', description: 'true NUR wenn die Figur einer konkreten, namentlich bekannten Figur, Marke oder Person deutlich ähnelt' },
+    aehnlich_bekannt: { type: 'string', description: 'Nur wenn aehnlich = true: der Name dieser Figur/Marke/Person, sonst leer' },
     fehler: { type: 'array', items: { type: 'string' }, description: 'Konkrete Probleme, englisch als Anweisung zum Beheben (z. B. „side view has different shoes than front view“)' } } } };
   async function pruefen(cfg, buf, pr) {
     try {
       return await askTool(cfg, 'Du prüfst Figuren-Blätter für eine Bild-KI streng und sachlich. Speichere mit „pruefung“.', [imgBlock(buf), { type: 'text', text:
-        `Soll-Beschreibung: ${pr.look_en}\nStil: ${pr.stil_en}\nPrüfe: 1. Zeigt das Blatt eine Figur in Vorder-, Seiten- und Rückansicht plus Gesichtsausdrücke, überall identisch (Farben, Kleidung, Proportionen)? 2. Passt sie zur Beschreibung? 3. Gibt es Buchstabensalat, Text oder Logos? 4. Ähnelt sie stark einer bekannten Figur, einem Maskottchen, einer Marke oder einer echten Person? Dann nenne sie bei „aehnlich_bekannt“.` }], PRUEF_TOOL, 1500);
+        `Soll-Beschreibung: ${pr.look_en}\nStil: ${pr.stil_en}\nPrüfe: 1. Zeigt das Blatt eine Figur in Vorder-, Seiten- und Rückansicht plus Gesichtsausdrücke, überall identisch (Farben, Kleidung, Proportionen)? 2. Passt sie zur Beschreibung? 3. Gibt es Buchstabensalat, Text oder Logos? 4. Ähnelt sie deutlich einer KONKRETEN, namentlich bekannten Figur, einem Maskottchen, einer Marke oder einer echten Person? Nur dann „aehnlich“ = true und den Namen angeben. Ein allgemeiner Stil (z. B. 3D-Animationsfilm-Look) oder ein typischer Look (z. B. „typischer Kämpfer“) ist KEINE Ähnlichkeit.` }], PRUEF_TOOL, 1500);
     } catch (e) { console.warn('Figur-Prüfung übersprungen:', e.message); return null; }
   }
+  // nur eine echte Ähnlichkeit zählt – „keine Ähnlichkeit …“ o. Ä. ist keine Warnung
+  const aehnlichWer = p => (p && p.aehnlich === true ? s(p.aehnlich_bekannt, 200).replace(/^(kein|keine|nein|none|n\/a|-)\b.*$/i, '') || 'einer bekannten Figur' : '');
   async function blattMachen(cfg, pr, refs, extra) {
     let best = null, fix = [];
     for (let k = 0; k < 2; k++) {
       const buf = await bild(cfg, blattPrompt(pr, [extra, fix.length ? `Fix: ${fix.join(' ')}` : ''].filter(Boolean).join('\n')), refs);
       const p = await pruefen(cfg, buf, pr);
-      const ok = !p || (p.passt && !s(p.aehnlich_bekannt, 200));
-      const sc = !p ? 1 : (p.passt ? 2 : 0) + (s(p.aehnlich_bekannt, 200) ? -5 : 0);
-      if (!best || sc > best.sc) best = { buf, sc, note: p && s(p.aehnlich_bekannt, 200) ? `Achtung: erinnert an ${s(p.aehnlich_bekannt, 200)} – lieber anpassen.` : '' };
+      const wer = aehnlichWer(p);
+      const ok = !p || (p.passt && !wer);
+      const sc = !p ? 1 : (p.passt ? 2 : 0) + (wer ? -5 : 0);
+      if (!best || sc > best.sc) best = { buf, sc, note: wer ? `Achtung: erinnert an ${wer} – lieber anpassen.` : '' };
       if (ok) break;
-      fix = [...arr(p.fehler).slice(0, 4), ...(s(p.aehnlich_bekannt, 200) ? [`Make the design clearly different from ${s(p.aehnlich_bekannt, 200)}: change silhouette, colours and signature details.`] : [])];
+      fix = [...arr(p.fehler).slice(0, 4), ...(wer ? [`Make the design clearly different from ${wer}: change silhouette, colours and signature details.`] : [])];
     }
     return best;
   }
