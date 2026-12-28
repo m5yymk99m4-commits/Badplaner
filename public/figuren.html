@@ -275,12 +275,19 @@ async function viewFigur(id,umbau){
   ${P.persoenlichkeit||P.catchphrase?`<div class="card" style="margin-top:12px">${P.persoenlichkeit?`<p style="margin:0">${esc(P.persoenlichkeit)}</p>`:''}${P.catchphrase?`<p style="margin:8px 0 0"><b>Spruch:</b> „${esc(P.catchphrase)}“</p>`:''}</div>`:''}
   ${f.has_image&&!lauf?`<h2>✏️ Anpassen</h2><div class="card"><input id="aw" maxlength="500" placeholder="Was soll anders sein? z. B. mehr Tattoos am linken Arm, Bart kürzer, Shirt in Schwarz"><div class="acts"><button class="btn" id="ago">Ändern</button><button class="btn ghost" id="nblatt">↻ Neues Blatt</button><button class="btn ghost" id="umbau">Im Baukasten ändern</button></div><p class="hint">„Ändern“ ändert nur das, was du schreibst – der Rest bleibt gleich.</p></div>`:''}
   ${f.state==='fehler'&&!lauf?`<div class="acts"><button class="btn" id="nochmal">Noch einmal versuchen</button></div>`:''}
+  <details class="card" style="margin-top:12px"><summary><b>✏️ Name & Texte bearbeiten</b></summary>
+   <label for="t_name">Name</label><input id="t_name" maxlength="80" value="${esc(P.name||f.name)}">
+   <label for="t_kurz">Kurzbeschreibung (ein Satz)</label><textarea id="t_kurz" maxlength="300" style="min-height:70px">${esc(P.kurz||'')}</textarea>
+   <label for="t_pers">Persönlichkeit</label><textarea id="t_pers" maxlength="800" style="min-height:120px">${esc(P.persoenlichkeit||'')}</textarea>
+   <label for="t_spruch">Spruch</label><input id="t_spruch" maxlength="200" value="${esc(P.catchphrase||'')}">
+   <div class="acts"><button class="btn" id="tsave">Speichern</button></div><p class="hint">Ändert nur die Texte, nicht das Bild.</p></details>
   ${umbau?`<h2 id="bk">Im Baukasten ändern</h2>${bauForm(f.bau||{},'Neu entwerfen')}`:''}
   ${f.verlauf.length?`<h3 class="sec">Frühere Versionen</h3><div class="strip">${f.verlauf.map((v,n)=>`<button class="th3" data-ver="${n}" title="${esc(v.notiz)}" style="width:120px;aspect-ratio:3/2;background-image:url(/api/figur-bild/${f.id}?h=${n}&v=${f.version})" aria-label="Version zurückholen"></button>`).join('')}</div><p class="hint">Antippen, um eine frühere Version zurückzuholen.</p>`:''}
   <div class="acts" style="margin-top:24px"><button class="btn warn sm" id="del">Figur löschen</button></div><p class="err" id="err"></p>`);
   const $=i=>document.getElementById(i),act=async p=>{try{await p;viewFigur(id)}catch(x){fehler(x)}};
   $('gross')&&($('gross').onclick=()=>{$('dimg').src=img(f);$('dlg').showModal()});
   $('ago')&&($('ago').onclick=e=>{const w=$('aw').value.trim();if(!w){$('aw').focus();return}e.target.disabled=true;act(api(`/api/figuren/${id}/anpassen`,'POST',{wunsch:w}))});
+  $('tsave')&&($('tsave').onclick=e=>{e.target.disabled=true;act(api(`/api/figuren/${id}`,'PUT',{name:$('t_name').value.trim(),kurz:$('t_kurz').value.trim(),persoenlichkeit:$('t_pers').value.trim(),catchphrase:$('t_spruch').value.trim()}))});
   $('nblatt')&&($('nblatt').onclick=e=>{e.target.disabled=true;act(api(`/api/figuren/${id}/neu`,'POST',{}))});
   $('nochmal')&&($('nochmal').onclick=e=>{e.target.disabled=true;act(api(`/api/figuren/${id}/neu`,'POST',{neuEntwerfen:!f.profil.look_en}))});
   $('umbau')&&($('umbau').onclick=()=>viewFigur(id,true).then(()=>$('bk').scrollIntoView()));
