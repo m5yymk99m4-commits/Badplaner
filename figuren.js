@@ -654,14 +654,16 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
     const d = getM(id), cfg = aiConfig();
     try {
       const figs = db.prepare('SELECT * FROM figuren WHERE file IS NOT NULL ORDER BY id ASC LIMIT 2').all();
-      const refs = d.motiv === 'figuren' ? figs.map(f => readFile(f.file)).filter(Boolean) : [];
+      const maskott = d.produkt === 'logo' && ['rocco', 'mila'].includes(d.motiv) ? figs[d.motiv === 'mila' ? 1 : 0] : null;
+      const refs = d.motiv === 'figuren' ? figs.map(f => readFile(f.file)).filter(Boolean) : maskott ? [readFile(maskott.file)].filter(Boolean) : [];
+      const maskText = maskott ? ` MASCOT: the character from input image 1 (${parse(maskott.profil_json, {}).name || maskott.name}) as a bold street-art / graffiti mascot – head and shoulders, same face, beard, ears, hair, tattoos and expression style, thick black outlines, flat colours, aggressive but likeable, integrated with the lettering like a sports-team mascot logo.` : '';
       const spruch = d.spruch.replace(/["“”„]/g, '').slice(0, 60);
       const motiv = d.motiv === 'figuren' ? `a bold graphic print of the two cartoon characters from the input images (${figs.map(f => parse(f.profil_json, {}).name || f.name).join(' and ')}), stylised like a fight poster, same faces, tattoos and outfits${spruch ? `, with the words "${spruch}" in big bold condensed letters` : ''}`
         : d.motiv === 'logo' ? 'the brand logo: a bold monogram "F&G" combined with a clenched fist and a small crown, plus the wordmark "FAUST & GLAMOUR" in a heavy condensed fight-poster typeface'
         : `the words "${spruch || 'FAUST & GLAMOUR'}" in big bold condensed fight-poster letters`;
       const look = 'Brand look: black, white and blood red, a few small blood-splatter accents, raw fight-poster energy, clean and premium – like a modern MMA streetwear brand.';
       const prompt = d.produkt === 'logo'
-        ? `A professional logo design for the MMA and fitness brand "FAUST & GLAMOUR" on a plain white background, centred, vector style, flat colours (black, white, blood red), crisp edges, no mockup. ${d.wunsch ? `THE DESIGN (follow this exactly, it is the main idea): ${d.wunsch}. Spell the brand name exactly "FAUST & GLAMOUR".` : `Show ${motiv}.`} It must work small and in one colour (for gloves, mouthguards, caps). Original design, no resemblance to existing brands or logos. No other text than the brand name, no watermark.`
+        ? `A professional logo design for the MMA and fitness brand "FAUST & GLAMOUR" on a plain white background, centred, vector style, flat colours (black, white, blood red), crisp edges, no mockup.${maskText} ${d.wunsch ? `THE DESIGN (follow this exactly, it is the main idea): ${d.wunsch}. Spell the brand name exactly "FAUST & GLAMOUR".` : `Show ${motiv}.`} It must work small and in one colour (for gloves, mouthguards, caps). Original design, no resemblance to existing brands or logos. No other text than the brand name, no watermark.`
         : `Professional e-commerce product photo of ${PRODUKTE[d.produkt] || PRODUKTE.shirt} in ${FARBEN[d.farbe] || 'black'}, on a clean light grey studio background, soft even light, the whole product visible. The print/design: ${motiv}. ${look}${d.wunsch ? ' Wish: ' + d.wunsch : ''} Original design, no existing brand logos, no other text than named, no watermark.`;
       const buf = cfg.falKey ? await falImage(cfg, prompt, refs, 'high', 2, d.produkt === 'logo' ? '1:1' : '4:5') : await image(cfg, prompt, refs, 'high');
       const file = `m${id}-${Date.now()}.jpg`;
@@ -674,7 +676,8 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
   route('POST', '/api/marke-designs', async (req, res, u) => {
     needUser(u); needKeys();
     const b = await readJson(req), produkt = PRODUKTE[b.produkt] ? b.produkt : 'shirt', motiv = ['spruch', 'logo', 'figuren'].includes(b.motiv) ? b.motiv : 'spruch';
-    const r = db.prepare('INSERT INTO marke_designs (produkt, motiv, spruch, farbe, wunsch) VALUES (?, ?, ?, ?, ?)').run(produkt, produkt === 'logo' ? 'logo' : motiv, str(b.spruch, 60), FARBEN[b.farbe] ? b.farbe : 'schwarz', str(b.wunsch, 400));
+    const lm = ['logo', 'rocco', 'mila'].includes(b.motiv) ? b.motiv : 'logo';
+    const r = db.prepare('INSERT INTO marke_designs (produkt, motiv, spruch, farbe, wunsch) VALUES (?, ?, ?, ?, ?)').run(produkt, produkt === 'logo' ? lm : motiv, str(b.spruch, 60), FARBEN[b.farbe] ? b.farbe : 'schwarz', str(b.wunsch, 400));
     const id = Number(r.lastInsertRowid); designMachen(id); return mOut(getM(id));
   });
   route('POST', '/api/marke-designs/:id/neu', async (req, res, u, p) => { needUser(u); needKeys(); const d = getM(Number(p.id)); db.prepare(`UPDATE marke_designs SET state = 'laeuft', note = '' WHERE id = ?`).run(d.id); designMachen(d.id); return mOut(getM(d.id)); });

@@ -480,6 +480,7 @@ async function viewMarke(){
   const istLogo=MK.produkt==='logo';
   const pMerch=`<div class="card">
    <label style="margin-top:0">Produkt</label><div class="chips">${M_PRODUKTE.map(([k,l])=>`<button type="button" data-mprod="${k}" class="${MK.produkt===k?'on':''}">${l}</button>`).join('')}</div>
+   ${istLogo?`<label>Maskottchen</label><div class="chips">${[['logo','Ohne Figur'],['rocco','🥊 Mit Rocco'],['mila','✨ Mit Mila']].map(([k,l])=>`<button type="button" data-mmotiv="${k}" class="${(['rocco','mila'].includes(MK.motiv)?MK.motiv:'logo')===k?'on':''}">${l}</button>`).join('')}</div>`:''}
    ${istLogo?'':`<label>Motiv</label><div class="chips">${[['spruch','💬 Spruch'],['logo','✒️ F&G-Logo'],['figuren','🥊 Rocco & Mila']].map(([k,l])=>`<button type="button" data-mmotiv="${k}" class="${MK.motiv===k?'on':''}">${l}</button>`).join('')}</div>`}
    ${!istLogo&&MK.motiv!=='logo'?`<label for="msp">Spruch ${MK.motiv==='figuren'?'(optional)':''}</label><input id="msp" maxlength="60" value="${esc(MK.spruch)}" placeholder="z. B. Er kämpft. Sie glänzt." style="font-weight:700">
    ${SPR&&SPR.length?`<div class="chips" style="margin-top:6px">${SPR.slice(0,8).map((x,n)=>`<button type="button" data-mspr="${n}">${esc(x)}</button>`).join('')}</div>`:''}`:''}
@@ -499,7 +500,7 @@ async function viewMarke(){
   ${designs.length?`<h2>Eure Entwürfe</h2><div class="grid3" style="margin:0">${designs.map(d=>`<a href="#/md/${d.id}" style="position:relative;display:block;aspect-ratio:${d.produkt==='logo'?'1/1':'4/5'};background:var(--soft) center/cover no-repeat;${d.has_image?`background-image:url(/api/marke-design/${d.id}?v=${d.version})`:''}">${d.state==='laeuft'?'<span style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.25)"><span class="spin"></span></span>':d.state==='fehler'&&!d.has_image?'<b class="err" style="position:absolute;inset:0;display:grid;place-items:center">!</b>':''}</a>`).join('')}</div><p class="hint">Antippen zum Ansehen, Teilen und Speichern.</p>`:''}`);
   const $=i=>document.getElementById(i),re=()=>viewMarke();
   app.querySelectorAll('[data-mpanel]').forEach(b=>b.onclick=()=>{MPANEL=MPANEL===b.dataset.mpanel?'':b.dataset.mpanel;re()});
-  app.querySelectorAll('[data-mprod]').forEach(b=>b.onclick=()=>{MK.produkt=b.dataset.mprod;re()});
+  app.querySelectorAll('[data-mprod]').forEach(b=>b.onclick=()=>{MK.produkt=b.dataset.mprod;if(MK.produkt!=='logo'&&['rocco','mila'].includes(MK.motiv))MK.motiv='spruch';re()});
   app.querySelectorAll('[data-mmotiv]').forEach(b=>b.onclick=()=>{MK.motiv=b.dataset.mmotiv;re()});
   app.querySelectorAll('[data-mfarbe]').forEach(b=>b.onclick=()=>{MK.farbe=b.dataset.mfarbe;re()});
   app.querySelectorAll('[data-mspr]').forEach(b=>b.onclick=()=>{MK.spruch=SPR[+b.dataset.mspr];MK.motiv=MK.motiv==='logo'?'spruch':MK.motiv;if(MK.produkt==='logo')MK.produkt='shirt';MPANEL='merch';re()});
