@@ -566,6 +566,15 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
   // Hintergrund der App: beide Figuren auf reinem Weiß (wird in der Oberfläche blass und transparent gezeigt)
   let bgLaeuft = false;
   route('GET', '/api/figuren-hintergrund/status', (req, res, u) => { needUser(u); const k = kvGet('hintergrund'); return { has: !!(k && readFile(k.v)), laeuft: bgLaeuft }; });
+  // Bild für das Menü: neuestes Profilbild (1:1) der beiden, sonst das Hintergrundbild
+  route('GET', '/api/figuren-avatar', (req, res, u) => {
+    needUser(u);
+    const b = db.prepare(`SELECT file FROM figur_bilder WHERE format = '1:1' AND file IS NOT NULL ORDER BY id DESC LIMIT 1`).get(), k = kvGet('hintergrund');
+    const file = [b && b.file, k && k.v].filter(Boolean).map(f => path.join(DIR, path.basename(f))).find(f => fs.existsSync(f));
+    if (!file) throw new HttpError(404, 'Noch kein Bild');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=300' });
+    fs.createReadStream(file).pipe(res);
+  });
   route('GET', '/api/figuren-hintergrund', (req, res, u) => {
     needUser(u);
     const k = kvGet('hintergrund'), file = k && path.join(DIR, path.basename(k.v));

@@ -123,3 +123,12 @@ body::after{bottom:40px;left:-110px;width:340px;height:340px;background-image:ur
   -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 40%);mask-image:linear-gradient(to bottom,transparent 0%,#000 40%)}
 .appbar{background:rgba(255,255,255,.88)!important;border-bottom:3px solid #111!important}
 @media (max-width:640px){.tabbar{background:rgba(255,255,255,.92)!important;border-top:3px solid #111!important}}
+
+.duoav{width:28px;height:28px;border-radius:50%;object-fit:cover;object-position:center 20%;display:block;border:2px solid transparent}
+.tabbar a.on .duoav,.topnav2 a.on .duoav{border-color:var(--pet)}
+.topnav2 .duoav{width:22px;height:22px}
+.menu{display:grid;gap:8px;margin:14px 0 6px}
+.menu a{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1.5px solid #111;border-radius:14px;background:#fff;color:#111;text-decoration:none}
+.menu a svg{width:24px;height:24px;flex:none;color:var(--pet)}
+.menu a span{flex:1}.menu a b{display:block}.menu a small{color:var(--mute);font-size:13px}
+.menu a i{font-style:normal;font-size:22px;color:var(--mute)}

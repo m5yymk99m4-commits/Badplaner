@@ -90,7 +90,7 @@ details.more summary{cursor:pointer;font-weight:600;color:var(--pet);min-height:
 .login h1{margin-bottom:6px}
 .muted{color:var(--mute)}
 </style>
-<link rel="stylesheet" href="/ui.css?v=18">
+<link rel="stylesheet" href="/ui.css?v=19">
 </head>
 <body>
 <div class="wrap" id="app"><p class="muted">Lädt …</p></div>
@@ -117,8 +117,8 @@ const IC={
   k:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c1.2-4 4.3-6 8-6s6.8 2 8 6"/></svg>'};
 const logoH=`<a class="logo" href="/figuren.html">${IC.logo}<span>Faust &amp; Glamour<small>KI-Studio</small></span></a>`;
 function shell(active,inner){
-  const tabs=[['f','/figuren.html','Figuren'],...(me.role==='admin'?[['t','#/team','Team'],['a','#/ki','KI']]:[]),['k','#/konto','Konto']];
-  const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${active===k?'on':''}">${IC[k]}<span>${l}</span></a>`).join('');
+  const tabs=[['f','/figuren.html','Faust & Glamour'],['k','#/konto','Konto']];
+  const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${(['t','a'].includes(active)?'k':active)===k?'on':''}">${k==='f'?`<img class="duoav" src="/api/figuren-avatar" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{innerHTML:IC.f}))">`:IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
   app.innerHTML=`<header class="appbar">${logoH}<nav class="topnav2">${links()}</nav></header>${inner}<p class="muted" style="font-size:12.5px;margin-top:36px;text-align:center">Version ${esc(me.version||'?')}</p><nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div>`}
 function showLogin(){
@@ -171,7 +171,7 @@ async function viewTeam(){
   app.querySelector('.card').onclick=async e=>{const b=e.target.closest('[data-del]');if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich?';return}await api('/api/users/'+b.dataset.del,'DELETE');viewTeam()}}
 
 function viewAccount(){
-  shell('k',`<h1>Konto</h1><p>${esc(me.name)} · ${esc(me.email)}</p>${me.role==='admin'?'<h2>Server und Updates</h2><div class="card" id="sys"><p class="muted" style="margin:0">Lädt …</p></div>':''}<h2>Passwort ändern</h2><form class="card" id="f"><label for="c1">Aktuelles Passwort</label><input id="c1" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+  shell('k',`<h1>Konto</h1><p>${esc(me.name)} · ${esc(me.email)}</p>${me.role==='admin'?`<div class="menu"><a href="#/team">${IC.t}<span><b>Team</b><small>Wer die App nutzen darf</small></span><i>›</i></a><a href="#/ki">${IC.a}<span><b>KI</b><small>Schlüssel für Claude, fal.ai und OpenAI</small></span><i>›</i></a></div>`:''}${me.role==='admin'?'<h2>Server und Updates</h2><div class="card" id="sys"><p class="muted" style="margin:0">Lädt …</p></div>':''}<h2>Passwort ändern</h2><form class="card" id="f"><label for="c1">Aktuelles Passwort</label><input id="c1" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
     <label for="c2">Neues Passwort (mind. 10 Zeichen)</label><input id="c2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" minlength="10" required>
     <label for="c3">Neues Passwort wiederholen</label><input id="c3" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" minlength="10" required>
     <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sh" style="width:auto"> Passwörter anzeigen</label>
