@@ -410,8 +410,31 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
     return outFile;
   }
 
+  const HOOKFONT = [path.join(__dirname, 'fonts', 'Anton-Regular.ttf'), ...FONTS].find(f => fs.existsSync(f));
+  // Fertiges Video mit Knall-Einstieg versehen (bei Fehler bleibt das Video ohne)
+  async function mitKnall(outFile, opts, tmp) {
+    if (opts.knall === false) return;
+    const ziel = path.join(VDIR, outFile), roh = ziel.replace(/\.mp4$/, '-ohne.mp4');
+    fs.renameSync(ziel, roh); tmp.push(roh);
+    if (!(await knallEinstieg(roh, ziel, opts.hook, tmp))) { console.warn('Knall-Einstieg fehlgeschlagen, Video bleibt ohne'); fs.copyFileSync(roh, ziel); }
+  }
+  async function knallEinstieg(inFile, outFile, hook, tmp) {
+    const zeilen = []; let cur = '';
+    for (const w of String(hook || '').trim().split(/\s+/).filter(Boolean)) { if ((cur + ' ' + w).trim().length > 17 && cur) { zeilen.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }
+    if (cur) zeilen.push(cur);
+    const txt = zeilen.slice(0, 2).map((zl, r) => {
+      const tf = path.join(VDIR, `hook-${Date.now()}-${r}.txt`); fs.writeFileSync(tf, zl); tmp.push(tf);
+      return `drawtext=${HOOKFONT ? `fontfile=${HOOKFONT}:` : ''}textfile=${tf}:fontsize=66:fontcolor=white:box=1:boxcolor=0xC3001F@0.96:boxborderw=14:x=(w-tw)/2:y=h*0.47+${r * 100}:enable='between(t,0.05,2.9)':alpha='if(lt(t,0.2),t/0.2,if(gt(t,2.6),(2.9-t)/0.3,1))'`;
+    });
+    const v = ['fade=t=in:st=0:d=0.35:color=white', ...txt].join(',');
+    const boom = "aevalsrc='0.95*sin(2*PI*(48+260*exp(-t*16))*t)*exp(-t*4.5)|0.95*sin(2*PI*(48+260*exp(-t*16))*t)*exp(-t*4.5)':s=44100:d=1.1";
+    const hit = 'anoisesrc=d=0.18:c=white:a=0.6:r=44100,afade=t=out:st=0:d=0.18,aformat=channel_layouts=stereo';
+    return ffmpeg(['-i', inFile, '-f', 'lavfi', '-i', boom, '-f', 'lavfi', '-i', hit, '-filter_complex', `[0:v]${v}[vo];[0:a]aformat=sample_rates=44100:channel_layouts=stereo[a0];[1:a][2:a]amix=inputs=2:normalize=0,volume=0.6[fx];[a0][fx]amix=inputs=2:normalize=0:duration=first[ao]`, '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', outFile]);
+  }
+
   const DIALOG_TOOL = { name: 'dialog', description: 'Drei Video-Skripte speichern.', input_schema: { type: 'object', required: ['skripte'], properties: {
-   skripte: { type: 'array', minItems: 3, maxItems: 3, description: 'Drei deutlich verschiedene Skripte (anderer Ansatz, anderer Hook, anderer Witz)', items: { type: 'object', required: ['titel', 'zeilen', 'caption', 'hashtags'], properties: {
+   skripte: { type: 'array', minItems: 3, maxItems: 3, description: 'Drei deutlich verschiedene Skripte (anderer Ansatz, anderer Hook, anderer Witz)', items: { type: 'object', required: ['hook_text', 'titel', 'zeilen', 'caption', 'hashtags'], properties: {
+    hook_text: { type: 'string', description: 'Schlagzeile, die in den ersten 3 Sekunden groß im Bild steht: 2–6 Wörter, GROSSBUCHSTABEN, macht sofort neugierig (Zahl, Konflikt, Überraschung) – ehrlich, kein falsches Versprechen' },
     titel: { type: 'string', description: 'Kurz, worum es in dieser Variante geht (z. B. „Mila verhört Rocco“)' },
     zeilen: { type: 'array', minItems: 2, maxItems: 14, items: { type: 'object', required: ['wer', 'text'], properties: {
       wer: { type: 'string', description: 'Genau der Name einer der Figuren' },
@@ -506,6 +529,7 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
       if (ids.length === 2 && modus === 'zusammen') {
         try {
           const outFile = await duoSzene(cfg, v, zeilen, ids.map(i => figs[i]), opts, tmp);
+          await mitKnall(outFile, opts, tmp);
           if (v.file) fs.rm(path.join(VDIR, path.basename(v.file)), () => {});
           if (opts.neueSzene) { delete opts.neueSzene; db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify(opts), id); }
           db.prepare(`UPDATE figur_videos SET file = ?, state = 'fertig', note = '', version = version + 1 WHERE id = ?`).run(outFile, id);
@@ -536,6 +560,7 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
       }
       const ok = await clipsZuVideo(clips, path.join(VDIR, outFile), ut);
       if (!ok) throw new AiError(502, 'Die Clips konnten nicht zusammengeschnitten werden (ffmpeg).');
+      await mitKnall(outFile, opts, tmp);
       if (v.file) fs.rm(path.join(VDIR, path.basename(v.file)), () => {});
       db.prepare(`UPDATE figur_videos SET file = ?, state = 'fertig', note = ?, version = version + 1 WHERE id = ?`).run(outFile, typeof hinweis === 'string' ? hinweis : '', id);
     } catch (e) { console.warn(`Duo-Video ${id}:`, e.message); db.prepare(`UPDATE figur_videos SET state = 'fehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 500), id); }
@@ -683,7 +708,7 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}. No text, no
     if (art === 'news' || art === 'trend') rech = await mmaRecherche(aiConfig());
     const USER_SYS = `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren des Kampfsport- und Fitness-Kanals „Faust & Glamour“ (Instagram/TikTok: @faustundglamour). Den Kanalnamen nur nennen, wo es natürlich passt (Vorstellung, Abschluss „Folgt Faust & Glamour“), nicht in jedem Skript.
 SZENE: Beide stehen zusammen im Bild (meist im MMA-Käfig) und unterhalten sich wie ein eingespieltes Paar – ein echtes, flüssiges Gespräch, kein Abwechseln von Monologen: kurze Zeilen (meist 4–15 Wörter), die eine fragt nach, die andere antwortet, man reagiert aufeinander („Ach komm.“, „Echt jetzt?“, Lachen), unterbricht sich auch mal. Oft stellt die Frau die Fragen und er erklärt – drehe das aber gern mal um.
-Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende eine Pointe oder eine Frage an die Zuschauer. Halte die vorgegebene Länge genau ein. Jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt, professionell. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`;
+HOOK – das Wichtigste: Das Video muss ab Sekunde 1 knallen, sonst wischen die Leute weg. Die ERSTE Zeile: höchstens 8 Wörter, sofort mitten rein – keine Begrüßung, kein „Hey Leute“, kein „Heute reden wir über“. Nutze eines davon: eine steile Behauptung („Das war der dreckigste Sieg des Jahres.“), eine Zahl, die schockt, einen Streit zwischen den beiden („Sag das nochmal, Schatz.“), eine Frage, die man beantworten MUSS, oder ein offenes Rätsel, das erst am Ende aufgelöst wird. Danach Tempo: jede Zeile bringt etwas Neues, keine Füllsätze. Am Ende eine Pointe oder eine Frage, die zum Kommentieren zwingt („Wer hat recht? Schreibt’s in die Kommentare.“). Halte die vorgegebene Länge genau ein. Jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt, professionell. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`;
     const USER_TXT = `Figuren:\n${info}\n${ARTEN[art]}\n${radar ? `\nALLE 3 VARIANTEN DREHEN SICH UM DIESES THEMA (verschiedene Blickwinkel, nur diese Fakten): ${radar.titel} (${radar.datum}) – ${radar.kurz} [Quelle: ${radar.quelle}]\n` : ''}${rech ? `\nRECHERCHE vom ${rech.heute} (nur daraus Fakten nehmen):\n${rech.text}\n\n` : ''}LÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(3, Math.min(14, Math.round(dauer / 3.2)))} Zeilen (±2).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`;
     const jsonOder = x => { if (typeof x !== 'string') return x; try { return JSON.parse(x); } catch { return []; } };
     const lies = i => arr(jsonOder(i && i.skripte)).map(sk => ({ ...sk, zeilen: arr(jsonOder(sk && sk.zeilen)).map(z => typeof z === 'string' ? { wer: (z.split(':')[0] || '').trim(), text: z.split(':').slice(1).join(':').trim() || z } : z) })).filter(sk => sk.zeilen.some(z => z && z.text));
@@ -700,11 +725,12 @@ Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende e
       if (!zeilen.length) continue;
       let tags = arr(sk.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
       for (const must of ['#faustundglamour', '#KIfiguren']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
-      const r = db.prepare(`INSERT INTO figur_videos (figur_ids, art, thema, zeilen_json, caption, hashtags, state, version, gruppe, titel, dauer) VALUES (?, ?, ?, ?, ?, ?, 'vorschlag', ?, ?, ?, ?)`)
-        .run(JSON.stringify(ids), art, thema, JSON.stringify(zeilen), s(sk.caption, 600), JSON.stringify(tags), Math.floor(Date.now() / 1000), gruppe, s(sk.titel, 120), dauer);
+      const r = db.prepare(`INSERT INTO figur_videos (figur_ids, art, thema, zeilen_json, caption, hashtags, state, version, gruppe, titel, dauer, opts_json) VALUES (?, ?, ?, ?, ?, ?, 'vorschlag', ?, ?, ?, ?, ?)`)
+        .run(JSON.stringify(ids), art, thema, JSON.stringify(zeilen), s(sk.caption, 600), JSON.stringify(tags), Math.floor(Date.now() / 1000), gruppe, s(sk.titel, 120), dauer, JSON.stringify({ hook: s(sk.hook_text, 60).toUpperCase() }));
       neu.push(Number(r.lastInsertRowid));
-      if (radar && radar.url) db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify({ quellen: [{ titel: radar.quelle || radar.titel, url: radar.url }] }), r.lastInsertRowid);
-      else if (rech) db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify({ quellen: (arr(i.quellen).filter(q => /^https?:\/\//.test(q.url || '')).length ? arr(i.quellen) : rech.quellen).slice(0, 6).map(q => ({ titel: s(q.titel || q.url, 160), url: s(q.url, 400) })) }), r.lastInsertRowid);
+      const hook = s(sk.hook_text, 60).toUpperCase();
+      if (radar && radar.url) db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify({ hook, quellen: [{ titel: radar.quelle || radar.titel, url: radar.url }] }), r.lastInsertRowid);
+      else if (rech) db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify({ hook, quellen: (arr(i.quellen).filter(q => /^https?:\/\//.test(q.url || '')).length ? arr(i.quellen) : rech.quellen).slice(0, 6).map(q => ({ titel: s(q.titel || q.url, 160), url: s(q.url, 400) })) }), r.lastInsertRowid);
     }
     if (!neu.length) throw new AiError(502, 'Die KI hat keinen Dialog geschrieben. Bitte noch einmal versuchen.');
     return neu;
@@ -714,6 +740,7 @@ Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende e
     const v = getV(Number(p.id)), b = await readJson(req), ids = parse(v.figur_ids, []);
     if (Array.isArray(b.zeilen)) { const z = b.zeilen.map(x => ({ wer: ids.includes(Number(x.wer)) ? Number(x.wer) : ids[0], text: s(String(x.text || ''), 300) })).filter(x => x.text).slice(0, 14); if (z.length) db.prepare('UPDATE figur_videos SET zeilen_json = ? WHERE id = ?').run(JSON.stringify(z), v.id); }
     if (typeof b.caption === 'string') db.prepare('UPDATE figur_videos SET caption = ? WHERE id = ?').run(s(b.caption, 600), v.id);
+    if (typeof b.hook === 'string') { const o = parse(v.opts_json, {}); o.hook = s(b.hook, 60).toUpperCase(); db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify(o), v.id); }
     return vOut(getV(v.id));
   });
   route('POST', '/api/figuren-videos/:id/start', async (req, res, u, p) => {
@@ -727,6 +754,8 @@ Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende e
     if (['zusammen', 'einzeln'].includes(b.modus)) opts.modus = b.modus;
     if (['top', 'günstig'].includes(b.qualitaet)) opts.qualitaet = b.qualitaet;
     if (typeof b.untertitel === 'boolean') opts.untertitel = b.untertitel;
+    if (typeof b.knall === 'boolean') opts.knall = b.knall;
+    if (typeof b.hook === 'string') opts.hook = s(b.hook, 60).toUpperCase();
     if (b.neueSzene) opts.neueSzene = true;
     db.prepare(`UPDATE figur_videos SET state = 'warten', note = '', opts_json = ? WHERE id = ?`).run(JSON.stringify(opts), v.id);
     if (v.state === 'vorschlag' && v.gruppe) db.prepare(`DELETE FROM figur_videos WHERE gruppe = ? AND state = 'vorschlag' AND id <> ?`).run(v.gruppe, v.id);
