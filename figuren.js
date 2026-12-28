@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ai = require('./ai');
-const { falImage, falVoiceDesign, falSpeech, falTalkingVideo } = require('./fal');
+const { falImage, falVoiceDesign, falSpeech, falTalkingVideo, falDuoVideo } = require('./fal');
 const { spawn } = require('node:child_process');
 const { AiError } = ai;
 
@@ -80,6 +80,10 @@ function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DAT
   try { db.exec('ALTER TABLE figur_videos ADD COLUMN gruppe INTEGER NOT NULL DEFAULT 0'); } catch { /* existiert schon */ }
   try { db.exec("ALTER TABLE figur_videos ADD COLUMN titel TEXT NOT NULL DEFAULT ''"); } catch { /* existiert schon */ }
   try { db.exec('ALTER TABLE figur_videos ADD COLUMN dauer INTEGER NOT NULL DEFAULT 30'); } catch { /* existiert schon */ }
+  try { db.exec("ALTER TABLE figur_videos ADD COLUMN opts_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
+  db.exec('CREATE TABLE IF NOT EXISTS figur_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, at TEXT NOT NULL DEFAULT (datetime(\'now\')))');
+  const kvGet = k => db.prepare('SELECT v, at FROM figur_kv WHERE k = ?').get(k);
+  const kvSet = (k, v) => db.prepare('INSERT INTO figur_kv (k, v, at) VALUES (?, ?, datetime(\'now\')) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').run(k, v);
   const DIR = path.join(DATA_DIR, 'figuren');
   fs.mkdirSync(DIR, { recursive: true });
   db.prepare(`UPDATE figuren SET state = 'fehler', note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE state = 'laeuft'`).run();
@@ -311,6 +315,84 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
     return ffmpeg([...files.flatMap(x => ['-i', x]), '-filter_complex', `${v};${files.map((_, k) => `[v${k}][a${k}]`).join('')}concat=n=${n}:v=1:a=1[vv][aa];[vv]${label}[vo]`, '-map', '[vo]', '-map', '[aa]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', outFile]);
   }
 
+  const dauerVon = file => new Promise(resolve => { const p = spawn('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]); let o = ''; p.stdout.on('data', d => { o += d; }); p.on('error', () => resolve(0)); p.on('close', () => resolve(Number(o.trim()) || 0)); });
+  // Eine Tonspur aus Zeilen mit Startzeit bauen (Stille dazwischen), genau T Sekunden lang
+  async function spur(teile, T, outFile, rate, kanaele) {
+    if (!teile.length) return ffmpeg(['-f', 'lavfi', '-i', `anullsrc=r=${rate}:cl=${kanaele === 1 ? 'mono' : 'stereo'}`, '-t', T.toFixed(2), outFile]);
+    const f = teile.map((t, k) => `[${k}:a]aresample=${rate},aformat=channel_layouts=${kanaele === 1 ? 'mono' : 'stereo'},adelay=delays=${Math.round(t.start * 1000)}:all=1[a${k}]`).join(';');
+    const mix = teile.length > 1 ? `${teile.map((_, k) => `[a${k}]`).join('')}amix=inputs=${teile.length}:normalize=0:dropout_transition=0[m]` : '[a0]anull[m]';
+    return ffmpeg([...teile.flatMap(t => ['-i', t.file]), '-filter_complex', `${f};${mix};[m]apad,atrim=0:${T.toFixed(2)}[o]`, '-map', '[o]', '-ar', String(rate), '-ac', String(kanaele), outFile]);
+  }
+  // Untertitel wie in Reels: kurze Häppchen (max. 7 Wörter), zeitlich passend zur gesprochenen Zeile
+  function untertitelFilter(timeline, tmpDir, tmp) {
+    const font = FONTS.find(f => fs.existsSync(f)), teile = [];
+    timeline.forEach((z, zi) => {
+      const w = z.text.replace(/\s+/g, ' ').trim().split(' '), n = Math.ceil(w.length / 7), dur = z.ende - z.start;
+      for (let k = 0; k < n; k++) {
+        const stueck = w.slice(Math.round(k * w.length / n), Math.round((k + 1) * w.length / n));
+        const a = z.start + dur * (Math.round(k * w.length / n) / w.length), b = z.start + dur * (Math.round((k + 1) * w.length / n) / w.length);
+        const zeilen = []; let cur = '';
+        for (const x of stueck) { if ((cur + ' ' + x).trim().length > 21 && cur) { zeilen.push(cur); cur = x; } else cur = (cur + ' ' + x).trim(); }
+        if (cur) zeilen.push(cur);
+        zeilen.forEach((zl, r) => {
+          const tf = path.join(tmpDir, `ut-${Date.now()}-${zi}-${k}-${r}.txt`); fs.writeFileSync(tf, zl); tmp.push(tf);
+          teile.push(`drawtext=${font ? `fontfile=${font}:` : ''}textfile=${tf}:fontsize=46:fontcolor=${z.farbe}:borderw=6:bordercolor=black@0.85:x=(w-tw)/2:y=h*0.72+${Math.round((r - zeilen.length / 2) * 58)}:enable='between(t,${a.toFixed(2)},${b.toFixed(2)})'`);
+        });
+      }
+    });
+    return teile.length ? teile.join(',') : 'null';
+  }
+  // Ein Bild mit beiden Figuren zusammen (links/rechts) – im Käfig oder im Studio; bleibt pro Paar gleich (Wiedererkennung)
+  const ORTE = {
+    kaefig: 'inside an empty MMA fighting cage (octagon-shaped cage with black chain-link fence and red padded corner posts) in a dark arena, dramatic red and white spotlights from above, light haze in the air, deep black background – black and red brand colours. No logos, no text, no sponsor banners, no audience in focus',
+    studio: MARKE };
+  async function szeneBild(cfg, figs, ort, neu) {
+    const key = `szene:${figs.map(f => `${f.id}v${f.version}`).join('-')}:${ort}`, alt = kvGet(key);
+    if (alt && !neu) { const b = readFile(alt.v); if (b) return b; }
+    const pr = figs.map(f => parse(f.profil_json, {})), name = k => pr[k].name || figs[k].name;
+    const sheets = figs.map(f => readFile(f.file));
+    if (sheets.some(x => !x)) throw new AiError(409, 'Beide Figuren brauchen ein fertiges Figuren-Blatt.');
+    const prompt = `Input image 1 is the character sheet of ${name(0)}, input image 2 is the character sheet of ${name(1)}. Create ONE single vertical image (9:16) showing exactly these two characters together – identical faces, hair, bodies, tattoos, clothes, accessories and colours as on their sheets.
+${name(0)} stands on the LEFT half of the image, ${name(1)} on the RIGHT half, side by side with a little space between them, bodies slightly turned towards each other, both faces clearly visible and large enough, relaxed friendly expressions, mouths closed, ready to talk. Framing: from the knees up, eye level, both fully in frame.
+Location: ${ORTE[ort] || ORTE.kaefig}.
+Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic lighting. Not a character sheet – one single picture. No text, no letters, no logos, no watermark.`;
+    const buf = cfg.falKey ? await falImage(cfg, prompt, sheets, 'high', 2, '9:16') : await image(cfg, prompt, sheets, 'high');
+    const file = `sz-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
+    fs.writeFileSync(path.join(DIR, file), buf);
+    if (alt) fs.rm(path.join(DIR, path.basename(alt.v)), () => {});
+    kvSet(key, file);
+    return buf;
+  }
+  // Beide Figuren in einer durchgehenden Einstellung: Zeilen sprechen, zwei Tonspuren (links/rechts), ein Video, Untertitel
+  async function duoSzene(cfg, v, zeilen, figs, opts, tmp) {
+    const [L, R] = figs, ort = opts.ort === 'studio' ? 'studio' : 'kaefig';
+    const bild = await szeneBild(cfg, [L, R], ort, !!opts.neueSzene);
+    const spr = await Promise.all(zeilen.map(z => falSpeech(cfg, stOf(z.wer === L.id ? L : R).voiceId, z.text)));
+    const timeline = []; let t = 0.4;
+    for (let k = 0; k < zeilen.length; k++) {
+      const file = path.join(VDIR, `v${v.id}-l${k}-${Date.now()}.mp3`); fs.writeFileSync(file, spr[k].buf); tmp.push(file);
+      const d = (await dauerVon(file)) || spr[k].sekunden || 3;
+      timeline.push({ file, start: t, ende: t + d, links: zeilen[k].wer === L.id, text: zeilen[k].text, farbe: zeilen[k].wer === L.id ? 'white' : '0xFFD6D6' });
+      t += d + 0.25;
+    }
+    const T = t + 0.5;
+    if (T > 50.5) throw new AiError(400, `Das Skript ist zu lang für eine Szene (ca. ${Math.round(T)} Sek., höchstens 50). Bitte kürzen.`);
+    const segmente = Math.max(1, Math.ceil((T - 5.8) / 5) + 1);
+    const wl = path.join(VDIR, `v${v.id}-L.wav`), wr = path.join(VDIR, `v${v.id}-R.wav`), mix = path.join(VDIR, `v${v.id}-mix.m4a`); tmp.push(wl, wr, mix);
+    const ok1 = await spur(timeline.filter(x => x.links), T, wl, 16000, 1), ok2 = await spur(timeline.filter(x => !x.links), T, wr, 16000, 1);
+    const ok3 = await spur(timeline, T, mix.replace(/m4a$/, 'wav'), 44100, 2);
+    tmp.push(mix.replace(/m4a$/, 'wav'));
+    if (!ok1 || !ok2 || !ok3) throw new AiError(502, 'Die Tonspuren konnten nicht gebaut werden (ffmpeg).');
+    const prompt = `Two characters stand together ${ort === 'kaefig' ? 'inside an MMA cage' : 'in a black studio with red accent light'} and have a lively, natural conversation: whoever talks moves the lips in perfect sync, the other listens and reacts (nods, smiles, laughs, raises an eyebrow). They look at each other and sometimes into the camera, with natural head movements and hand gestures. Smooth, steady camera with a very slow push-in. Keep the exact look of both characters and the location.`;
+    const vid = await falDuoVideo(cfg, bild, fs.readFileSync(wl), fs.readFileSync(wr), prompt, segmente, opts.qualitaet === 'günstig' ? '480p' : '720p');
+    const roh = path.join(VDIR, `v${v.id}-roh-${Date.now()}.mp4`); fs.writeFileSync(roh, vid.buf); tmp.push(roh);
+    const outFile = `v${v.id}-${Date.now()}.mp4`;
+    const ut = opts.untertitel === false ? 'null' : untertitelFilter(timeline, VDIR, tmp);
+    const ok = await ffmpeg(['-i', roh, '-i', mix.replace(/m4a$/, 'wav'), '-filter_complex', `[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30,tpad=stop_mode=clone:stop_duration=${T.toFixed(2)},trim=0:${T.toFixed(2)},setpts=PTS-STARTPTS,${ut}[vo]`, '-map', '[vo]', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', path.join(VDIR, outFile)]);
+    if (!ok) throw new AiError(502, 'Das Video konnte nicht fertig geschnitten werden (ffmpeg).');
+    return outFile;
+  }
+
   const DIALOG_TOOL = { name: 'dialog', description: 'Drei Video-Skripte speichern.', input_schema: { type: 'object', required: ['skripte'], properties: {
    skripte: { type: 'array', minItems: 3, maxItems: 3, description: 'Drei deutlich verschiedene Skripte (anderer Ansatz, anderer Hook, anderer Witz)', items: { type: 'object', required: ['titel', 'zeilen', 'caption', 'hashtags'], properties: {
     titel: { type: 'string', description: 'Kurz, worum es in dieser Variante geht (z. B. „Mila verhört Rocco“)' },
@@ -318,13 +400,42 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
       wer: { type: 'string', description: 'Genau der Name einer der Figuren' },
       text: { type: 'string', description: 'Was sie sagt: gesprochene, lockere deutsche Umgangssprache, kurze Sätze, keine Emojis, Zahlen ausgeschrieben, höchstens 30 Wörter pro Zeile' } } } },
     caption: { type: 'string', description: 'Instagram/TikTok-Bildunterschrift auf Deutsch, 1–2 Sätze, lädt zum Kommentieren ein' },
-    hashtags: { type: 'array', items: { type: 'string' } } } } } } } };
+    hashtags: { type: 'array', items: { type: 'string' } } } } },
+   quellen: { type: 'array', description: 'Nur bei News/Trends: die Webseiten aus der Recherche, auf die sich die Fakten stützen', items: { type: 'object', properties: { titel: { type: 'string' }, url: { type: 'string' } } } } } } };
   const ARTEN = {
     vorstellung: 'VORSTELLUNGS-REEL: Die Figuren stellen sich und den Kanal vor – wer sie sind, was man hier bekommt (Kampfsport, Fitness, Mythen, Rekorde), wie sie ticken. Eine Zeile sagt offen und mit Humor, dass sie KI-Figuren sind (z. B. „Ja, wir sind KI – aber das Training ist echt.“). Endet mit einer Frage an die Zuschauer, worüber sie zuerst reden sollen.',
     mythos: 'MYTHOS-CHECK: Eine Figur bringt einen verbreiteten Fitness- oder Kampfsport-Mythos, die andere klärt auf – nur mit gesichertem Wissen, keine Heilversprechen, keine Diät-Zahlen für jedermann.',
     rekord: 'REKORD-STORY: eine spannende, WAHRE Geschichte über einen Rekord oder einen legendären Kampf – nur Fakten, die du sicher weißt; im Zweifel allgemein bleiben statt Zahlen zu erfinden. Echte Personen nur sachlich erwähnen.',
+    news: 'MMA-NEWS: Ein aktuelles Thema aus der deutschsprachigen MMA-Szene aus der Recherche unten (z. B. Oktagon-MMA-Events, Ergebnisse, anstehende Kämpfe, deutsche Kämpfer in UFC/PFL). Die eine Figur fragt neugierig nach („Schatz, hast du den Kampf am Samstag gesehen?“), die andere ordnet ein – mit Meinung, aber fair. NUR Fakten, die in der Recherche stehen; keine Gerüchte, keine Beleidigungen echter Kämpfer, keine Verletzungs-Spekulationen. Echte Personen sachlich erwähnen, ihnen nichts in den Mund legen. Die Figuren tun nicht so, als wären sie Teil einer Liga oder kennen die Kämpfer persönlich. Jede der 3 Varianten nimmt ein ANDERES aktuelles Thema.',
+    trend: 'TREND-FORMAT: Nimm ein gerade angesagtes Reel-Format aus der Recherche unten (z. B. Paar-Formate, „Rate mal“, „Red Flag/Green Flag“, „Wer würde gewinnen“, POV, Reaktionen) und mach es zu einem Gespräch der beiden im Käfig – mit Kampfsport- oder Fitness-Bezug. Jede der 3 Varianten ein anderes Format. Nur Formate, keine geschützten Songs oder Texte übernehmen.',
     frei: 'FREIES THEMA nach Wunsch.' };
-  const vOut = v => { const { figur_ids, zeilen_json, hashtags, file, ...rest } = v; return { ...rest, figuren: parse(figur_ids, []), zeilen: parse(zeilen_json, []), hashtags: parse(hashtags, []), has_video: !!file }; };
+  const RECHERCHE = heute => `Heute ist ${heute}. Recherchiere im Netz kurz und gezielt für einen deutschen Kampfsport-/Fitness-Kanal:
+1) Die NEUESTEN Themen der deutschsprachigen MMA-Szene der letzten 2–3 Wochen: Oktagon MMA (letzte Events mit Ergebnissen, nächste Events mit Datum/Ort und Hauptkämpfen, Titelkämpfe), deutsche, österreichische und Schweizer Kämpfer in UFC/PFL/Oktagon, große Schlagzeilen. Nur belegte Fakten mit Datum.
+2) Welche Reel-/TikTok-Formate gerade im Kampfsport- und Fitness-Bereich viral gehen (vor allem Paar-/Duo-Formate, Fragen-Formate, Reaktionen).
+Schreib eine kompakte Liste auf Deutsch, jeweils mit Datum und Quelle. Keine Gerüchte.`;
+  async function mmaRecherche(cfg) {
+    const alt = kvGet('recherche');
+    if (alt && Date.now() - new Date(alt.at + 'Z').getTime() < 20 * 3600 * 1000) return JSON.parse(alt.v);
+    const heute = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+    const messages = [{ role: 'user', content: RECHERCHE(heute) }];
+    const tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 8, user_location: { type: 'approximate', country: 'DE', timezone: 'Europe/Berlin' } }];
+    let content = [];
+    for (let round = 0; round < 6; round++) {
+      const data = await ai.request(cfg, { max_tokens: 6000, tools, messages }, 300000, 'Die MMA-Recherche hat zu lange gedauert. Bitte noch einmal versuchen.');
+      content = content.concat(data.content || []);
+      if (data.stop_reason !== 'pause_turn') break;
+      messages.push({ role: 'assistant', content: data.content });
+    }
+    const texts = content.filter(c => c.type === 'text'), text = texts.map(c => c.text).join('').trim();
+    if (text.length < 200) throw new AiError(502, 'Die MMA-Recherche hat nichts Brauchbares gefunden. Bitte noch einmal versuchen.');
+    const seen = new Map();
+    texts.forEach(c => (c.citations || []).forEach(x => { if (x.url && !seen.has(x.url)) seen.set(x.url, { url: x.url, titel: x.title || x.url }); }));
+    if (!seen.size) content.filter(c => c.type === 'web_search_tool_result' && Array.isArray(c.content)).forEach(c => c.content.forEach(x => { if (x.url && !seen.has(x.url)) seen.set(x.url, { url: x.url, titel: x.title || x.url }); }));
+    const r = { heute, text: text.slice(0, 14000), quellen: [...seen.values()].slice(0, 12) };
+    kvSet('recherche', JSON.stringify(r));
+    return r;
+  }
+  const vOut = v => { const { figur_ids, zeilen_json, hashtags, file, opts_json, ...rest } = v; return { ...rest, opts: parse(opts_json, {}), figuren: parse(figur_ids, []), zeilen: parse(zeilen_json, []), hashtags: parse(hashtags, []), has_video: !!file }; };
   const getV = id => { const v = db.prepare('SELECT * FROM figur_videos WHERE id = ?').get(id); if (!v) throw new HttpError(404, 'Video nicht gefunden'); return v; };
   const videoBusy = new Set();
   async function videoMachen(id) {
@@ -336,6 +447,20 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
       const v = getV(id), zeilen = parse(v.zeilen_json, []).filter(z => z.text);
       const figs = Object.fromEntries(parse(v.figur_ids, []).map(i => [i, getF(i)]));
       for (const f of Object.values(figs)) { if (!stOf(f).voiceId) throw new AiError(409, `${parse(f.profil_json, {}).name || f.name} hat noch keine Stimme. Bitte zuerst eine Stimme wählen.`); }
+      const opts = parse(v.opts_json, {}), ids = parse(v.figur_ids, []);
+      if (ids.length === 2 && opts.ort !== 'einzeln') {
+        try {
+          const outFile = await duoSzene(cfg, v, zeilen, ids.map(i => figs[i]), opts, tmp);
+          if (v.file) fs.rm(path.join(VDIR, path.basename(v.file)), () => {});
+          if (opts.neueSzene) { delete opts.neueSzene; db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify(opts), id); }
+          db.prepare(`UPDATE figur_videos SET file = ?, state = 'fertig', note = '', version = version + 1 WHERE id = ?`).run(outFile, id);
+          return;
+        } catch (e) {
+          if (e.status === 400 || e.status === 402 || e.status === 409) throw e;
+          console.warn(`Duo-Szene ${id} fehlgeschlagen, nehme Einzel-Einstellungen:`, e.message);
+          var hinweis = 'Die gemeinsame Szene hat nicht geklappt (' + String(e.message).slice(0, 160) + ') – das Video ist darum aus Einzel-Einstellungen geschnitten.';
+        }
+      }
       const bilder = {};
       for (const [i, f] of Object.entries(figs)) bilder[i] = await sprechBild(cfg, f);
       // Zeilen parallel sprechen und animieren (höchstens 3 gleichzeitig)
@@ -351,7 +476,7 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
       const ok = await clipsZuVideo(clips, path.join(VDIR, outFile));
       if (!ok) throw new AiError(502, 'Die Clips konnten nicht zusammengeschnitten werden (ffmpeg).');
       if (v.file) fs.rm(path.join(VDIR, path.basename(v.file)), () => {});
-      db.prepare(`UPDATE figur_videos SET file = ?, state = 'fertig', note = '', version = version + 1 WHERE id = ?`).run(outFile, id);
+      db.prepare(`UPDATE figur_videos SET file = ?, state = 'fertig', note = ?, version = version + 1 WHERE id = ?`).run(outFile, typeof hinweis === 'string' ? hinweis : '', id);
     } catch (e) { console.warn(`Duo-Video ${id}:`, e.message); db.prepare(`UPDATE figur_videos SET state = 'fehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 500), id); }
     finally { tmp.forEach(f => fs.rm(f, () => {})); videoBusy.delete(id); }
   }
@@ -401,6 +526,40 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
     fs.createReadStream(file).pipe(res);
   });
 
+  // Hintergrund der App: beide Figuren auf reinem Weiß (wird in der Oberfläche blass und transparent gezeigt)
+  let bgLaeuft = false;
+  route('GET', '/api/figuren-hintergrund/status', (req, res, u) => { needUser(u); const k = kvGet('hintergrund'); return { has: !!(k && readFile(k.v)), laeuft: bgLaeuft }; });
+  route('GET', '/api/figuren-hintergrund', (req, res, u) => {
+    needUser(u);
+    const k = kvGet('hintergrund'), file = k && path.join(DIR, path.basename(k.v));
+    if (!file || !fs.existsSync(file)) throw new HttpError(404, 'Kein Hintergrund');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-cache' });
+    fs.createReadStream(file).pipe(res);
+  });
+  route('POST', '/api/figuren-hintergrund', async (req, res, u) => {
+    needUser(u); needKeys();
+    if (bgLaeuft) return { laeuft: true };
+    const figs = db.prepare('SELECT * FROM figuren WHERE file IS NOT NULL ORDER BY id ASC LIMIT 2').all();
+    if (figs.length < 2) throw new HttpError(400, 'Dafür braucht es zwei fertige Figuren.');
+    bgLaeuft = true;
+    (async () => {
+      try {
+        const cfg = aiConfig(), pr = figs.map(f => parse(f.profil_json, {})), name = k => pr[k].name || figs[k].name;
+        const prompt = `Input image 1 is the character sheet of ${name(0)}, input image 2 is the character sheet of ${name(1)}. Create ONE single vertical image (9:16) of exactly these two characters – identical faces, hair, bodies, tattoos, clothes and colours as on their sheets.
+They stand back to back, full body, ${name(0)} on the left and ${name(1)} on the right, arms crossed, confident and cool, looking towards the viewer – like a fight poster.
+Background: PURE plain white (#ffffff), nothing else – no floor, no shadow, no scenery, no frame.
+Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}. No text, no letters, no logos, no watermark.`;
+        const buf = cfg.falKey ? await falImage(cfg, prompt, figs.map(f => readFile(f.file)), 'high', 2, '9:16') : await image(cfg, prompt, figs.map(f => readFile(f.file)), 'high');
+        const file = `bg-${Date.now()}.jpg`, alt = kvGet('hintergrund');
+        fs.writeFileSync(path.join(DIR, file), buf);
+        if (alt) fs.rm(path.join(DIR, path.basename(alt.v)), () => {});
+        kvSet('hintergrund', file);
+      } catch (e) { console.warn('Hintergrund:', e.message); }
+      bgLaeuft = false;
+    })();
+    return { laeuft: true };
+  });
+
   route('GET', '/api/figuren-videos', (req, res, u) => { needUser(u); return db.prepare('SELECT * FROM figur_videos ORDER BY id DESC LIMIT 60').all().map(vOut); });
   route('POST', '/api/figuren-videos', async (req, res, u) => {
     needUser(u); needKeys();
@@ -409,9 +568,13 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
     if (!ids.length) throw new HttpError(400, 'Bitte mindestens eine Figur auswählen.');
     const figs = ids.map(getF), namen = figs.map(f => parse(f.profil_json, {}).name || f.name);
     const info = figs.map(f => { const pr = parse(f.profil_json, {}); return `${pr.name || f.name}: ${pr.kurz || ''} Persönlichkeit: ${pr.persoenlichkeit || ''} Spruch: „${pr.catchphrase || ''}“`; }).join('\n');
-    const alt = db.prepare(`SELECT thema, zeilen_json FROM figur_videos ORDER BY id DESC LIMIT 15`).all().map(r => r.thema || (parse(r.zeilen_json, [])[0]?.text || '').slice(0, 60)).filter(Boolean);
-    const i = await askToolHttp(aiConfig(), `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren eines Kampfsport- und Fitness-Kanals. Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen). Halte die vorgegebene Länge genau ein. Zeilen abwechselnd, jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`,
-      `Figuren:\n${info}\n${ARTEN[art]}\nLÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(2, Math.min(12, Math.round(dauer / 5)))} Zeilen (±1).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`, DIALOG_TOOL, 3000);
+    const alt = db.prepare(`SELECT thema, titel, zeilen_json FROM figur_videos ORDER BY id DESC LIMIT 20`).all().map(r => r.titel || r.thema || (parse(r.zeilen_json, [])[0]?.text || '').slice(0, 60)).filter(Boolean);
+    let rech = null;
+    if (art === 'news' || art === 'trend') rech = await mmaRecherche(aiConfig()).catch(e => { throw new HttpError(e.status && e.status < 600 ? e.status : 502, e.message); });
+    const i = await askToolHttp(aiConfig(), `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren eines Kampfsport- und Fitness-Kanals.
+SZENE: Beide stehen zusammen im Bild (meist im MMA-Käfig) und unterhalten sich wie ein eingespieltes Paar – ein echtes, flüssiges Gespräch, kein Abwechseln von Monologen: kurze Zeilen (meist 4–15 Wörter), die eine fragt nach, die andere antwortet, man reagiert aufeinander („Ach komm.“, „Echt jetzt?“, Lachen), unterbricht sich auch mal. Oft stellt die Frau die Fragen und er erklärt – drehe das aber gern mal um.
+Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende eine Pointe oder eine Frage an die Zuschauer. Halte die vorgegebene Länge genau ein. Jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt, professionell. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`,
+      `Figuren:\n${info}\n${ARTEN[art]}\n${rech ? `\nRECHERCHE vom ${rech.heute} (nur daraus Fakten nehmen):\n${rech.text}\n\n` : ''}LÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(3, Math.min(14, Math.round(dauer / 3.2)))} Zeilen (±2).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`, DIALOG_TOOL, 3000);
     const gruppe = Date.now(), neu = [];
     db.prepare(`DELETE FROM figur_videos WHERE state = 'vorschlag'`).run();
     for (const sk of arr(i.skripte).slice(0, 3)) {
@@ -422,6 +585,7 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
       const r = db.prepare(`INSERT INTO figur_videos (figur_ids, art, thema, zeilen_json, caption, hashtags, state, version, gruppe, titel, dauer) VALUES (?, ?, ?, ?, ?, ?, 'vorschlag', ?, ?, ?, ?)`)
         .run(JSON.stringify(ids), art, thema, JSON.stringify(zeilen), s(sk.caption, 600), JSON.stringify(tags), Math.floor(Date.now() / 1000), gruppe, s(sk.titel, 120), dauer);
       neu.push(Number(r.lastInsertRowid));
+      if (rech) db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify({ quellen: (arr(i.quellen).filter(q => /^https?:\/\//.test(q.url || '')).length ? arr(i.quellen) : rech.quellen).slice(0, 6).map(q => ({ titel: s(q.titel || q.url, 160), url: s(q.url, 400) })) }), r.lastInsertRowid);
     }
     if (!neu.length) throw new HttpError(502, 'Die KI hat keinen Dialog geschrieben. Bitte noch einmal versuchen.');
     return neu.map(id => vOut(getV(id)));
@@ -429,7 +593,7 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
   route('PUT', '/api/figuren-videos/:id', async (req, res, u, p) => {
     needUser(u);
     const v = getV(Number(p.id)), b = await readJson(req), ids = parse(v.figur_ids, []);
-    if (Array.isArray(b.zeilen)) { const z = b.zeilen.map(x => ({ wer: ids.includes(Number(x.wer)) ? Number(x.wer) : ids[0], text: s(String(x.text || ''), 300) })).filter(x => x.text).slice(0, 10); if (z.length) db.prepare('UPDATE figur_videos SET zeilen_json = ? WHERE id = ?').run(JSON.stringify(z), v.id); }
+    if (Array.isArray(b.zeilen)) { const z = b.zeilen.map(x => ({ wer: ids.includes(Number(x.wer)) ? Number(x.wer) : ids[0], text: s(String(x.text || ''), 300) })).filter(x => x.text).slice(0, 14); if (z.length) db.prepare('UPDATE figur_videos SET zeilen_json = ? WHERE id = ?').run(JSON.stringify(z), v.id); }
     if (typeof b.caption === 'string') db.prepare('UPDATE figur_videos SET caption = ? WHERE id = ?').run(s(b.caption, 600), v.id);
     return vOut(getV(v.id));
   });
@@ -439,7 +603,12 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
     const v = getV(Number(p.id));
     if (v.state === 'laeuft' || videoBusy.has(v.id)) throw new HttpError(409, 'Das Video entsteht gerade schon.');
     for (const i of parse(v.figur_ids, [])) { const f = getF(i); if (!stOf(f).voiceId) throw new HttpError(409, `${parse(f.profil_json, {}).name || f.name} hat noch keine Stimme. Bitte zuerst bei der Figur eine Stimme wählen.`); }
-    db.prepare(`UPDATE figur_videos SET state = 'warten', note = '' WHERE id = ?`).run(v.id);
+    const b = await readJson(req).catch(() => ({})), opts = parse(v.opts_json, {});
+    if (['kaefig', 'studio', 'einzeln'].includes(b.ort)) opts.ort = b.ort;
+    if (['top', 'günstig'].includes(b.qualitaet)) opts.qualitaet = b.qualitaet;
+    if (typeof b.untertitel === 'boolean') opts.untertitel = b.untertitel;
+    if (b.neueSzene) opts.neueSzene = true;
+    db.prepare(`UPDATE figur_videos SET state = 'warten', note = '', opts_json = ? WHERE id = ?`).run(JSON.stringify(opts), v.id);
     if (v.state === 'vorschlag' && v.gruppe) db.prepare(`DELETE FROM figur_videos WHERE gruppe = ? AND state = 'vorschlag' AND id <> ?`).run(v.gruppe, v.id);
     videoMachen(v.id);
     return vOut(getV(v.id));

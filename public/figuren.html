@@ -160,7 +160,7 @@ h3.sec{font-size:16px;margin:18px 0 8px}
 .legal{border-left:3px solid var(--pet);background:var(--petbg);border-radius:0 12px 12px 0;padding:10px 14px;font-size:14px;margin:0 0 16px}
 .seg.s4{grid-template-columns:repeat(4,1fr)}.seg.s4 a{font-size:13px;padding:8px 2px;white-space:nowrap}
 </style>
-<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="/ui.css?v=18">
 </head>
 <body>
 <div class="wrap" id="app"><p class="muted">Lädt …</p></div>
@@ -187,10 +187,10 @@ const IC={
 
 let me=null,timer=null,BAU={},IDEEN=null,AKT=null;
 function shell(inner){
-  const tabs=[['i','/influencer.html','Influencerin'],['s','/influencer.html#/singen','Singen'],['f','/figuren.html','Figuren'],...(me.role==='admin'?[['t','/#/team','Team'],['a','/#/ki','KI']]:[]),['k','/#/konto','Konto']];
+  const tabs=[['f','/figuren.html','Figuren'],...(me.role==='admin'?[['t','/#/team','Team'],['a','/#/ki','KI']]:[]),['k','/#/konto','Konto']];
   const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k==='f'?'on':''}">${IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
-  app.innerHTML=`<header class="appbar"><a class="logo" href="/influencer.html">${IC.logo}<span>KI-Studio<small>Fitness-Figuren</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav>`}
+  app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html">${IC.logo}<span>KI-Studio<small>MMA-Figuren</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div>`}
 const img=f=>`/api/figur-bild/${f.id}?v=${f.version}`;
 const stopPoll=()=>{clearTimeout(timer);timer=null};
 // Baukasten: Felder mit Vorschlägen zum Antippen
@@ -260,15 +260,22 @@ const karte=f=>`<a class="vk" href="#/f/${f.id}" style="text-decoration:none;col
   <div style="padding:10px 12px"><b>${esc(f.profil.name||f.name)}</b><div class="small muted" style="font-size:13px">${esc(f.profil.kurz||(f.state==='laeuft'?'Entsteht gerade …':''))}</div></div></a>`;
 let TB={ids:null,format:'1:1',wunsch:''},PANEL=null;
 const TB_IDEEN={'1:1':['Profilbild: beide Rücken an Rücken, er mit verschränkten Armen, sie lächelt über die Schulter, schwarz-roter Hintergrund','Profilbild: beide Köpfe nah zusammen, er grinst, sie zwinkert, sauberer dunkler Hintergrund'],'4:5':['Er im Käfig nach dem Sieg, sie springt ihm jubelnd in die Arme','Beide auf der Couch, schauen gebannt einen Kampf, Popcorn, sie hält ihm die Augen zu'],'9:16':['Reel-Cover: beide im Gym, er hebt eine schwere Hantel, sie zeigt mit ernster Miene auf die Kamera','Reel-Cover: beide streiten sich lachend, er mit Proteinshake, sie mit einem Donut']};
-let VD={ids:null,art:'vorstellung',thema:'',dauer:20};
-const preis=sek=>(Math.round((sek*0.115+sek*0.004)*20)/20).toFixed(2).replace('.',',');
+let VD={ids:null,art:'vorstellung',thema:'',dauer:20,ort:'kaefig',qualitaet:'top',untertitel:true};
+const duo=()=>VD.ids&&VD.ids.length===2&&VD.ort!=='einzeln';
+const preis=sek=>{let p;if(duo()){const T=sek+1,n=Math.max(1,Math.ceil((T-5.8)/5)+1);p=(5.8+5*(n-1))*(VD.qualitaet==='günstig'?0.15:0.30)+sek*0.004}else p=sek*0.119;return (Math.round(p*20)/20).toFixed(2).replace('.',',')};
 const sekVon=z=>Math.max(3,Math.round(z.reduce((n,x)=>n+x.text.split(/\s+/).filter(Boolean).length,0)/2.5));
-const VD_ARTEN=[['vorstellung','👋 Vorstellung'],['mythos','❓ Mythos-Check'],['rekord','🏆 Rekord-Story'],['frei','💬 Freies Thema']];
+const VD_ARTEN=[['news','🔥 MMA-News'],['trend','📈 Trend-Format'],['vorstellung','👋 Vorstellung'],['mythos','❓ Mythos-Check'],['rekord','🏆 Rekord-Story'],['frei','💬 Freies Thema']];
 const fname=(list,i)=>{const f=list.find(x=>x.id===i);return f?(f.profil.name||f.name):'?'};
 const chipsWahl=(list,sel,attr,mitStimme)=>`<div class="chips">${list.map(f=>`<button type="button" ${attr}="${f.id}" class="${sel.includes(f.id)?'on':''}">${esc(f.profil.name||f.name)}${mitStimme&&f.stimme.hat?' 🎙':''}</button>`).join('')}</div>`;
 function panelVideo(list,vor){
   const ohne=VD.ids.map(i=>list.find(f=>f.id===i)).filter(f=>f&&!f.stimme.hat);
-  if(vor.length)return `<div class="card"><p style="margin:0"><b>✍️ Wähle ein Skript</b> – jede Zeile kannst du noch ändern.</p></div>
+  if(vor.length&&vor[0].figuren.length!==2&&VD.ort!=='einzeln')VD.ort='einzeln';
+  const optKarte=`<div class="card"><p style="margin:0"><b>✍️ Wähle ein Skript</b> – jede Zeile kannst du noch ändern.</p>
+   ${vor[0].figuren.length===2?`<label>Wo?</label><div class="chips">${[['kaefig','🥊 Zusammen im Käfig'],['studio','🎙 Zusammen im Studio'],['einzeln','✂️ Einzeln geschnitten']].map(([k,l])=>`<button type="button" data-vdort="${k}" class="${VD.ort===k?'on':''}">${l}</button>`).join('')}</div>
+   ${VD.ort!=='einzeln'?`<label>Qualität</label><div class="chips">${[['top','Top (720p)'],['günstig','Günstig (480p)']].map(([k,l])=>`<button type="button" data-vdq="${k}" class="${VD.qualitaet===k?'on':''}">${l}</button>`).join('')}</div><p class="hint">Beide stehen in einer durchgehenden Einstellung zusammen und reden miteinander – kein Hin- und Herschneiden.</p>`:''}`:''}
+   <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="vdut" style="width:auto" ${VD.untertitel?'checked':''}> Untertitel einblenden</label>
+   ${vor[0].opts&&vor[0].opts.quellen&&vor[0].opts.quellen.length?`<details><summary>Quellen der Recherche</summary>${vor[0].opts.quellen.map(q=>`<p class="small" style="margin:4px 0"><a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.titel)}</a></p>`).join('')}</details>`:''}</div>`;
+  if(vor.length)return `${optKarte}
   ${vor.map((v,n)=>`<div class="vk" style="margin-top:10px"><p class="vk-o" style="margin:0"><b>${n+1}. ${esc(v.titel||'Skript')}</b></p><p class="small muted" style="margin:0" data-vkost="${v.id}">ca. ${sekVon(v.zeilen)} Sek. · ca. ${preis(sekVon(v.zeilen))} $</p>
    ${v.zeilen.map((z,k)=>`<div style="display:flex;gap:6px;align-items:flex-start;margin-top:6px"><select data-vzw="${v.id}:${k}" style="width:auto;padding:6px 8px;font-size:14px">${v.figuren.map(i=>`<option value="${i}" ${i===z.wer?'selected':''}>${esc(fname(list,i))}</option>`).join('')}</select><textarea data-vzt="${v.id}:${k}" style="min-height:64px;font-size:15px">${esc(z.text)}</textarea></div>`).join('')}
    <div class="acts" style="margin:8px 0 0"><button class="btn sm" data-vstart="${v.id}">🎬 Dieses Video erstellen</button></div></div>`).join('')}
@@ -277,9 +284,10 @@ function panelVideo(list,vor){
   <label style="margin-top:0">Wer spricht?</label>${chipsWahl(list,VD.ids,'data-vdf',true)}
   ${ohne.length?`<div class="note bad">${ohne.map(f=>`<b>${esc(f.profil.name||f.name)}</b> braucht noch eine Stimme – <a href="#/f/${f.id}">jetzt wählen →</a>`).join('<br>')}</div>`:''}
   <label>Was für ein Video?</label><div class="chips">${VD_ARTEN.map(([k,l])=>`<button type="button" data-vdart="${k}" class="${VD.art===k?'on':''}">${l}</button>`).join('')}</div>
-  <label for="vdt">Thema ${VD.art==='vorstellung'?'(optional)':''}</label><input id="vdt" maxlength="400" value="${esc(VD.thema)}" placeholder="${VD.art==='mythos'?'z. B. Muss man nach dem Training sofort Protein essen?':VD.art==='rekord'?'z. B. der schwerste Kreuzheber-Rekord':'z. B. kurz und witzig, Mila zieht Rocco auf'}">
+  <label for="vdt">Thema ${['vorstellung','news','trend'].includes(VD.art)?'(optional)':''}</label><input id="vdt" maxlength="400" value="${esc(VD.thema)}" placeholder="${VD.art==='news'?'Leer = Claude sucht die neuesten Oktagon- & MMA-Themen':VD.art==='trend'?'Leer = Claude sucht gerade angesagte Reel-Formate':VD.art==='mythos'?'z. B. Muss man nach dem Training sofort Protein essen?':VD.art==='rekord'?'z. B. der schwerste Kreuzheber-Rekord':'z. B. kurz und witzig, Mila zieht Rocco auf'}">
+  ${['news','trend'].includes(VD.art)?'<p class="hint">Claude recherchiert vorher live im Netz (ca. 1 Minute) – nur belegte Fakten, Quellen siehst du danach.</p>':''}
   <label>Länge</label><div class="chips">${[10,15,20,30,45].map(d=>`<button type="button" data-vddauer="${d}" class="${VD.dauer===d?'on':''}">${d} Sek. · ${preis(d)} $</button>`).join('')}</div>
-  <div class="acts"><button class="btn" id="vdgo">✍️ 3 Skripte schreiben</button></div><p class="hint">Du wählst danach eins aus. Das Video dauert ca. 10–20 Min.</p></div>`}
+  <div class="acts"><button class="btn" id="vdgo">✍️ 3 Skripte schreiben</button></div><p class="hint">Preise für beide zusammen im Käfig (Top-Qualität). Du wählst danach eins aus, das Video dauert ca. 10–25 Min.</p></div>`}
 function panelBild(list){return `<div class="card">
   <label style="margin-top:0">Wer ist drauf?</label>${chipsWahl(list,TB.ids,'data-tbf')}
   <label>Format</label><div class="chips">${[['1:1','Profilbild'],['4:5','Post'],['9:16','Reel-Cover']].map(([k,l])=>`<button type="button" data-tbformat="${k}" class="${TB.format===k?'on':''}">${l}</button>`).join('')}</div>
@@ -297,6 +305,7 @@ async function viewListe(){
   stopPoll();
   const [list,bilder,videos]=await Promise.all([api('/api/figuren'),api('/api/figuren-bilder'),api('/api/figuren-videos')]);
   const fertig=list.filter(f=>f.has_image);
+  if(fertig.length>=2&&!window.BGCHECK){window.BGCHECK=1;api('/api/figuren-hintergrund/status').then(s=>{if(!s.has&&!s.laeuft)api('/api/figuren-hintergrund','POST').catch(()=>{})}).catch(()=>{})}
   if(!VD.ids)VD.ids=fertig.slice(0,2).map(f=>f.id);if(!TB.ids)TB.ids=fertig.slice(0,2).map(f=>f.id);
   const vor=videos.filter(v=>v.state==='vorschlag').sort((a,b)=>a.id-b.id);
   if(vor.length&&PANEL===null)PANEL='video';
@@ -313,11 +322,14 @@ async function viewListe(){
   const vdt=$('vdt');vdt&&(vdt.oninput=()=>{VD.thema=vdt.value});
   app.querySelectorAll('[data-vdf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.vdf;VD.ids=VD.ids.includes(i)?VD.ids.filter(x=>x!==i):[...VD.ids,i].slice(-3);re()});
   app.querySelectorAll('[data-vdart]').forEach(b=>b.onclick=()=>{VD.art=b.dataset.vdart;re()});
+  app.querySelectorAll('[data-vdort]').forEach(b=>b.onclick=()=>{VD.ort=b.dataset.vdort;re()});
+  app.querySelectorAll('[data-vdq]').forEach(b=>b.onclick=()=>{VD.qualitaet=b.dataset.vdq;re()});
+  $('vdut')&&($('vdut').onchange=e=>{VD.untertitel=e.target.checked});
   app.querySelectorAll('[data-vddauer]').forEach(b=>b.onclick=()=>{VD.dauer=+b.dataset.vddauer;re()});
   app.querySelectorAll('[data-vzt]').forEach(t=>t.addEventListener('input',()=>{const id=t.dataset.vzt.split(':')[0],k=app.querySelector(`[data-vkost="${id}"]`);if(k){const z=[];app.querySelectorAll(`[data-vzt^="${id}:"]`).forEach(x=>z.push({text:x.value}));const sek=sekVon(z);k.textContent=`ca. ${sek} Sek. · ca. ${preis(sek)} $`}}));
-  $('vdgo')&&($('vdgo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Claude schreibt 3 Skripte …';try{await api('/api/figuren-videos','POST',{ids:VD.ids,art:VD.art,thema:vdt.value.trim(),dauer:VD.dauer});re()}catch(x){b.disabled=false;b.textContent='✍️ 3 Skripte schreiben';fehler(x)}});
+  $('vdgo')&&($('vdgo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent=['news','trend'].includes(VD.art)?'Claude recherchiert und schreibt …':'Claude schreibt 3 Skripte …';try{await api('/api/figuren-videos','POST',{ids:VD.ids,art:VD.art,thema:vdt.value.trim(),dauer:VD.dauer});re()}catch(x){b.disabled=false;b.textContent='✍️ 3 Skripte schreiben';fehler(x)}});
   const zeilenVon=id=>{const z=[];app.querySelectorAll(`[data-vzt^="${id}:"]`).forEach(t=>{const k=t.dataset.vzt.split(':')[1],w=app.querySelector(`[data-vzw="${id}:${k}"]`);z.push({wer:+w.value,text:t.value.trim()})});return z};
-  app.querySelectorAll('[data-vstart]').forEach(b=>b.onclick=async()=>{const id=b.dataset.vstart;b.disabled=true;b.textContent='Startet …';try{await api(`/api/figuren-videos/${id}`,'PUT',{zeilen:zeilenVon(id)});await api(`/api/figuren-videos/${id}/start`,'POST');PANEL='';re()}catch(x){b.disabled=false;b.textContent='🎬 Dieses Video erstellen';fehler(x)}});
+  app.querySelectorAll('[data-vstart]').forEach(b=>b.onclick=async()=>{const id=b.dataset.vstart;b.disabled=true;b.textContent='Startet …';try{await api(`/api/figuren-videos/${id}`,'PUT',{zeilen:zeilenVon(id)});await api(`/api/figuren-videos/${id}/start`,'POST',{ort:VD.ort,qualitaet:VD.qualitaet,untertitel:VD.untertitel});PANEL='';re()}catch(x){b.disabled=false;b.textContent='🎬 Dieses Video erstellen';fehler(x)}});
   app.querySelectorAll('[data-vverwerfen]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{for(const id of b.dataset.vverwerfen.split(','))await api(`/api/figuren-videos/${id}`,'DELETE');re()}catch(x){fehler(x)}});
   const tbw=$('tbw');tbw&&(tbw.oninput=()=>{TB.wunsch=tbw.value});
   app.querySelectorAll('[data-tbf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.tbf;TB.ids=TB.ids.includes(i)?TB.ids.filter(x=>x!==i):[...TB.ids,i].slice(-4);re()});
@@ -337,11 +349,13 @@ async function viewInhalt(typ,id){
   ${x.note?`<div class="note ${x.state==='fehler'?'bad':''}">${esc(x.note)}</div>`:''}
   ${hat?`<div class="acts" style="justify-content:center"><button class="btn" data-teilen="${datei}" data-name="${typ==='v'?'duo-video':'team-bild'}-${x.id}.${typ==='v'?'mp4':'jpg'}" ${text?`data-text="${esc(text)}"`:''}>📤 Teilen / Speichern</button></div><p class="hint" style="text-align:center">„${typ==='v'?'Video':'Bild'} sichern“ legt es in deine Fotos – oder direkt an Instagram, TikTok, WhatsApp schicken.${text?' Der Text ist dann schon kopiert.':''}</p>`:''}
   ${text?`<div class="card"><p style="margin:0">${esc(text)}</p><div class="acts" style="margin:8px 0 0"><button class="btn ghost sm" id="copy">Text kopieren</button></div></div>`:''}
+  ${typ==='v'&&x.opts&&x.opts.quellen&&x.opts.quellen.length?`<details class="card"><summary><b>Quellen</b></summary>${x.opts.quellen.map(q=>`<p class="small" style="margin:4px 0"><a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.titel)}</a></p>`).join('')}</details>`:''}
   ${typ==='v'?`<details class="card"><summary><b>Skript</b></summary>${x.zeilen.map(z=>`<p class="small" style="margin:6px 0"><b>${esc(fname(list,z.wer))}:</b> ${esc(z.text)}</p>`).join('')}</details>`:x.wunsch?`<p class="small muted">${esc(x.wunsch)}</p>`:''}
-  <div class="acts" style="margin-top:20px">${!lauf?`<button class="btn ghost sm" id="neu">↻ Neu erstellen</button>`:''}<button class="btn warn sm" id="del">Löschen</button></div><p class="err" id="err"></p>`);
+  <div class="acts" style="margin-top:20px">${!lauf?`<button class="btn ghost sm" id="neu">↻ Neu erstellen</button>`:''}${!lauf&&typ==='v'&&x.figuren.length===2&&(x.opts||{}).ort!=='einzeln'?`<button class="btn ghost sm" id="neusz">↻ Neu mit neuem Szenenbild</button>`:''}<button class="btn warn sm" id="del">Löschen</button></div><p class="err" id="err"></p>`);
   const $=i=>document.getElementById(i);bindTeilen();
   $('copy')&&($('copy').onclick=async e=>{try{await navigator.clipboard.writeText(text);e.target.textContent='Kopiert ✓'}catch(_){e.target.textContent='Kopieren nicht möglich'}});
   $('neu')&&($('neu').onclick=async e=>{e.target.disabled=true;try{await api(typ==='v'?`/api/figuren-videos/${id}/start`:`/api/figuren-bilder/${id}/neu`,'POST');viewInhalt(typ,id)}catch(x){e.target.disabled=false;fehler(x)}});
+  $('neusz')&&($('neusz').onclick=async e=>{e.target.disabled=true;try{await api(`/api/figuren-videos/${id}/start`,'POST',{neueSzene:true});viewInhalt(typ,id)}catch(x){e.target.disabled=false;fehler(x)}});
   $('del').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich löschen?';return}try{await api(typ==='v'?`/api/figuren-videos/${id}`:`/api/figuren-bilder/${id}`,'DELETE');location.hash='#/'}catch(x){fehler(x)}};
   if(lauf)timer=setTimeout(()=>{if(location.hash===`#/${typ}/${id}`)viewInhalt(typ,id)},6000)}
 async function viewNeu(){

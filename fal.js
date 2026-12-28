@@ -137,6 +137,24 @@ async function falImageToVideo(cfg, imageJpg, prompt, sekunden, ton, endJpg) {
   return { buf: await download(url, 'Das Video') };
 }
 
+// ---------- Zwei Figuren in EINER Einstellung im Gespräch (LongCat Multi-Avatar über fal.ai) ----------
+// wavLinks/wavRechts: Tonspuren gleicher Länge (Stille, während die andere Person spricht), 'para' = gleichzeitig abspielen
+async function falDuoVideo(cfg, imageJpg, wavLinks, wavRechts, prompt, segmente, aufloesung = '720p') {
+  const d = await falQueue(cfg, 'fal-ai/longcat-multi-avatar/image-audio-to-video', {
+    image_url: 'data:image/jpeg;base64,' + imageJpg.toString('base64'),
+    audio_url_person1: 'data:audio/wav;base64,' + wavLinks.toString('base64'),
+    audio_url_person2: 'data:audio/wav;base64,' + wavRechts.toString('base64'),
+    audio_type: 'para',
+    prompt: prompt.slice(0, 2000),
+    resolution: aufloesung === '480p' ? '480p' : '720p',
+    num_segments: Math.min(Math.max(Math.round(segmente), 1), 10),
+    enable_safety_checker: true,
+  }, 'Das Duo-Video', 40 * 60000);
+  const url = d.video?.url;
+  if (!url) throw new AiError(502, 'fal.ai hat kein Video geliefert.');
+  return { buf: await download(url, 'Das Video') };
+}
+
 // ---------- Gesang ----------
 // MiniMax Music 3: kompletter Song aus Stilbeschreibung + Text (für die Gesangsproben). Liefert WAV.
 async function falMusic3(cfg, prompt, lyrics, sekunden = 30, seed) {
@@ -154,4 +172,4 @@ async function falMusicRef(cfg, lyrics, refMp3, begleitung = false) {
   return { url, buf: await download(url, 'Der Gesang') };
 }
 
-module.exports = { falImage, falVoiceDesign, falSpeech, falVoiceClone, falTalkingVideo, falImageToVideo, falMusic3, falMusicRef };
+module.exports = { falImage, falVoiceDesign, falSpeech, falVoiceClone, falTalkingVideo, falImageToVideo, falMusic3, falMusicRef, falDuoVideo };
