@@ -109,7 +109,8 @@ function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DAT
     for (let attempt = 0; attempt < 3; attempt++) {
       const data = await ai.request(cfg, { max_tokens: maxTokens, system, tools: [tool], tool_choice: { type: 'auto' }, messages }, 240000);
       const use = (data.content || []).find(c => c.type === 'tool_use' && c.name === tool.name);
-      if (use) return use.input;
+      if (use && data.stop_reason !== 'max_tokens') return use.input;
+      if (use) { console.warn(`KI-Antwort für „${tool.name}“ abgeschnitten (max_tokens ${maxTokens})`); maxTokens = Math.min(maxTokens * 2, 16000); messages.length = 1; continue; }
       messages.push({ role: 'assistant', content: data.content && data.content.length ? data.content : [{ type: 'text', text: '…' }] });
       messages.push({ role: 'user', content: `Bitte speichere das Ergebnis jetzt mit dem Werkzeug „${tool.name}“.` });
     }
@@ -657,14 +658,22 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}. No text, no
     let rech = null;
     const radar = b.radar && typeof b.radar === 'object' ? { titel: str(b.radar.titel, 160), kurz: str(b.radar.kurz, 700), datum: str(b.radar.datum, 40), quelle: str(b.radar.quelle, 80), url: str(b.radar.url, 400) } : null;
     if (art === 'news' || art === 'trend') rech = await mmaRecherche(aiConfig());
-    const i = await askTool(aiConfig(), `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren des Kampfsport- und Fitness-Kanals „Faust & Glamour“ (Instagram/TikTok: @faustundglamour). Den Kanalnamen nur nennen, wo es natürlich passt (Vorstellung, Abschluss „Folgt Faust & Glamour“), nicht in jedem Skript.
+    const USER_SYS = `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren des Kampfsport- und Fitness-Kanals „Faust & Glamour“ (Instagram/TikTok: @faustundglamour). Den Kanalnamen nur nennen, wo es natürlich passt (Vorstellung, Abschluss „Folgt Faust & Glamour“), nicht in jedem Skript.
 SZENE: Beide stehen zusammen im Bild (meist im MMA-Käfig) und unterhalten sich wie ein eingespieltes Paar – ein echtes, flüssiges Gespräch, kein Abwechseln von Monologen: kurze Zeilen (meist 4–15 Wörter), die eine fragt nach, die andere antwortet, man reagiert aufeinander („Ach komm.“, „Echt jetzt?“, Lachen), unterbricht sich auch mal. Oft stellt die Frau die Fragen und er erklärt – drehe das aber gern mal um.
-Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende eine Pointe oder eine Frage an die Zuschauer. Halte die vorgegebene Länge genau ein. Jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt, professionell. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`,
-      `Figuren:\n${info}\n${ARTEN[art]}\n${radar ? `\nALLE 3 VARIANTEN DREHEN SICH UM DIESES THEMA (verschiedene Blickwinkel, nur diese Fakten): ${radar.titel} (${radar.datum}) – ${radar.kurz} [Quelle: ${radar.quelle}]\n` : ''}${rech ? `\nRECHERCHE vom ${rech.heute} (nur daraus Fakten nehmen):\n${rech.text}\n\n` : ''}LÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(3, Math.min(14, Math.round(dauer / 3.2)))} Zeilen (±2).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`, DIALOG_TOOL, 3000);
+Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende eine Pointe oder eine Frage an die Zuschauer. Halte die vorgegebene Länge genau ein. Jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt, professionell. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`;
+    const USER_TXT = `Figuren:\n${info}\n${ARTEN[art]}\n${radar ? `\nALLE 3 VARIANTEN DREHEN SICH UM DIESES THEMA (verschiedene Blickwinkel, nur diese Fakten): ${radar.titel} (${radar.datum}) – ${radar.kurz} [Quelle: ${radar.quelle}]\n` : ''}${rech ? `\nRECHERCHE vom ${rech.heute} (nur daraus Fakten nehmen):\n${rech.text}\n\n` : ''}LÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(3, Math.min(14, Math.round(dauer / 3.2)))} Zeilen (±2).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`;
+    const jsonOder = x => { if (typeof x !== 'string') return x; try { return JSON.parse(x); } catch { return []; } };
+    const lies = i => arr(jsonOder(i && i.skripte)).map(sk => ({ ...sk, zeilen: arr(jsonOder(sk && sk.zeilen)).map(z => typeof z === 'string' ? { wer: (z.split(':')[0] || '').trim(), text: z.split(':').slice(1).join(':').trim() || z } : z) })).filter(sk => sk.zeilen.some(z => z && z.text));
+    let i = {}, skripte = [];
+    for (let versuch = 0; versuch < 2 && !skripte.length; versuch++) {
+      i = await askTool(aiConfig(), USER_SYS, USER_TXT, DIALOG_TOOL, 8000);
+      skripte = lies(i);
+      if (!skripte.length) console.warn('Skripte leer, Antwort:', JSON.stringify(i).slice(0, 400));
+    }
     const gruppe = Date.now(), neu = [];
     db.prepare(`DELETE FROM figur_videos WHERE state = 'vorschlag'`).run();
-    for (const sk of arr(i.skripte).slice(0, 3)) {
-      const zeilen = arr(sk.zeilen).map(z => { const n = namen.findIndex(x => x.toLowerCase() === String(z.wer || '').toLowerCase().trim()); return { wer: ids[n >= 0 ? n : 0], text: s(z.text, 300) }; }).filter(z => z.text).slice(0, 14);
+    for (const sk of skripte.slice(0, 3)) {
+      const zeilen = arr(sk.zeilen).map(z => { const w = String(z.wer || '').toLowerCase().trim(); let n = namen.findIndex(x => x.toLowerCase() === w); if (n < 0) n = namen.findIndex(x => w && (x.toLowerCase().split(/\s+/)[0] === w.split(/\s+/)[0] || x.toLowerCase().includes(w))); return { wer: ids[n >= 0 ? n : 0], text: s(z.text, 300) }; }).filter(z => z.text).slice(0, 14);
       if (!zeilen.length) continue;
       let tags = arr(sk.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
       for (const must of ['#faustundglamour', '#KIfiguren']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);

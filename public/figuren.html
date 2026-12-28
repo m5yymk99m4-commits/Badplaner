@@ -317,7 +317,10 @@ let RADAR=null;
 const RADAR_ART={news:'📰 News',highlight:'💥 Highlight',ergebnis:'🏆 Ergebnis',termin:'📅 Termin',geschichte:'📖 Geschichte'};
 function panelRadar(){const R=RADAR||{themen:[]},alt=R.at?Math.round((Date.now()-new Date(R.at))/3600000):null;
   return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><p class="small muted" style="margin:0">${R.laeuft?'<span class="spin sm"></span> Durchsucht gerade das Netz (ca. 1–2 Minuten) …':R.at?`Stand: ${new Date(R.at).toLocaleString('de-DE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} Uhr${alt>=12?' – nicht mehr ganz frisch':''}`:'Noch nicht gesucht.'}</p>${R.laeuft?'':`<button class="btn ghost sm" id="rgo">🔄 ${R.at?'Neu suchen':'Jetzt suchen'}</button>`}</div>
-  ${R.fehler?`<p class="err">${esc(R.fehler)}</p>`:''}<p class="hint" style="margin-bottom:0">Oktagon, UFC, deutsche Kämpfer, Highlights, Geschichten – nur belegte Fakten mit Quelle. Eine Suche kostet ca. 0,20–0,40 $.</p></div>
+  ${R.fehler?`<p class="err">${esc(R.fehler)}</p>`:''}
+  <label>Videolänge für „Video daraus“</label><div class="chips">${[10,15,20,30,45].map(d=>`<button type="button" data-vddauer="${d}" class="${VD.dauer===d?'on':''}">${d} Sek. · ${preis(d)} $</button>`).join('')}</div>
+  <p class="hint">Preis für beide zusammen im Käfig in Top-Qualität. „Günstig (480p)“ halbiert ihn ungefähr – das wählst du danach bei den Skripten.</p>
+  <p class="hint" style="margin-bottom:0">Oktagon, UFC, deutsche Kämpfer, Highlights, Geschichten – nur belegte Fakten mit Quelle. Eine Suche kostet ca. 0,20–0,40 $.</p></div>
   ${R.themen.map((x,n)=>`<div class="vk" style="margin-top:10px"><p class="small" style="margin:0;color:var(--pet);font-weight:700;text-transform:uppercase;letter-spacing:.05em">${RADAR_ART[x.art]||'📰 News'}${x.datum?` · ${esc(x.datum)}`:''}</p>
    <b>${esc(x.titel)}</b><p class="small" style="margin:0">${esc(x.kurz)}</p>
    ${x.video_idee?`<p class="small muted" style="margin:0">🎬 ${esc(x.video_idee)}</p>`:''}
