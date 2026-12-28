@@ -15,7 +15,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const COOKIE_SECURE = process.env.COOKIE_SECURE === '1'; // auf 1 setzen, sobald HTTPS läuft
 const TRUST_PROXY = process.env.TRUST_PROXY === '1'; // 1 = hinter Caddy, echte Besucher-IP aus X-Forwarded-For
 const SESSION_DAYS = 30;
-const APP_VERSION = '2026-12-28.2';
+const APP_VERSION = '2026-12-28.3';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new DatabaseSync(path.join(DATA_DIR, 'badplaner.db'));
@@ -238,6 +238,8 @@ route('POST', '/api/settings/test', async (req, res, u) => {
 const story = require('./story').register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting, nurBild: true });
 // KI-Influencerin – eigener Teil in influencer.js, nutzt die Bild-KI aus story.js
 require('./influencer').register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting, image: story.openaiImage });
+// Figuren – eigene Figuren von Kopf bis Fuß gestalten (figuren.js)
+require('./figuren').register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, image: story.openaiImage });
 
 // ---------- Statische Dateien ----------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
