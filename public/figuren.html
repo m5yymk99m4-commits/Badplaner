@@ -467,7 +467,10 @@ async function viewFigur(id,umbau){
   if(lauf||(f.stimme&&f.stimme.laeuft))timer=setTimeout(()=>{if(location.hash==='#/f/'+id)viewFigur(id)},4000)}
 const PLAN_URL='https://claude.ai/artifact/5UQgNvqHUsersyJCKMfhQ6';
 let MK={produkt:'shirt',motiv:'spruch',spruch:'',farbe:'schwarz',wunsch:''},MPANEL='merch',SPR=null;
-const M_PRODUKTE=[['shirt','👕 T-Shirt'],['hoodie','🧥 Hoodie'],['cap','🧢 Cap'],['tank','🎽 Tank-Top'],['rashguard','🥋 Rashguard'],['shorts','🩳 Fight-Shorts'],['handschuhe','🥊 Handschuhe'],['mundschutz','🦷 Mundschutz'],['sticker','🏷️ Sticker'],['logo','✒️ Logo-Entwurf']];
+const M_PRODUKTE=[['shirt','👕 T-Shirt'],['hoodie','🧥 Hoodie'],['cap','🧢 Cap'],['tank','🎽 Tank-Top'],['rashguard','🥋 Rashguard'],['shorts','🩳 Fight-Shorts'],['handschuhe','🥊 Handschuhe'],['mundschutz','🦷 Mundschutz'],['sticker','🏷️ Sticker']];
+const M_NAMEN=[...M_PRODUKTE,['logo','✒️ Logo']];
+let LG={motiv:'logo',wunsch:''};
+const LG_IDEEN=[['Wet Paint','„FAUST“ in tropfender weißer Sprühschrift auf einem großen Blutspritzer, darunter „& GLAMOUR“ mit dickem Marker. Graffiti, Schwarz, Weiß, Blutrot.'],['Throw-up','Dicke Graffiti-Bubble-Buchstaben „F&G“, weiß mit schwarzer Kontur und rotem 3D-Schatten, kleine Krone, darunter „FAUST & GLAMOUR“ als Tag.'],['Stencil','„FAUST“ in Schablonenschrift auf einen roten Sprühkreis gesprüht, darunter „& GLAMOUR“ auf einem Klebeband-Streifen. Hart und klar.'],['Maskottchen','Kopf des Maskottchens mit grimmigem Grinsen, darunter „FAUST & GLAMOUR“ in wilder, tropfender Sprühschrift, Blutspritzer, Krone. Nur Schwarz, Weiß, Blutrot.']];
 const M_CHECK=[['Tag 1–30 · Startklar',[['gewerbe','Gewerbe anmelden'],['marke_pruefen','Name im DPMAregister und bei EUIPO prüfen'],['marke_anmelden','Marke anmelden (Klassen 25, 28, 41)'],['lucid','LUCID-Registrierung + Verpackungslizenz'],['motive','3 Motive entwerfen'],['muster','Muster bei 2 Druckanbietern bestellen']]],
  ['Tag 31–60 · Erster Drop',[['shop','Shop (Shopify) mit Druckdienst verbinden'],['recht','Impressum, AGB, Widerruf, Datenschutz'],['gpsr','Herstellerangaben (GPSR) in jedes Produkt'],['video','Video: Rocco & Mila zeigen die Kollektion'],['drop1','Drop 1 live mit 2–3 Motiven']]],
  ['Tag 61–90 · Auswerten',[['auswerten','Verkäufe je Motiv auswerten'],['drop2','Drop 2 mit den Bestsellern'],['tiktok','TikTok Shop starten'],['fightwear','Angebote für Fightwear einholen']]]];
@@ -476,8 +479,13 @@ async function viewMarke(){
   const [designs,check]=await Promise.all([api('/api/marke-designs'),api('/api/marke-check')]);
   if(SPR===null){SPR=await api('/api/marke-sprueche').catch(()=>[])}
   const alle=M_CHECK.flatMap(([,x])=>x),fertigN=alle.filter(([k])=>check[k]).length;
-  const T=[['merch','👕','Merch'],['sprueche','💬','Sprüche'],['check','✅',`Start ${fertigN}/${alle.length}`]];
-  const istLogo=MK.produkt==='logo';
+  const T=[['merch','👕','Merch'],['logo','✒️','Logo'],['sprueche','💬','Sprüche'],['check','✅',`Start ${fertigN}/${alle.length}`]];
+  const istLogo=false;
+  const pLogo=`<div class="card">
+   <label style="margin-top:0">Maskottchen</label><div class="chips">${[['logo','Ohne Figur'],['rocco','🥊 Mit Rocco'],['mila','✨ Mit Mila']].map(([k,l])=>`<button type="button" data-lgm="${k}" class="${LG.motiv===k?'on':''}">${l}</button>`).join('')}</div>
+   <label for="lgw">Wie soll es aussehen?</label><textarea id="lgw" maxlength="400" placeholder="Beschreib dein Logo – oder tippe unten eine Idee an">${esc(LG.wunsch)}</textarea>
+   <div class="chips" style="margin-top:6px">${LG_IDEEN.map(([n],i)=>`<button type="button" data-lgi="${i}">${esc(n)}</button>`).join('')}</div>
+   <div class="acts"><button class="btn" id="lggo">✒️ Logo erstellen</button></div><p class="hint">Ca. 1–2 Minuten. Die KI schreibt Wörter nicht immer fehlerfrei – prüf „FAUST & GLAMOUR“. Mit Maskottchen dient das Figuren-Blatt als Vorlage.</p></div>`;
   const pMerch=`<div class="card">
    <label style="margin-top:0">Produkt</label><div class="chips">${M_PRODUKTE.map(([k,l])=>`<button type="button" data-mprod="${k}" class="${MK.produkt===k?'on':''}">${l}</button>`).join('')}</div>
    ${istLogo?`<label>Maskottchen</label><div class="chips">${[['logo','Ohne Figur'],['rocco','🥊 Mit Rocco'],['mila','✨ Mit Mila']].map(([k,l])=>`<button type="button" data-mmotiv="${k}" class="${(['rocco','mila'].includes(MK.motiv)?MK.motiv:'logo')===k?'on':''}">${l}</button>`).join('')}</div>`:''}
@@ -494,8 +502,8 @@ async function viewMarke(){
    ${M_CHECK.map(([ph,items])=>`<h3 class="sec" style="margin-top:16px">${esc(ph)}</h3>${items.map(([k,l])=>`<label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:8px 0;${check[k]?'color:var(--mute);text-decoration:line-through':''}"><input type="checkbox" data-mchk="${k}" ${check[k]?'checked':''} style="width:22px;height:22px;flex:none;accent-color:var(--pet)"> ${esc(l)}</label>`).join('')}`).join('')}
    <p class="hint">Details zu jedem Punkt stehen im Markenplan.</p></div>`;
   shell(`<section class="hero" style="min-height:190px"><div class="bg" style="background-image:url(/api/figuren-avatar)"></div><div class="in"><small>Die Marke</small><h1>Faust <b>&amp;</b> Glamour</h1><div class="row"><p>Fan-Artikel · Fightwear · Equipment</p><a class="btn ghost sm" href="${PLAN_URL}" target="_blank" rel="noopener">📄 Markenplan</a></div></div></section>
-  <div class="tiles">${T.map(([k,i,l])=>`<button class="tile ${MPANEL===k?'on':''}" data-mpanel="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
-  ${MPANEL?`<div class="panel">${MPANEL==='merch'?pMerch:MPANEL==='sprueche'?pSpr:pCheck}</div>`:''}
+  <div class="tiles" style="grid-template-columns:repeat(2,1fr)">${T.map(([k,i,l])=>`<button class="tile ${MPANEL===k?'on':''}" data-mpanel="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
+  ${MPANEL?`<div class="panel">${MPANEL==='merch'?pMerch:MPANEL==='logo'?pLogo:MPANEL==='sprueche'?pSpr:pCheck}</div>`:''}
   <p class="err" id="err"></p>
   ${designs.length?`<h2>Eure Entwürfe</h2><div class="grid3" style="margin:0">${designs.map(d=>`<a href="#/md/${d.id}" style="position:relative;display:block;aspect-ratio:${d.produkt==='logo'?'1/1':'4/5'};background:var(--soft) center/cover no-repeat;${d.has_image?`background-image:url(/api/marke-design/${d.id}?v=${d.version})`:''}">${d.state==='laeuft'?'<span style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.25)"><span class="spin"></span></span>':d.state==='fehler'&&!d.has_image?'<b class="err" style="position:absolute;inset:0;display:grid;place-items:center">!</b>':''}</a>`).join('')}</div><p class="hint">Antippen zum Ansehen, Teilen und Speichern.</p>`:''}`);
   const $=i=>document.getElementById(i),re=()=>viewMarke();
@@ -503,9 +511,13 @@ async function viewMarke(){
   app.querySelectorAll('[data-mprod]').forEach(b=>b.onclick=()=>{MK.produkt=b.dataset.mprod;if(MK.produkt!=='logo'&&['rocco','mila'].includes(MK.motiv))MK.motiv='spruch';re()});
   app.querySelectorAll('[data-mmotiv]').forEach(b=>b.onclick=()=>{MK.motiv=b.dataset.mmotiv;re()});
   app.querySelectorAll('[data-mfarbe]').forEach(b=>b.onclick=()=>{MK.farbe=b.dataset.mfarbe;re()});
-  app.querySelectorAll('[data-mspr]').forEach(b=>b.onclick=()=>{MK.spruch=SPR[+b.dataset.mspr];MK.motiv=MK.motiv==='logo'?'spruch':MK.motiv;if(MK.produkt==='logo')MK.produkt='shirt';MPANEL='merch';re()});
+  app.querySelectorAll('[data-mspr]').forEach(b=>b.onclick=()=>{MK.spruch=SPR[+b.dataset.mspr];MK.motiv=MK.motiv==='logo'?'spruch':MK.motiv;MPANEL='merch';re()});
   $('msp')&&($('msp').oninput=e=>{MK.spruch=e.target.value});
   $('mw')&&($('mw').oninput=e=>{MK.wunsch=e.target.value});
+  $('lgw')&&($('lgw').oninput=e=>{LG.wunsch=e.target.value});
+  app.querySelectorAll('[data-lgm]').forEach(b=>b.onclick=()=>{LG.motiv=b.dataset.lgm;re()});
+  app.querySelectorAll('[data-lgi]').forEach(b=>b.onclick=()=>{const [n,w]=LG_IDEEN[+b.dataset.lgi];LG.wunsch=w;if(n==='Maskottchen'&&LG.motiv==='logo')LG.motiv='rocco';re()});
+  $('lggo')&&($('lggo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Wird gestartet …';try{await api('/api/marke-designs','POST',{produkt:'logo',motiv:LG.motiv,wunsch:$('lgw').value.trim()});MPANEL='';await re();scrollTo(0,document.body.scrollHeight)}catch(x){b.disabled=false;b.textContent='✒️ Logo erstellen';fehler(x)}});
   $('mgo')&&($('mgo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Wird gestartet …';try{await api('/api/marke-designs','POST',MK);MPANEL='';await re();scrollTo(0,document.body.scrollHeight)}catch(x){b.disabled=false;b.textContent='Noch einmal';fehler(x)}});
   $('msprgo')&&($('msprgo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Claude denkt sich Sprüche aus …';try{SPR=await api('/api/marke-sprueche','POST');re()}catch(x){b.disabled=false;b.textContent='💬 Noch einmal';fehler(x)}});
   app.querySelectorAll('[data-mchk]').forEach(c=>c.onchange=async()=>{try{await api('/api/marke-check','PUT',{key:c.dataset.mchk,done:c.checked});re()}catch(x){fehler(x)}});
@@ -513,7 +525,7 @@ async function viewMarke(){
 async function viewDesign(id){
   stopPoll();
   const d=(await api('/api/marke-designs')).find(x=>x.id===id);if(!d){location.hash='#/marke';return}
-  const datei=`/api/marke-design/${d.id}?v=${d.version}`,lauf=d.state==='laeuft',name=(M_PRODUKTE.find(([k])=>k===d.produkt)||[,''])[1];
+  const datei=`/api/marke-design/${d.id}?v=${d.version}`,lauf=d.state==='laeuft',name=(M_NAMEN.find(([k])=>k===d.produkt)||[,''])[1];
   shell(`<a class="back" href="#/marke">‹ Zurück</a><h1 style="font-size:28px!important">${esc(name)}</h1>
   ${d.has_image?`<img src="${datei}" alt="" style="display:block;width:100%;max-width:440px;margin:0 auto;border-radius:14px">`:''}
   ${lauf?'<div class="card busy"><span class="spin sm"></span> Entwurf entsteht (ca. 1–2 Minuten) …</div>':''}
