@@ -258,87 +258,110 @@ function duoKarte(k){const D=DUOS[k];return `<h2>${D.titel}</h2><div class="card
 const karte=f=>`<a class="vk" href="#/f/${f.id}" style="text-decoration:none;color:inherit;padding:0;overflow:hidden;gap:0">
   <div style="aspect-ratio:3/2;background:var(--soft) center/cover no-repeat;${f.has_image?`background-image:url(${img(f)})`:''};display:grid;place-items:center">${f.state==='laeuft'?'<span class="spin"></span>':!f.has_image&&f.state==='fehler'?'<b class="err">!</b>':''}</div>
   <div style="padding:10px 12px"><b>${esc(f.profil.name||f.name)}</b><div class="small muted" style="font-size:13px">${esc(f.profil.kurz||(f.state==='laeuft'?'Entsteht gerade …':''))}</div></div></a>`;
-let TB={ids:null,format:'1:1',wunsch:''};
+let TB={ids:null,format:'1:1',wunsch:''},PANEL=null;
 const TB_IDEEN={'1:1':['Profilbild: beide Rücken an Rücken, er mit verschränkten Armen, sie lächelt über die Schulter, schwarz-roter Hintergrund','Profilbild: beide Köpfe nah zusammen, er grinst, sie zwinkert, sauberer dunkler Hintergrund'],'4:5':['Er im Käfig nach dem Sieg, sie springt ihm jubelnd in die Arme','Beide auf der Couch, schauen gebannt einen Kampf, Popcorn, sie hält ihm die Augen zu'],'9:16':['Reel-Cover: beide im Gym, er hebt eine schwere Hantel, sie zeigt mit ernster Miene auf die Kamera','Reel-Cover: beide streiten sich lachend, er mit Proteinshake, sie mit einem Donut']};
-function teamBilder(list,bilder){const fertig=list.filter(f=>f.has_image);if(!fertig.length)return '';
-  if(!TB.ids)TB.ids=fertig.slice(0,2).map(f=>f.id);
-  return `<h2>🖼️ Gemeinsame Bilder</h2><div class="card"><p style="margin:0">Mehrere Figuren in einem Bild – fürs Profilbild, Posts oder Reel-Cover.</p>
-  <label>Wer ist drauf?</label><div class="chips">${fertig.map(f=>`<button type="button" data-tbf="${f.id}" class="${TB.ids.includes(f.id)?'on':''}">${esc(f.profil.name||f.name)}</button>`).join('')}</div>
-  <label>Format</label><div class="chips">${[['1:1','Profilbild (rund)'],['4:5','Post'],['9:16','Reel-Cover / Story']].map(([k,l])=>`<button type="button" data-tbformat="${k}" class="${TB.format===k?'on':''}">${l}</button>`).join('')}</div>
-  <label for="tbw">Szene</label><textarea id="tbw" maxlength="600" placeholder="Was passiert im Bild? Leer = beide nebeneinander vor schwarz-rotem Hintergrund">${esc(TB.wunsch)}</textarea>
-  <div class="chips" style="margin-top:6px">${TB_IDEEN[TB.format].map((x,n)=>`<button type="button" data-tbidee="${n}">${esc(x.length>48?x.slice(0,46)+'…':x)}</button>`).join('')}</div>
-  <div class="acts"><button class="btn" id="tbgo">🖼️ Bild erstellen</button></div><p class="hint">Ca. 1–2 Minuten. Die Figuren-Blätter dienen als Vorlage, damit beide genau gleich aussehen.</p></div>
-  ${bilder.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px">${bilder.map(b=>`<div class="vk" style="padding:0;overflow:hidden;gap:0">
-   ${b.has_image?`<a href="/api/figur-team-bild/${b.id}?v=${b.version}" target="_blank" rel="noopener" style="display:block;aspect-ratio:${b.format.replace(':','/')};background:var(--soft) center/cover url(/api/figur-team-bild/${b.id}?v=${b.version})" aria-label="Bild groß öffnen"></a>`:`<div style="aspect-ratio:${b.format.replace(':','/')};display:grid;place-items:center;background:var(--soft)">${b.state==='laeuft'?'<span class="spin"></span>':'<b class="err">!</b>'}</div>`}
-   <div style="padding:8px 10px">${b.note?`<p class="small err" style="margin:0 0 6px">${esc(b.note)}</p>`:''}<p class="small muted" style="margin:0 0 6px">${esc(b.wunsch||'Standard-Szene')}</p><div class="acts" style="margin:0;gap:6px">${b.has_image?`<button class="btn sm" data-teilen="/api/figur-team-bild/${b.id}?v=${b.version}" data-name="team-bild-${b.id}.jpg">📤 Teilen / Speichern</button>`:''}${b.state!=='laeuft'?`<button class="btn ghost sm" data-tbneu="${b.id}">↻ Neu</button>`:''}<button class="btn warn sm" data-tbdel="${b.id}">Löschen</button></div></div></div>`).join('')}</div><p class="hint">„📤 Teilen / Speichern“ öffnet das Teilen-Menü: „Bild sichern“ legt es in deine Fotos, oder direkt an Instagram, TikTok, WhatsApp schicken.</p>`:''}`}
 let VD={ids:null,art:'vorstellung',thema:'',dauer:20};
 const preis=sek=>(Math.round((sek*0.115+sek*0.004)*20)/20).toFixed(2).replace('.',',');
 const sekVon=z=>Math.max(3,Math.round(z.reduce((n,x)=>n+x.text.split(/\s+/).filter(Boolean).length,0)/2.5));
 const VD_ARTEN=[['vorstellung','👋 Vorstellung'],['mythos','❓ Mythos-Check'],['rekord','🏆 Rekord-Story'],['frei','💬 Freies Thema']];
-function duoVideos(list,videos){const fertig=list.filter(f=>f.has_image);if(!fertig.length)return '';
-  if(!VD.ids)VD.ids=fertig.slice(0,2).map(f=>f.id);
-  const name=i=>{const f=list.find(x=>x.id===i);return f?(f.profil.name||f.name):'?'};
+const fname=(list,i)=>{const f=list.find(x=>x.id===i);return f?(f.profil.name||f.name):'?'};
+const chipsWahl=(list,sel,attr,mitStimme)=>`<div class="chips">${list.map(f=>`<button type="button" ${attr}="${f.id}" class="${sel.includes(f.id)?'on':''}">${esc(f.profil.name||f.name)}${mitStimme&&f.stimme.hat?' 🎙':''}</button>`).join('')}</div>`;
+function panelVideo(list,vor){
   const ohne=VD.ids.map(i=>list.find(f=>f.id===i)).filter(f=>f&&!f.stimme.hat);
-  const vor=videos.filter(v=>v.state==='vorschlag').sort((a,b)=>a.id-b.id),rest=videos.filter(v=>v.state!=='vorschlag');
-  return `<h2>🎬 Duo-Videos</h2><div class="card"><p style="margin:0">Die Figuren sprechen miteinander – Claude schreibt den Dialog, jede Zeile wird lippensynchron gesprochen, alles im schwarz-roten Studio.</p>
-  <label>Wer spricht?</label><div class="chips">${fertig.map(f=>`<button type="button" data-vdf="${f.id}" class="${VD.ids.includes(f.id)?'on':''}">${esc(f.profil.name||f.name)}${f.stimme.hat?' 🎙':''}</button>`).join('')}</div>
-  ${ohne.length?`<div class="note bad">${ohne.map(f=>`<b>${esc(f.profil.name||f.name)}</b> braucht noch eine Stimme – <a href="#/f/${f.id}">jetzt wählen →</a>`).join('<br>')}</div>`:''}
-  <label>Art des Videos</label><div class="chips">${VD_ARTEN.map(([k,l])=>`<button type="button" data-vdart="${k}" class="${VD.art===k?'on':''}">${l}</button>`).join('')}</div>
-  <label for="vdt">Thema / Wunsch ${VD.art==='vorstellung'?'(optional)':''}</label><input id="vdt" maxlength="400" value="${esc(VD.thema)}" placeholder="${VD.art==='mythos'?'z. B. Muss man nach dem Training sofort Protein essen?':VD.art==='rekord'?'z. B. der schwerste Kreuzheber-Rekord':'z. B. kurz und witzig, Mila zieht Rocco auf'}">
-  <label>Länge</label><div class="chips">${[10,15,20,30,45].map(d=>`<button type="button" data-vddauer="${d}" class="${VD.dauer===d?'on':''}">${d} Sek. · ca. ${preis(d)} $</button>`).join('')}</div>
-  <div class="acts"><button class="btn" id="vdgo">✍️ 3 Vorschläge schreiben</button></div><p class="hint">Du bekommst 3 verschiedene Skripte und wählst eins – jede Zeile kannst du noch ändern. Kosten: ca. 0,12 $ pro Sekunde Video (Stimme + Bewegung). Beim allerersten Video kommen einmalig ca. 0,10 $ pro Figur fürs Sprech-Bild dazu. Dauer ca. 10–20 Min.</p></div>
-  ${vor.length?`<h3 class="sec">✍️ Wähle ein Skript</h3>`:''}
-  ${vor.map((v,n)=>`<div class="vk" style="margin-top:12px"><p class="vk-o" style="margin:0"><b>${n+1}. ${esc(v.titel||'Skript')}</b></p><p class="small muted" style="margin:0" data-vkost="${v.id}">ca. ${sekVon(v.zeilen)} Sek. · ca. ${preis(sekVon(v.zeilen))} $</p>
-   ${v.zeilen.map((z,k)=>`<div style="display:flex;gap:6px;align-items:flex-start;margin-top:6px"><select data-vzw="${v.id}:${k}" style="width:auto;padding:6px 8px;font-size:14px">${v.figuren.map(i=>`<option value="${i}" ${i===z.wer?'selected':''}>${esc(name(i))}</option>`).join('')}</select><textarea data-vzt="${v.id}:${k}" style="min-height:64px;font-size:15px">${esc(z.text)}</textarea></div>`).join('')}
-   <p class="small" style="margin:8px 0 0">✍️ ${esc(v.caption)} <span class="muted">${esc(v.hashtags.join(' '))}</span></p>
+  if(vor.length)return `<div class="card"><p style="margin:0"><b>✍️ Wähle ein Skript</b> – jede Zeile kannst du noch ändern.</p></div>
+  ${vor.map((v,n)=>`<div class="vk" style="margin-top:10px"><p class="vk-o" style="margin:0"><b>${n+1}. ${esc(v.titel||'Skript')}</b></p><p class="small muted" style="margin:0" data-vkost="${v.id}">ca. ${sekVon(v.zeilen)} Sek. · ca. ${preis(sekVon(v.zeilen))} $</p>
+   ${v.zeilen.map((z,k)=>`<div style="display:flex;gap:6px;align-items:flex-start;margin-top:6px"><select data-vzw="${v.id}:${k}" style="width:auto;padding:6px 8px;font-size:14px">${v.figuren.map(i=>`<option value="${i}" ${i===z.wer?'selected':''}>${esc(fname(list,i))}</option>`).join('')}</select><textarea data-vzt="${v.id}:${k}" style="min-height:64px;font-size:15px">${esc(z.text)}</textarea></div>`).join('')}
    <div class="acts" style="margin:8px 0 0"><button class="btn sm" data-vstart="${v.id}">🎬 Dieses Video erstellen</button></div></div>`).join('')}
-  ${rest.length?`<h3 class="sec">Eure Videos</h3>${rest.map(v=>`<div class="vk" style="margin-bottom:10px">
-   ${v.has_video?`<video controls playsinline preload="metadata" src="/api/figur-video/${v.id}?v=${v.version}" style="width:100%;max-width:320px;border-radius:10px;background:#000;aspect-ratio:9/16"></video>`:''}
-   ${v.state==='warten'||v.state==='laeuft'?'<div class="busy"><span class="spin sm"></span> Video entsteht – Stimmen, Szenen, Schnitt (ca. 10–20 Minuten). Du kannst die Seite schließen.</div>':''}
-   ${v.note?`<div class="note ${v.state==='fehler'?'bad':''}">${esc(v.note)}</div>`:''}
-   <details><summary class="small">Skript</summary>${v.zeilen.map(z=>`<p class="small" style="margin:4px 0"><b>${esc(name(z.wer))}:</b> ${esc(z.text)}</p>`).join('')}</details>
-   ${v.has_video?`<p class="small" style="margin:6px 0 0">✍️ ${esc(v.caption+' '+v.hashtags.join(' '))}</p>`:''}
-   <div class="acts" style="margin:6px 0 0">${v.has_video?`<button class="btn sm" data-teilen="/api/figur-video/${v.id}?v=${v.version}" data-name="duo-video-${v.id}.mp4" data-text="${esc(v.caption+' '+v.hashtags.join(' '))}">📤 Teilen / Speichern</button><button class="btn ghost sm" data-vcopy="${esc(v.caption+' '+v.hashtags.join(' '))}">Text kopieren</button>`:''}${v.state==='fertig'||v.state==='fehler'?`<button class="btn ghost sm" data-vneu="${v.id}">↻ Neu erstellen</button>`:''}<button class="btn warn sm" data-vdel="${v.id}">Löschen</button></div></div>`).join('')}<p class="hint">„📤 Teilen / Speichern“: „Video sichern“ legt es in deine Fotos, oder direkt an Instagram/TikTok schicken – der Text ist dann schon kopiert, einfach einfügen. In der Bio „KI-Figuren“ stehen lassen.</p>`:''}`}
+  <div class="acts"><button class="btn ghost sm" data-vverwerfen="${vor.map(v=>v.id).join(',')}">Alle verwerfen, neu anfangen</button></div>`;
+  return `<div class="card">
+  <label style="margin-top:0">Wer spricht?</label>${chipsWahl(list,VD.ids,'data-vdf',true)}
+  ${ohne.length?`<div class="note bad">${ohne.map(f=>`<b>${esc(f.profil.name||f.name)}</b> braucht noch eine Stimme – <a href="#/f/${f.id}">jetzt wählen →</a>`).join('<br>')}</div>`:''}
+  <label>Was für ein Video?</label><div class="chips">${VD_ARTEN.map(([k,l])=>`<button type="button" data-vdart="${k}" class="${VD.art===k?'on':''}">${l}</button>`).join('')}</div>
+  <label for="vdt">Thema ${VD.art==='vorstellung'?'(optional)':''}</label><input id="vdt" maxlength="400" value="${esc(VD.thema)}" placeholder="${VD.art==='mythos'?'z. B. Muss man nach dem Training sofort Protein essen?':VD.art==='rekord'?'z. B. der schwerste Kreuzheber-Rekord':'z. B. kurz und witzig, Mila zieht Rocco auf'}">
+  <label>Länge</label><div class="chips">${[10,15,20,30,45].map(d=>`<button type="button" data-vddauer="${d}" class="${VD.dauer===d?'on':''}">${d} Sek. · ${preis(d)} $</button>`).join('')}</div>
+  <div class="acts"><button class="btn" id="vdgo">✍️ 3 Skripte schreiben</button></div><p class="hint">Du wählst danach eins aus. Das Video dauert ca. 10–20 Min.</p></div>`}
+function panelBild(list){return `<div class="card">
+  <label style="margin-top:0">Wer ist drauf?</label>${chipsWahl(list,TB.ids,'data-tbf')}
+  <label>Format</label><div class="chips">${[['1:1','Profilbild'],['4:5','Post'],['9:16','Reel-Cover']].map(([k,l])=>`<button type="button" data-tbformat="${k}" class="${TB.format===k?'on':''}">${l}</button>`).join('')}</div>
+  <label for="tbw">Szene</label><textarea id="tbw" maxlength="600" placeholder="Leer = beide nebeneinander im schwarz-roten Studio">${esc(TB.wunsch)}</textarea>
+  <div class="chips" style="margin-top:6px">${TB_IDEEN[TB.format].map((x,n)=>`<button type="button" data-tbidee="${n}">${esc(x.length>48?x.slice(0,46)+'…':x)}</button>`).join('')}</div>
+  <div class="acts"><button class="btn" id="tbgo">🖼️ Bild erstellen</button></div><p class="hint">Ca. 1–2 Minuten.</p></div>`}
+function panelStimmen(list){return `<div class="card">${list.map(f=>`<a class="kap" href="#/f/${f.id}" style="flex-direction:row;justify-content:space-between;align-items:center"><span><b>${esc(f.profil.name||f.name)}</b><br><span class="small muted">${f.stimme.hat?esc(f.stimme.kurz||'Stimme gewählt'):f.stimme.laeuft?'Stimmen entstehen …':'Noch keine Stimme'}</span></span><span>${f.stimme.hat?'✓':'›'}</span></a>`).join('')}<p class="hint" style="margin-bottom:0">Antippen, um Stimmen anzuhören oder neu zu wählen.</p></div>`}
+const kachel=x=>{const lauf=x.state==='warten'||x.state==='laeuft',href=x.typ==='v'?`#/v/${x.id}`:`#/b/${x.id}`;
+  const bg=x.typ==='b'&&x.has_image?`background-image:url(/api/figur-team-bild/${x.id}?v=${x.version})`:'';
+  return `<a href="${href}" style="position:relative;display:block;aspect-ratio:9/16;background:var(--soft) center/cover no-repeat;${bg};overflow:hidden">
+   ${x.typ==='v'&&x.has_video?`<video muted playsinline preload="metadata" src="/api/figur-video/${x.id}?v=${x.version}#t=0.8" style="width:100%;height:100%;object-fit:cover;pointer-events:none"></video>`:''}
+   <span style="position:absolute;left:6px;top:6px;font-size:13px;background:rgba(0,0,0,.55);color:#fff;border-radius:6px;padding:1px 6px">${x.typ==='v'?'🎬':'🖼️'}</span>
+   ${lauf?'<span style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.25)"><span class="spin"></span></span>':x.state==='fehler'&&!(x.has_video||x.has_image)?'<b class="err" style="position:absolute;inset:0;display:grid;place-items:center">!</b>':''}</a>`};
 async function viewListe(){
   stopPoll();
   const [list,bilder,videos]=await Promise.all([api('/api/figuren'),api('/api/figuren-bilder'),api('/api/figuren-videos')]);
-  shell(`<h1>Fitness-Figuren</h1><p class="muted" style="margin-top:0">Eure Fitness-Personen für Erklärvideos, Mythen-Checks und Rekord-Geschichten – von Kopf bis Fuß gestaltet. Jede bekommt ein Figuren-Blatt, damit sie später überall gleich aussieht.</p>
-  ${list.length?`<h2>Deine Figuren</h2><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px">${list.map(karte).join('')}</div>`:''}
-  ${duoVideos(list,videos)}
-  ${teamBilder(list,bilder)}
+  const fertig=list.filter(f=>f.has_image);
+  if(!VD.ids)VD.ids=fertig.slice(0,2).map(f=>f.id);if(!TB.ids)TB.ids=fertig.slice(0,2).map(f=>f.id);
+  const vor=videos.filter(v=>v.state==='vorschlag').sort((a,b)=>a.id-b.id);
+  if(vor.length&&PANEL===null)PANEL='video';
+  const inhalte=[...videos.filter(v=>v.state!=='vorschlag').map(v=>({...v,typ:'v'})),...bilder.map(b=>({...b,state:b.state,typ:'b'}))].sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||'')||b.id-a.id);
+  const T=[['video','🎬','Video'],['bild','🖼️','Bild'],['stimme','🎙','Stimmen']];
+  shell(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0">Figuren</h1><a class="btn ghost sm" href="#/neu">＋ Neue Figur</a></div>
+  ${list.length?`<div class="strip" style="margin:14px 0">${list.map(f=>`<a href="#/f/${f.id}" style="flex:none;width:140px;text-decoration:none;color:inherit"><div style="aspect-ratio:3/2;border-radius:12px;background:var(--soft) center/cover no-repeat;${f.has_image?`background-image:url(${img(f)})`:''};display:grid;place-items:center">${f.state==='laeuft'?'<span class="spin"></span>':''}</div><b style="display:block;font-size:14.5px;margin-top:4px">${esc(f.profil.name||f.name)}${f.stimme.hat?' 🎙':''}</b></a>`).join('')}</div>`:`<div class="card" style="margin-top:14px"><p style="margin:0">Noch keine Figuren.</p><div class="acts"><a class="btn" href="#/neu">＋ Erste Figur erstellen</a></div></div>`}
+  ${fertig.length?`<div class="tiles">${T.map(([k,i,l])=>`<button class="tile ${PANEL===k?'on':''}" data-panel="${k}"><span>${i}</span>${l}${k==='video'&&vor.length?' ✍️':''}</button>`).join('')}</div>
+  ${PANEL?`<div class="panel">${PANEL==='video'?panelVideo(list,vor):PANEL==='bild'?panelBild(fertig):panelStimmen(fertig)}</div>`:''}`:''}
+  <p class="err" id="err"></p>
+  ${inhalte.length?`<h2>Eure Inhalte</h2><div class="grid3" style="margin:0">${inhalte.map(kachel).join('')}</div><p class="hint">Antippen zum Ansehen, Teilen und Speichern.</p>`:fertig.length?'<p class="hint" style="margin-top:16px">Tippe auf 🎬 Video oder 🖼️ Bild – hier erscheint dann alles, was ihr erstellt.</p>':''}`);
+  const $=i=>document.getElementById(i),re=()=>viewListe();
+  app.querySelectorAll('[data-panel]').forEach(b=>b.onclick=()=>{PANEL=PANEL===b.dataset.panel?'':b.dataset.panel;re()});
+  const vdt=$('vdt');vdt&&(vdt.oninput=()=>{VD.thema=vdt.value});
+  app.querySelectorAll('[data-vdf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.vdf;VD.ids=VD.ids.includes(i)?VD.ids.filter(x=>x!==i):[...VD.ids,i].slice(-3);re()});
+  app.querySelectorAll('[data-vdart]').forEach(b=>b.onclick=()=>{VD.art=b.dataset.vdart;re()});
+  app.querySelectorAll('[data-vddauer]').forEach(b=>b.onclick=()=>{VD.dauer=+b.dataset.vddauer;re()});
+  app.querySelectorAll('[data-vzt]').forEach(t=>t.addEventListener('input',()=>{const id=t.dataset.vzt.split(':')[0],k=app.querySelector(`[data-vkost="${id}"]`);if(k){const z=[];app.querySelectorAll(`[data-vzt^="${id}:"]`).forEach(x=>z.push({text:x.value}));const sek=sekVon(z);k.textContent=`ca. ${sek} Sek. · ca. ${preis(sek)} $`}}));
+  $('vdgo')&&($('vdgo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Claude schreibt 3 Skripte …';try{await api('/api/figuren-videos','POST',{ids:VD.ids,art:VD.art,thema:vdt.value.trim(),dauer:VD.dauer});re()}catch(x){b.disabled=false;b.textContent='✍️ 3 Skripte schreiben';fehler(x)}});
+  const zeilenVon=id=>{const z=[];app.querySelectorAll(`[data-vzt^="${id}:"]`).forEach(t=>{const k=t.dataset.vzt.split(':')[1],w=app.querySelector(`[data-vzw="${id}:${k}"]`);z.push({wer:+w.value,text:t.value.trim()})});return z};
+  app.querySelectorAll('[data-vstart]').forEach(b=>b.onclick=async()=>{const id=b.dataset.vstart;b.disabled=true;b.textContent='Startet …';try{await api(`/api/figuren-videos/${id}`,'PUT',{zeilen:zeilenVon(id)});await api(`/api/figuren-videos/${id}/start`,'POST');PANEL='';re()}catch(x){b.disabled=false;b.textContent='🎬 Dieses Video erstellen';fehler(x)}});
+  app.querySelectorAll('[data-vverwerfen]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{for(const id of b.dataset.vverwerfen.split(','))await api(`/api/figuren-videos/${id}`,'DELETE');re()}catch(x){fehler(x)}});
+  const tbw=$('tbw');tbw&&(tbw.oninput=()=>{TB.wunsch=tbw.value});
+  app.querySelectorAll('[data-tbf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.tbf;TB.ids=TB.ids.includes(i)?TB.ids.filter(x=>x!==i):[...TB.ids,i].slice(-4);re()});
+  app.querySelectorAll('[data-tbformat]').forEach(b=>b.onclick=()=>{TB.format=b.dataset.tbformat;re()});
+  app.querySelectorAll('[data-tbidee]').forEach(b=>b.onclick=()=>{TB.wunsch=TB_IDEEN[TB.format][+b.dataset.tbidee];tbw.value=TB.wunsch});
+  $('tbgo')&&($('tbgo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Wird gestartet …';try{await api('/api/figuren-bilder','POST',{ids:TB.ids,format:TB.format,wunsch:tbw.value.trim()});PANEL='';re()}catch(x){b.disabled=false;b.textContent='🖼️ Bild erstellen';fehler(x)}});
+  if(list.some(f=>f.state==='laeuft'||f.stimme.laeuft)||bilder.some(b=>b.state==='laeuft')||videos.some(v=>v.state==='warten'||v.state==='laeuft'))timer=setTimeout(function nochmal(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){timer=setTimeout(nochmal,5000);return}if(location.hash===''||location.hash==='#/')viewListe()},5000)}
+async function viewInhalt(typ,id){
+  stopPoll();
+  const [list,alle]=await Promise.all([api('/api/figuren'),api(typ==='v'?'/api/figuren-videos':'/api/figuren-bilder')]);
+  const x=alle.find(a=>a.id===id);if(!x){location.hash='#/';return}
+  const lauf=x.state==='warten'||x.state==='laeuft',text=typ==='v'?(x.caption+' '+x.hashtags.join(' ')).trim():'';
+  const datei=typ==='v'?`/api/figur-video/${x.id}?v=${x.version}`:`/api/figur-team-bild/${x.id}?v=${x.version}`,hat=typ==='v'?x.has_video:x.has_image;
+  shell(`<a class="back" href="#/">‹ Zurück</a>
+  ${hat?(typ==='v'?`<video controls playsinline preload="metadata" src="${datei}" style="display:block;width:100%;max-width:360px;margin:0 auto;border-radius:14px;background:#000;aspect-ratio:9/16"></video>`:`<img src="${datei}" alt="" style="display:block;width:100%;max-width:420px;margin:0 auto;border-radius:14px">`):''}
+  ${lauf?`<div class="card busy"><span class="spin sm"></span> ${typ==='v'?'Video entsteht – Stimmen, Szenen, Schnitt (ca. 10–20 Minuten).':'Bild entsteht (ca. 1–2 Minuten).'} Du kannst die Seite schließen.</div>`:''}
+  ${x.note?`<div class="note ${x.state==='fehler'?'bad':''}">${esc(x.note)}</div>`:''}
+  ${hat?`<div class="acts" style="justify-content:center"><button class="btn" data-teilen="${datei}" data-name="${typ==='v'?'duo-video':'team-bild'}-${x.id}.${typ==='v'?'mp4':'jpg'}" ${text?`data-text="${esc(text)}"`:''}>📤 Teilen / Speichern</button></div><p class="hint" style="text-align:center">„${typ==='v'?'Video':'Bild'} sichern“ legt es in deine Fotos – oder direkt an Instagram, TikTok, WhatsApp schicken.${text?' Der Text ist dann schon kopiert.':''}</p>`:''}
+  ${text?`<div class="card"><p style="margin:0">${esc(text)}</p><div class="acts" style="margin:8px 0 0"><button class="btn ghost sm" id="copy">Text kopieren</button></div></div>`:''}
+  ${typ==='v'?`<details class="card"><summary><b>Skript</b></summary>${x.zeilen.map(z=>`<p class="small" style="margin:6px 0"><b>${esc(fname(list,z.wer))}:</b> ${esc(z.text)}</p>`).join('')}</details>`:x.wunsch?`<p class="small muted">${esc(x.wunsch)}</p>`:''}
+  <div class="acts" style="margin-top:20px">${!lauf?`<button class="btn ghost sm" id="neu">↻ Neu erstellen</button>`:''}<button class="btn warn sm" id="del">Löschen</button></div><p class="err" id="err"></p>`);
+  const $=i=>document.getElementById(i);bindTeilen();
+  $('copy')&&($('copy').onclick=async e=>{try{await navigator.clipboard.writeText(text);e.target.textContent='Kopiert ✓'}catch(_){e.target.textContent='Kopieren nicht möglich'}});
+  $('neu')&&($('neu').onclick=async e=>{e.target.disabled=true;try{await api(typ==='v'?`/api/figuren-videos/${id}/start`:`/api/figuren-bilder/${id}/neu`,'POST');viewInhalt(typ,id)}catch(x){e.target.disabled=false;fehler(x)}});
+  $('del').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich löschen?';return}try{await api(typ==='v'?`/api/figuren-videos/${id}`:`/api/figuren-bilder/${id}`,'DELETE');location.hash='#/'}catch(x){fehler(x)}};
+  if(lauf)timer=setTimeout(()=>{if(location.hash===`#/${typ}/${id}`)viewInhalt(typ,id)},6000)}
+async function viewNeu(){
+  stopPoll();
+  shell(`<a class="back" href="#/">‹ Zurück</a><h1>Neue Figur</h1>
   ${duoKarte('mma')}${duoKarte('fitness')}
-  <h2>🎲 Fitness-Ideen</h2><div class="card"><p style="margin:0">Die KI denkt sich 6 Fitness-Personen mit starkem Charakter aus, die man nicht mehr vergisst. Du übernimmst eine in den Baukasten und änderst, was du willst.</p>
-   <input id="iw" placeholder="Wunsch (optional), z. B. Boxerin, Strongman-Opa, Calisthenics-Profi" style="margin-top:10px"><div class="acts"><button class="btn ghost" id="ideen">🎲 6 Ideen holen</button></div></div>
-  ${IDEEN?`<div style="display:grid;gap:10px;margin-top:12px">${IDEEN.map((x,n)=>`<div class="vk"><b>${esc(x.titel)}</b><p class="small" style="margin:0">${esc(x.warum)}</p><p class="small muted" style="margin:0">${esc([x.art,x.stil,x.markenzeichen].filter(Boolean).join(' · '))}</p><div class="acts" style="margin:4px 0 0"><button class="btn sm" data-ide="${n}">In den Baukasten</button><button class="btn ghost sm" data-idgo="${n}">Gleich erstellen</button></div></div>`).join('')}</div>`:''}
-  <h2 id="bk">Eigene Fitness-Person bauen</h2>${bauForm(BAU,'✨ Person erstellen')}
+  <h2>🎲 Ideen</h2><div class="card"><p style="margin:0">Die KI denkt sich 6 Fitness-Personen aus – du übernimmst eine.</p>
+   <input id="iw" placeholder="Wunsch (optional), z. B. Boxerin, Strongman-Opa" style="margin-top:10px"><div class="acts"><button class="btn ghost" id="ideen">🎲 6 Ideen holen</button></div></div>
+  ${IDEEN?`<div style="display:grid;gap:10px;margin-top:12px">${IDEEN.map((x,n)=>`<div class="vk"><b>${esc(x.titel)}</b><p class="small" style="margin:0">${esc(x.warum)}</p><div class="acts" style="margin:4px 0 0"><button class="btn sm" data-ide="${n}">In den Baukasten</button><button class="btn ghost sm" data-idgo="${n}">Gleich erstellen</button></div></div>`).join('')}</div>`:''}
+  <h2 id="bk">Selbst bauen</h2>${bauForm(BAU,'✨ Figur erstellen')}
   <p class="err" id="err"></p>`);
   const neu=async b=>{const f=await api('/api/figuren','POST',b);BAU={};location.hash='#/f/'+f.id};
-  bindBau(neu);bindTeilen();
-  const vdt=document.getElementById('vdt');vdt&&(vdt.oninput=()=>{VD.thema=vdt.value});
-  app.querySelectorAll('[data-vdf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.vdf;VD.ids=VD.ids.includes(i)?VD.ids.filter(x=>x!==i):[...VD.ids,i].slice(-3);viewListe()});
-  app.querySelectorAll('[data-vdart]').forEach(b=>b.onclick=()=>{VD.art=b.dataset.vdart;viewListe()});
-  app.querySelectorAll('[data-vddauer]').forEach(b=>b.onclick=()=>{VD.dauer=+b.dataset.vddauer;viewListe()});
-  app.querySelectorAll('[data-vzt]').forEach(t=>t.addEventListener('input',()=>{const id=t.dataset.vzt.split(':')[0],k=app.querySelector(`[data-vkost="${id}"]`);if(k){const z=[];app.querySelectorAll(`[data-vzt^="${id}:"]`).forEach(x=>z.push({text:x.value}));const sek=sekVon(z);k.textContent=`ca. ${sek} Sek. · ca. ${preis(sek)} $`}}));
-  const vdgo=document.getElementById('vdgo');vdgo&&(vdgo.onclick=async()=>{vdgo.disabled=true;vdgo.textContent='Claude schreibt 3 Skripte …';try{await api('/api/figuren-videos','POST',{ids:VD.ids,art:VD.art,thema:vdt.value.trim(),dauer:VD.dauer});viewListe()}catch(x){vdgo.disabled=false;vdgo.textContent='✍️ 3 Vorschläge schreiben';fehler(x)}});
-  const zeilenVon=id=>{const z=[];app.querySelectorAll(`[data-vzt^="${id}:"]`).forEach(t=>{const k=t.dataset.vzt.split(':')[1],w=app.querySelector(`[data-vzw="${id}:${k}"]`);z.push({wer:+w.value,text:t.value.trim()})});return z};
-  app.querySelectorAll('[data-vstart]').forEach(b=>b.onclick=async()=>{const id=b.dataset.vstart;b.disabled=true;b.textContent='Startet …';try{await api(`/api/figuren-videos/${id}`,'PUT',{zeilen:zeilenVon(id)});await api(`/api/figuren-videos/${id}/start`,'POST');viewListe()}catch(x){b.disabled=false;b.textContent='🎬 Video erstellen';fehler(x)}});
-  app.querySelectorAll('[data-vneu]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api(`/api/figuren-videos/${b.dataset.vneu}/start`,'POST');viewListe()}catch(x){b.disabled=false;fehler(x)}});
-  app.querySelectorAll('[data-vdel]').forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicher?';return}try{await api(`/api/figuren-videos/${b.dataset.vdel}`,'DELETE');viewListe()}catch(x){fehler(x)}});
-  app.querySelectorAll('[data-vcopy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.vcopy);b.textContent='Kopiert ✓'}catch(e){b.textContent='Kopieren nicht möglich'}});
-  const tbw=document.getElementById('tbw');tbw&&(tbw.oninput=()=>{TB.wunsch=tbw.value});
-  app.querySelectorAll('[data-tbf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.tbf;TB.ids=TB.ids.includes(i)?TB.ids.filter(x=>x!==i):[...TB.ids,i].slice(-4);viewListe()});
-  app.querySelectorAll('[data-tbformat]').forEach(b=>b.onclick=()=>{TB.format=b.dataset.tbformat;viewListe()});
-  app.querySelectorAll('[data-tbidee]').forEach(b=>b.onclick=()=>{TB.wunsch=TB_IDEEN[TB.format][+b.dataset.tbidee];tbw.value=TB.wunsch});
-  const tbgo=document.getElementById('tbgo');tbgo&&(tbgo.onclick=async()=>{tbgo.disabled=true;tbgo.textContent='Wird gestartet …';try{await api('/api/figuren-bilder','POST',{ids:TB.ids,format:TB.format,wunsch:tbw.value.trim()});viewListe()}catch(x){tbgo.disabled=false;tbgo.textContent='🖼️ Bild erstellen';fehler(x)}});
-  app.querySelectorAll('[data-tbneu]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api(`/api/figuren-bilder/${b.dataset.tbneu}/neu`,'POST');viewListe()}catch(x){fehler(x)}});
-  app.querySelectorAll('[data-tbdel]').forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicher?';return}try{await api(`/api/figuren-bilder/${b.dataset.tbdel}`,'DELETE');viewListe()}catch(x){fehler(x)}});
-  app.querySelectorAll('[data-duostil]').forEach(b=>b.onclick=()=>{DUOSTIL=b.dataset.duostil;viewListe()});
-  app.querySelectorAll('[data-duo]').forEach(b=>b.onclick=()=>{const [k,w]=b.dataset.duo.split(':');BAU={...DUOS[k][w],stil:DUOSTIL};viewListe().then(()=>document.getElementById('bk').scrollIntoView())});
-  app.querySelectorAll('[data-duogo]').forEach(b=>b.onclick=async()=>{const D=DUOS[b.dataset.duogo],alt=b.textContent;b.disabled=true;b.textContent='Wird gestartet …';try{await api('/api/figuren','POST',{...D.er,stil:DUOSTIL});await api('/api/figuren','POST',{...D.sie,stil:DUOSTIL});viewListe()}catch(x){b.disabled=false;b.textContent=alt;fehler(x)}});
-  document.getElementById('ideen').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Claude denkt sich was aus …';try{IDEEN=await api('/api/figuren-ideen','POST',{wunsch:document.getElementById('iw').value.trim(),modus:'fitness'});viewListe()}catch(x){b.disabled=false;b.textContent='🎲 6 Ideen holen';fehler(x)}};
-  app.querySelectorAll('[data-ide]').forEach(b=>b.onclick=()=>{const x=IDEEN[+b.dataset.ide];BAU=Object.fromEntries(Object.entries(x).filter(([k,v])=>v&&k!=='titel'&&k!=='warum'));viewListe().then(()=>document.getElementById('bk').scrollIntoView())});
-  app.querySelectorAll('[data-idgo]').forEach(b=>b.onclick=async()=>{b.disabled=true;const x=IDEEN[+b.dataset.idgo];try{await neu(Object.fromEntries(Object.entries(x).filter(([k,v])=>v&&k!=='titel'&&k!=='warum')))}catch(e){b.disabled=false;fehler(e)}});
-  if(list.some(f=>f.state==='laeuft')||bilder.some(b=>b.state==='laeuft')||videos.some(v=>v.state==='warten'||v.state==='laeuft'))timer=setTimeout(function nochmal(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){timer=setTimeout(nochmal,5000);return}if(!location.hash.startsWith('#/f/'))viewListe()},5000)}
+  bindBau(neu);
+  app.querySelectorAll('[data-duostil]').forEach(b=>b.onclick=()=>{DUOSTIL=b.dataset.duostil;viewNeu()});
+  app.querySelectorAll('[data-duo]').forEach(b=>b.onclick=()=>{const [k,w]=b.dataset.duo.split(':');BAU={...DUOS[k][w],stil:DUOSTIL};viewNeu().then(()=>document.getElementById('bk').scrollIntoView())});
+  app.querySelectorAll('[data-duogo]').forEach(b=>b.onclick=async()=>{const D=DUOS[b.dataset.duogo],alt=b.textContent;b.disabled=true;b.textContent='Wird gestartet …';try{await api('/api/figuren','POST',{...D.er,stil:DUOSTIL});await api('/api/figuren','POST',{...D.sie,stil:DUOSTIL});location.hash='#/'}catch(x){b.disabled=false;b.textContent=alt;fehler(x)}});
+  document.getElementById('ideen').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Claude denkt sich was aus …';try{IDEEN=await api('/api/figuren-ideen','POST',{wunsch:document.getElementById('iw').value.trim(),modus:'fitness'});viewNeu()}catch(x){b.disabled=false;b.textContent='🎲 6 Ideen holen';fehler(x)}};
+  const ausIdee=x=>Object.fromEntries(Object.entries(x).filter(([k,v])=>v&&k!=='titel'&&k!=='warum'));
+  app.querySelectorAll('[data-ide]').forEach(b=>b.onclick=()=>{BAU=ausIdee(IDEEN[+b.dataset.ide]);viewNeu().then(()=>document.getElementById('bk').scrollIntoView())});
+  app.querySelectorAll('[data-idgo]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await neu(ausIdee(IDEEN[+b.dataset.idgo]))}catch(e){b.disabled=false;fehler(e)}})}
 function stimmeKarte(f){const S=f.stimme||{},K=S.kandidaten||[];
   return `<h2>🎙 Stimme</h2><div class="card">
    ${S.hat?`<p style="margin:0"><b>${esc(S.kurz||'Eigene Stimme')}</b></p><audio controls preload="none" src="/api/figur-stimme/${f.id}?v=${encodeURIComponent(S.at)}" style="width:100%;margin-top:8px"></audio>`:'<p style="margin:0">Noch keine Stimme. Claude schaut sich das Figuren-Blatt an und entwirft 3 passende Stimmen zum Anhören.</p>'}
@@ -350,7 +373,7 @@ function stimmeKarte(f){const S=f.stimme||{},K=S.kandidaten||[];
 async function viewFigur(id,umbau){
   stopPoll();
   const f=await api('/api/figuren/'+id),P=f.profil||{},lauf=f.state==='laeuft';
-  shell(`<a class="back" href="#/">‹ Alle Fitness-Figuren</a><h1 style="margin-bottom:4px">${esc(P.name||f.name)}</h1>${P.kurz?`<p class="muted" style="margin-top:0">${esc(P.kurz)}</p>`:''}
+  shell(`<a class="back" href="#/">‹ Zurück</a><h1 style="margin-bottom:4px">${esc(P.name||f.name)}</h1>${P.kurz?`<p class="muted" style="margin-top:0">${esc(P.kurz)}</p>`:''}
   <div class="card" style="padding:0;overflow:hidden">${f.has_image?`<button id="gross" style="border:0;padding:0;display:block;width:100%;background:none;cursor:zoom-in"><img src="${img(f)}" alt="Figuren-Blatt von ${esc(P.name||f.name)}" style="display:block;width:100%"></button>`:''}
    ${lauf?`<div style="padding:16px" class="busy"><span class="spin sm"></span> ${f.has_image?'Wird angepasst':'Entsteht gerade'} – ca. 1–3 Minuten. Du kannst die Seite schließen.</div>`:''}
    ${f.note?`<div class="note ${f.state==='fehler'?'bad':''}" style="margin:12px">${esc(f.note)}</div>`:''}</div>
@@ -383,7 +406,7 @@ async function viewFigur(id,umbau){
   app.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>act(api(`/api/figuren/${id}/version`,'POST',{nr:+b.dataset.ver})));
   $('del').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich löschen?';return}try{await api('/api/figuren/'+id,'DELETE');location.hash='#/'}catch(x){fehler(x)}};
   if(lauf||(f.stimme&&f.stimme.laeuft))timer=setTimeout(()=>{if(location.hash==='#/f/'+id)viewFigur(id)},4000)}
-async function route(){const m=location.hash.match(/^#\/f\/(\d+)/);try{if(m)await viewFigur(+m[1]);else await viewListe();scrollTo(0,0)}catch(x){shell(`<p class="err">${esc(x.message)}</p><a class="btn ghost" href="#/">Zur Übersicht</a>`)}}
+async function route(){const h=location.hash,m=h.match(/^#\/f\/(\d+)/),c=h.match(/^#\/([vb])\/(\d+)/);try{if(m)await viewFigur(+m[1]);else if(c)await viewInhalt(c[1],+c[2]);else if(h==='#/neu')await viewNeu();else await viewListe();scrollTo(0,0)}catch(x){shell(`<p class="err">${esc(x.message)}</p><a class="btn ghost" href="#/">Zur Übersicht</a>`)}}
 document.getElementById('dclose').onclick=()=>document.getElementById('dlg').close();
 (async()=>{try{me=await api('/api/me')}catch(e){return}addEventListener('hashchange',route);route()})();
 </script>
