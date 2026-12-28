@@ -280,20 +280,25 @@ const sekVon=z=>Math.max(3,Math.round(z.reduce((n,x)=>n+x.text.split(/\s+/).filt
 const VD_ARTEN=[['news','🔥 MMA-News'],['trend','📈 Trend-Format'],['vorstellung','👋 Vorstellung'],['mythos','❓ Mythos-Check'],['rekord','🏆 Rekord-Story'],['frei','💬 Freies Thema']];
 const fname=(list,i)=>{const f=list.find(x=>x.id===i);return f?(f.profil.name||f.name):'?'};
 const chipsWahl=(list,sel,attr,mitStimme)=>`<div class="chips">${list.map(f=>`<button type="button" ${attr}="${f.id}" class="${sel.includes(f.id)?'on':''}">${esc(f.profil.name||f.name)}${mitStimme&&f.stimme.hat?' 🎙':''}</button>`).join('')}</div>`;
-function panelVideo(list,vor){
-  const ohne=VD.ids.map(i=>list.find(f=>f.id===i)).filter(f=>f&&!f.stimme.hat);
-  if(vor.length&&vor[0].figuren.length!==2&&VD.ort!=='einzeln')VD.ort='einzeln';
+function vorschlaege(list,vor,schreibt){
+  const sch=schreibt.find(v=>v.state==='schreibt'),feh=schreibt.find(v=>v.state==='schreibfehler');
+  if(sch)return `<div class="card busy" style="margin-bottom:14px"><span class="spin sm"></span> <span><b>Claude schreibt 3 Skripte</b> zu „${esc(sch.titel)}“ – ca. 1–2 Minuten. Sie erscheinen genau hier. Du kannst die App solange schließen.</span></div>`;
+  let out=feh?`<div class="note bad" style="margin-bottom:14px">Die Skripte zu „${esc(feh.titel)}“ konnten nicht geschrieben werden: ${esc(feh.note)} <button class="btn ghost sm" data-vdel2="${feh.id}" style="margin-left:6px">Ausblenden</button></div>`:'';
+  if(!vor.length)return out;
+  if(vor[0].figuren.length!==2&&VD.ort!=='einzeln')VD.ort='einzeln';
   const optKarte=`<div class="card"><p style="margin:0"><b>✍️ Wähle ein Skript</b> – jede Zeile kannst du noch ändern.</p>
    ${vor[0].figuren.length===2?`<label>Wo?</label><div class="chips">${[['kaefig','🥊 Zusammen im Käfig'],['studio','🎙 Zusammen im Studio'],['einzeln','✂️ Einzeln geschnitten']].map(([k,l])=>`<button type="button" data-vdort="${k}" class="${VD.ort===k?'on':''}">${l}</button>`).join('')}</div>
    ${VD.ort!=='einzeln'?`<label>Qualität</label><div class="chips">${[['top','Top (720p)'],['günstig','Günstig (480p)']].map(([k,l])=>`<button type="button" data-vdq="${k}" class="${VD.qualitaet===k?'on':''}">${l}</button>`).join('')}</div><p class="hint">Beide stehen in einer durchgehenden Einstellung zusammen und reden miteinander – kein Hin- und Herschneiden.</p>`:''}`:''}
    <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="vdut" style="width:auto" ${VD.untertitel?'checked':''}> Untertitel einblenden</label>
    ${vor[0].opts&&vor[0].opts.quellen&&vor[0].opts.quellen.length?`<details><summary>Quellen der Recherche</summary>${vor[0].opts.quellen.map(q=>`<p class="small" style="margin:4px 0"><a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.titel)}</a></p>`).join('')}</details>`:''}</div>`;
-  if(vor.length)return `${optKarte}
+  return out+`<h2 id="vorschl">✍️ Deine 3 neuen Skripte</h2>${optKarte}
   ${vor.map((v,n)=>`<div class="vk" style="margin-top:10px"><p class="vk-o" style="margin:0"><b>${n+1}. ${esc(v.titel||'Skript')}</b></p><p class="small muted" style="margin:0" data-vkost="${v.id}">ca. ${sekVon(v.zeilen)} Sek. · ca. ${preis(sekVon(v.zeilen))} $</p>
    ${v.zeilen.map((z,k)=>`<div style="display:flex;gap:6px;align-items:flex-start;margin-top:6px"><select data-vzw="${v.id}:${k}" style="width:auto;padding:6px 8px;font-size:14px">${v.figuren.map(i=>`<option value="${i}" ${i===z.wer?'selected':''}>${esc(fname(list,i))}</option>`).join('')}</select><textarea data-vzt="${v.id}:${k}" style="min-height:64px;font-size:15px">${esc(z.text)}</textarea></div>`).join('')}
    <div class="acts" style="margin:8px 0 0"><button class="btn sm" data-vstart="${v.id}">🎬 Dieses Video erstellen</button></div></div>`).join('')}
-  <div class="acts"><button class="btn ghost sm" data-vverwerfen="${vor.map(v=>v.id).join(',')}">Alle verwerfen, neu anfangen</button></div>`;
-  return `<div class="card">
+  <div class="acts" style="margin-bottom:18px"><button class="btn ghost sm" data-vverwerfen="${vor.map(v=>v.id).join(',')}">Alle verwerfen</button></div>`}
+function panelVideo(list,vor){
+  const ohne=VD.ids.map(i=>list.find(f=>f.id===i)).filter(f=>f&&!f.stimme.hat);
+  return `${vor.length?'<div class="note" style="margin-bottom:10px">Oben auf der Seite warten noch 3 Skripte auf dich. Neue Skripte ersetzen sie.</div>':''}<div class="card">
   <label style="margin-top:0">Wer spricht?</label>${chipsWahl(list,VD.ids,'data-vdf',true)}
   ${ohne.length?`<div class="note bad">${ohne.map(f=>`<b>${esc(f.profil.name||f.name)}</b> braucht noch eine Stimme – <a href="#/f/${f.id}">jetzt wählen →</a>`).join('<br>')}</div>`:''}
   <label>Was für ein Video?</label><div class="chips">${VD_ARTEN.map(([k,l])=>`<button type="button" data-vdart="${k}" class="${VD.art===k?'on':''}">${l}</button>`).join('')}</div>
@@ -331,12 +336,13 @@ async function viewListe(){
   if(fertig.length>=2&&!window.BGCHECK){window.BGCHECK=1;api('/api/figuren-hintergrund/status').then(s=>{if(!s.has&&!s.laeuft)api('/api/figuren-hintergrund','POST').catch(()=>{})}).catch(()=>{})}
   if(!VD.ids)VD.ids=fertig.slice(0,2).map(f=>f.id);if(!TB.ids)TB.ids=fertig.slice(0,2).map(f=>f.id);
   const vor=videos.filter(v=>v.state==='vorschlag').sort((a,b)=>a.id-b.id);
-  if(vor.length&&PANEL===null)PANEL='video';
-  const inhalte=[...videos.filter(v=>v.state!=='vorschlag').map(v=>({...v,typ:'v'})),...bilder.map(b=>({...b,state:b.state,typ:'b'}))].sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||'')||b.id-a.id);
+  const schreibt=videos.filter(v=>v.state==='schreibt'||v.state==='schreibfehler');
+  const inhalte=[...videos.filter(v=>!['vorschlag','schreibt','schreibfehler'].includes(v.state)).map(v=>({...v,typ:'v'})),...bilder.map(b=>({...b,state:b.state,typ:'b'}))].sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||'')||b.id-a.id);
   const T=[['video','🎬','Video'],['bild','🖼️','Bild'],['stimme','🎙','Stimmen']];
   shell(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0">Figuren</h1><a class="btn ghost sm" href="#/neu">＋ Neue Figur</a></div>
   ${list.length?`<div class="strip" style="margin:14px 0">${list.map(f=>`<a href="#/f/${f.id}" style="flex:none;width:140px;text-decoration:none;color:inherit"><div style="aspect-ratio:3/2;border-radius:12px;background:var(--soft) center/cover no-repeat;${f.has_image?`background-image:url(${img(f)})`:''};display:grid;place-items:center">${f.state==='laeuft'?'<span class="spin"></span>':''}</div><b style="display:block;font-size:14.5px;margin-top:4px">${esc(f.profil.name||f.name)}${f.stimme.hat?' 🎙':''}</b></a>`).join('')}</div>`:`<div class="card" style="margin-top:14px"><p style="margin:0">Noch keine Figuren.</p><div class="acts"><a class="btn" href="#/neu">＋ Erste Figur erstellen</a></div></div>`}
-  ${fertig.length?`<div class="tiles">${T.map(([k,i,l])=>`<button class="tile ${PANEL===k?'on':''}" data-panel="${k}"><span>${i}</span>${l}${k==='video'&&vor.length?' ✍️':''}</button>`).join('')}</div>
+  ${vorschlaege(list,vor,schreibt)}
+  ${fertig.length?`<div class="tiles">${T.map(([k,i,l])=>`<button class="tile ${PANEL===k?'on':''}" data-panel="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
   <button class="tile ${PANEL==='radar'?'on':''}" data-panel="radar" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 10px;margin:0 0 12px"><span style="margin:0">📰</span>MMA-Radar · News &amp; Highlights</button>
   ${PANEL?`<div class="panel">${PANEL==='video'?panelVideo(list,vor):PANEL==='bild'?panelBild(fertig):PANEL==='radar'?panelRadar():panelStimmen(fertig)}</div>`:''}`:''}
   <p class="err" id="err"></p>
@@ -347,23 +353,24 @@ async function viewListe(){
   app.querySelectorAll('[data-vdf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.vdf;VD.ids=VD.ids.includes(i)?VD.ids.filter(x=>x!==i):[...VD.ids,i].slice(-3);re()});
   app.querySelectorAll('[data-vdart]').forEach(b=>b.onclick=()=>{VD.art=b.dataset.vdart;re()});
   $('rgo')&&($('rgo').onclick=async e=>{e.target.disabled=true;try{await api('/api/mma-radar','POST');re()}catch(x){e.target.disabled=false;fehler(x)}});
-  app.querySelectorAll('[data-rvid]').forEach(b=>b.onclick=async()=>{const x=RADAR.themen[+b.dataset.rvid];b.disabled=true;b.textContent='Claude schreibt 3 Skripte …';
-    try{VD.art='news';VD.thema=x.titel;await api('/api/figuren-videos','POST',{ids:VD.ids,art:'news',thema:x.titel,dauer:VD.dauer,radar:x});PANEL='video';await re();scrollTo(0,0)}catch(e){b.disabled=false;b.textContent='🎬 Video daraus';fehler(e)}});
+  app.querySelectorAll('[data-rvid]').forEach(b=>b.onclick=async()=>{const x=RADAR.themen[+b.dataset.rvid];b.disabled=true;b.textContent='Wird gestartet …';
+    try{VD.art='news';VD.thema=x.titel;await api('/api/figuren-videos','POST',{ids:VD.ids,art:'news',thema:x.titel,dauer:VD.dauer,radar:x});PANEL='';await re();scrollTo(0,0)}catch(e){b.disabled=false;b.textContent='🎬 Video daraus';fehler(e)}});
   app.querySelectorAll('[data-vdort]').forEach(b=>b.onclick=()=>{VD.ort=b.dataset.vdort;re()});
   app.querySelectorAll('[data-vdq]').forEach(b=>b.onclick=()=>{VD.qualitaet=b.dataset.vdq;re()});
   $('vdut')&&($('vdut').onchange=e=>{VD.untertitel=e.target.checked});
   app.querySelectorAll('[data-vddauer]').forEach(b=>b.onclick=()=>{VD.dauer=+b.dataset.vddauer;re()});
   app.querySelectorAll('[data-vzt]').forEach(t=>t.addEventListener('input',()=>{const id=t.dataset.vzt.split(':')[0],k=app.querySelector(`[data-vkost="${id}"]`);if(k){const z=[];app.querySelectorAll(`[data-vzt^="${id}:"]`).forEach(x=>z.push({text:x.value}));const sek=sekVon(z);k.textContent=`ca. ${sek} Sek. · ca. ${preis(sek)} $`}}));
-  $('vdgo')&&($('vdgo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent=['news','trend'].includes(VD.art)?'Claude recherchiert und schreibt …':'Claude schreibt 3 Skripte …';try{await api('/api/figuren-videos','POST',{ids:VD.ids,art:VD.art,thema:vdt.value.trim(),dauer:VD.dauer});re()}catch(x){b.disabled=false;b.textContent='✍️ 3 Skripte schreiben';fehler(x)}});
+  $('vdgo')&&($('vdgo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Wird gestartet …';try{await api('/api/figuren-videos','POST',{ids:VD.ids,art:VD.art,thema:vdt.value.trim(),dauer:VD.dauer});PANEL='';await re();scrollTo(0,0)}catch(x){b.disabled=false;b.textContent='✍️ 3 Skripte schreiben';fehler(x)}});
   const zeilenVon=id=>{const z=[];app.querySelectorAll(`[data-vzt^="${id}:"]`).forEach(t=>{const k=t.dataset.vzt.split(':')[1],w=app.querySelector(`[data-vzw="${id}:${k}"]`);z.push({wer:+w.value,text:t.value.trim()})});return z};
   app.querySelectorAll('[data-vstart]').forEach(b=>b.onclick=async()=>{const id=b.dataset.vstart;b.disabled=true;b.textContent='Startet …';try{await api(`/api/figuren-videos/${id}`,'PUT',{zeilen:zeilenVon(id)});await api(`/api/figuren-videos/${id}/start`,'POST',{ort:VD.ort,qualitaet:VD.qualitaet,untertitel:VD.untertitel});PANEL='';re()}catch(x){b.disabled=false;b.textContent='🎬 Dieses Video erstellen';fehler(x)}});
+  app.querySelectorAll('[data-vdel2]').forEach(b=>b.onclick=async()=>{try{await api(`/api/figuren-videos/${b.dataset.vdel2}`,'DELETE');re()}catch(x){fehler(x)}});
   app.querySelectorAll('[data-vverwerfen]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{for(const id of b.dataset.vverwerfen.split(','))await api(`/api/figuren-videos/${id}`,'DELETE');re()}catch(x){fehler(x)}});
   const tbw=$('tbw');tbw&&(tbw.oninput=()=>{TB.wunsch=tbw.value});
   app.querySelectorAll('[data-tbf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.tbf;TB.ids=TB.ids.includes(i)?TB.ids.filter(x=>x!==i):[...TB.ids,i].slice(-4);re()});
   app.querySelectorAll('[data-tbformat]').forEach(b=>b.onclick=()=>{TB.format=b.dataset.tbformat;re()});
   app.querySelectorAll('[data-tbidee]').forEach(b=>b.onclick=()=>{TB.wunsch=TB_IDEEN[TB.format][+b.dataset.tbidee];tbw.value=TB.wunsch});
   $('tbgo')&&($('tbgo').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Wird gestartet …';try{await api('/api/figuren-bilder','POST',{ids:TB.ids,format:TB.format,wunsch:tbw.value.trim()});PANEL='';re()}catch(x){b.disabled=false;b.textContent='🖼️ Bild erstellen';fehler(x)}});
-  if((PANEL==='radar'&&RADAR&&RADAR.laeuft)||list.some(f=>f.state==='laeuft'||f.stimme.laeuft)||bilder.some(b=>b.state==='laeuft')||videos.some(v=>v.state==='warten'||v.state==='laeuft'))timer=setTimeout(function nochmal(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){timer=setTimeout(nochmal,5000);return}if(location.hash===''||location.hash==='#/')viewListe()},5000)}
+  if((PANEL==='radar'&&RADAR&&RADAR.laeuft)||list.some(f=>f.state==='laeuft'||f.stimme.laeuft)||bilder.some(b=>b.state==='laeuft')||videos.some(v=>v.state==='warten'||v.state==='laeuft'||v.state==='schreibt'))timer=setTimeout(function nochmal(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){timer=setTimeout(nochmal,5000);return}if(location.hash===''||location.hash==='#/')viewListe()},5000)}
 async function viewInhalt(typ,id){
   stopPoll();
   const [list,alle]=await Promise.all([api('/api/figuren'),api(typ==='v'?'/api/figuren-videos':'/api/figuren-bilder')]);

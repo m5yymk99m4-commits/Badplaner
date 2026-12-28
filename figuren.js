@@ -630,9 +630,25 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}. No text, no
   });
 
   route('GET', '/api/figuren-videos', (req, res, u) => { needUser(u); return db.prepare('SELECT * FROM figur_videos ORDER BY id DESC LIMIT 60').all().map(vOut); });
+  // Skripte im Hintergrund schreiben: Platzhalter (state 'schreibt') sofort anlegen, die Seite fragt nach
+  db.prepare(`UPDATE figur_videos SET state = 'schreibfehler', note = 'Der Server wurde neu gestartet – bitte noch einmal.' WHERE state = 'schreibt'`).run();
   route('POST', '/api/figuren-videos', async (req, res, u) => {
     needUser(u); needKeys();
-    const b = await readJson(req), ids = arr(b.ids).map(Number).filter(Boolean).slice(0, 3), art = ARTEN[b.art] ? b.art : 'vorstellung', thema = str(b.thema, 400);
+    const b = await readJson(req), ids0 = arr(b.ids).map(Number).filter(Boolean).slice(0, 3);
+    if (!ids0.length) throw new HttpError(400, 'Bitte mindestens eine Figur auswählen.');
+    ids0.forEach(getF);
+    if (db.prepare(`SELECT id FROM figur_videos WHERE state = 'schreibt'`).get()) throw new HttpError(409, 'Claude schreibt gerade schon Skripte – die erscheinen gleich oben auf der Startseite.');
+    db.prepare(`DELETE FROM figur_videos WHERE state = 'schreibfehler'`).run();
+    const art0 = ARTEN[b.art] ? b.art : 'vorstellung', titel0 = str(b.radar && b.radar.titel, 160) || str(b.thema, 160) || ({ news: 'MMA-News', trend: 'Trend-Format', vorstellung: 'Vorstellung', mythos: 'Mythos-Check', rekord: 'Rekord-Story' }[art0] || 'Freies Thema');
+    const ph = db.prepare(`INSERT INTO figur_videos (figur_ids, art, thema, zeilen_json, caption, hashtags, state, version, titel, dauer) VALUES (?, ?, ?, '[]', '', '[]', 'schreibt', ?, ?, ?)`)
+      .run(JSON.stringify(ids0), art0, str(b.thema, 400), Math.floor(Date.now() / 1000), titel0, Number(b.dauer) || 20);
+    const phId = Number(ph.lastInsertRowid);
+    skripteSchreiben(b).then(() => db.prepare('DELETE FROM figur_videos WHERE id = ?').run(phId))
+      .catch(e => { console.warn('Skripte:', e.message); db.prepare(`UPDATE figur_videos SET state = 'schreibfehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 400), phId); });
+    return vOut(getV(phId));
+  });
+  async function skripteSchreiben(b) {
+    const ids = arr(b.ids).map(Number).filter(Boolean).slice(0, 3), art = ARTEN[b.art] ? b.art : 'vorstellung', thema = str(b.thema, 400);
     const dauer = [10, 15, 20, 30, 45].includes(Number(b.dauer)) ? Number(b.dauer) : 30, woerter = Math.round(dauer * 2.5);
     if (!ids.length) throw new HttpError(400, 'Bitte mindestens eine Figur auswählen.');
     const figs = ids.map(getF), namen = figs.map(f => parse(f.profil_json, {}).name || f.name);
@@ -640,8 +656,8 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}. No text, no
     const alt = db.prepare(`SELECT thema, titel, zeilen_json FROM figur_videos ORDER BY id DESC LIMIT 20`).all().map(r => r.titel || r.thema || (parse(r.zeilen_json, [])[0]?.text || '').slice(0, 60)).filter(Boolean);
     let rech = null;
     const radar = b.radar && typeof b.radar === 'object' ? { titel: str(b.radar.titel, 160), kurz: str(b.radar.kurz, 700), datum: str(b.radar.datum, 40), quelle: str(b.radar.quelle, 80), url: str(b.radar.url, 400) } : null;
-    if (art === 'news' || art === 'trend') rech = await mmaRecherche(aiConfig()).catch(e => { throw new HttpError(e.status && e.status < 600 ? e.status : 502, e.message); });
-    const i = await askToolHttp(aiConfig(), `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren des Kampfsport- und Fitness-Kanals „Faust & Glamour“ (Instagram/TikTok: @faustundglamour). Den Kanalnamen nur nennen, wo es natürlich passt (Vorstellung, Abschluss „Folgt Faust & Glamour“), nicht in jedem Skript.
+    if (art === 'news' || art === 'trend') rech = await mmaRecherche(aiConfig());
+    const i = await askTool(aiConfig(), `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren des Kampfsport- und Fitness-Kanals „Faust & Glamour“ (Instagram/TikTok: @faustundglamour). Den Kanalnamen nur nennen, wo es natürlich passt (Vorstellung, Abschluss „Folgt Faust & Glamour“), nicht in jedem Skript.
 SZENE: Beide stehen zusammen im Bild (meist im MMA-Käfig) und unterhalten sich wie ein eingespieltes Paar – ein echtes, flüssiges Gespräch, kein Abwechseln von Monologen: kurze Zeilen (meist 4–15 Wörter), die eine fragt nach, die andere antwortet, man reagiert aufeinander („Ach komm.“, „Echt jetzt?“, Lachen), unterbricht sich auch mal. Oft stellt die Frau die Fragen und er erklärt – drehe das aber gern mal um.
 Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende eine Pointe oder eine Frage an die Zuschauer. Halte die vorgegebene Länge genau ein. Jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt, professionell. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`,
       `Figuren:\n${info}\n${ARTEN[art]}\n${radar ? `\nALLE 3 VARIANTEN DREHEN SICH UM DIESES THEMA (verschiedene Blickwinkel, nur diese Fakten): ${radar.titel} (${radar.datum}) – ${radar.kurz} [Quelle: ${radar.quelle}]\n` : ''}${rech ? `\nRECHERCHE vom ${rech.heute} (nur daraus Fakten nehmen):\n${rech.text}\n\n` : ''}LÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(3, Math.min(14, Math.round(dauer / 3.2)))} Zeilen (±2).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`, DIALOG_TOOL, 3000);
@@ -658,9 +674,9 @@ Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende e
       if (radar && radar.url) db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify({ quellen: [{ titel: radar.quelle || radar.titel, url: radar.url }] }), r.lastInsertRowid);
       else if (rech) db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify({ quellen: (arr(i.quellen).filter(q => /^https?:\/\//.test(q.url || '')).length ? arr(i.quellen) : rech.quellen).slice(0, 6).map(q => ({ titel: s(q.titel || q.url, 160), url: s(q.url, 400) })) }), r.lastInsertRowid);
     }
-    if (!neu.length) throw new HttpError(502, 'Die KI hat keinen Dialog geschrieben. Bitte noch einmal versuchen.');
-    return neu.map(id => vOut(getV(id)));
-  });
+    if (!neu.length) throw new AiError(502, 'Die KI hat keinen Dialog geschrieben. Bitte noch einmal versuchen.');
+    return neu;
+  }
   route('PUT', '/api/figuren-videos/:id', async (req, res, u, p) => {
     needUser(u);
     const v = getV(Number(p.id)), b = await readJson(req), ids = parse(v.figur_ids, []);
