@@ -167,7 +167,7 @@ h3.sec{font-size:16px;margin:18px 0 8px}
 .legal{border-left:3px solid var(--pet);background:var(--petbg);border-radius:0 12px 12px 0;padding:10px 14px;font-size:14px;margin:0 0 16px}
 .seg.s4{grid-template-columns:repeat(4,1fr)}.seg.s4 a{font-size:13px;padding:8px 2px;white-space:nowrap}
 </style>
-<link rel="stylesheet" href="/ui.css?v=20">
+<link rel="stylesheet" href="/ui.css?v=22">
 </head>
 <body>
 <div class="wrap" id="app"><p class="muted">Lädt …</p></div>
@@ -198,7 +198,7 @@ function shell(inner){
   const aktivTab=/^#\/(marke|md\/)/.test(location.hash)?'m':'f';
   const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k===aktivTab?'on':''}">${k==='f'?`<img class="duoav" src="/api/figuren-avatar" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{innerHTML:IC.f}))">`:IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
-  app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html">${IC.logo}<span>Faust &amp; Glamour<small>KI-Studio</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div><div class="splats" aria-hidden="true"><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="s5"></i></div>`}
+  app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html" aria-label="Faust &amp; Glamour – Start"><img class="brandlogo" src="/brand/logo-240.webp" alt="Faust &amp; Glamour"></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div><div class="splats" aria-hidden="true"><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="s5"></i></div>`}
 const img=f=>`/api/figur-bild/${f.id}?v=${f.version}`;
 const stopPoll=()=>{clearTimeout(timer);timer=null};
 // Baukasten: Felder mit Vorschlägen zum Antippen
@@ -346,7 +346,7 @@ async function viewListe(){
   const schreibt=videos.filter(v=>v.state==='schreibt'||v.state==='schreibfehler');
   const inhalte=[...videos.filter(v=>!['vorschlag','schreibt','schreibfehler'].includes(v.state)).map(v=>({...v,typ:'v'})),...bilder.map(b=>({...b,state:b.state,typ:'b'}))].sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||'')||b.id-a.id);
   const T=[['video','🎬','Video'],['bild','🖼️','Bild'],['stimme','🎙','Stimmen']];
-  shell(`<section class="hero"><div class="bg" style="background-image:url(/api/figuren-avatar)"></div><div class="in"><small>KI-Studio · MMA · Fitness</small><h1>Faust <b>&amp;</b> Glamour</h1><div class="row"><p>Er kämpft. Sie glänzt. 🥊✨</p><a class="btn ghost sm" href="#/neu">＋ Neue Figur</a></div></div></section>
+  shell(`<section class="hero"><div class="bg" style="background-image:url(/api/figuren-avatar)"></div><div class="in"><small>KI-Studio · MMA · Fitness</small><h1 class="sr">Faust &amp; Glamour</h1><img class="herologo" src="/brand/logo-600.webp" alt=""><div class="row"><p>Er kämpft. Sie glänzt. 🥊✨</p><a class="btn ghost sm" href="#/neu">＋ Neue Figur</a></div></div></section>
   ${list.length?`<div class="strip" style="margin:0 0 16px;gap:10px">${list.map(f=>`<a href="#/f/${f.id}" class="teamk" style="flex:none;width:150px;aspect-ratio:3/2;text-decoration:none;background:#fff center/cover no-repeat;${f.has_image?`background-image:url(${img(f)})`:''};display:grid;place-items:center">${f.state==='laeuft'?'<span class="spin"></span>':''}<b>${esc((f.profil.name||f.name).split(' ')[0])}${f.stimme.hat?' 🎙':''}</b></a>`).join('')}</div>`:`<div class="card" style="margin-top:14px"><p style="margin:0">Noch keine Figuren.</p><div class="acts"><a class="btn" href="#/neu">＋ Erste Figur erstellen</a></div></div>`}
   ${vorschlaege(list,vor,schreibt)}
   ${fertig.length?`<div class="tiles">${T.map(([k,i,l])=>`<button class="tile ${PANEL===k?'on':''}" data-panel="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
@@ -489,7 +489,7 @@ async function viewMarke(){
   const pMerch=`<div class="card">
    <label style="margin-top:0">Produkt</label><div class="chips">${M_PRODUKTE.map(([k,l])=>`<button type="button" data-mprod="${k}" class="${MK.produkt===k?'on':''}">${l}</button>`).join('')}</div>
    ${istLogo?`<label>Maskottchen</label><div class="chips">${[['logo','Ohne Figur'],['rocco','🥊 Mit Rocco'],['mila','✨ Mit Mila']].map(([k,l])=>`<button type="button" data-mmotiv="${k}" class="${(['rocco','mila'].includes(MK.motiv)?MK.motiv:'logo')===k?'on':''}">${l}</button>`).join('')}</div>`:''}
-   ${istLogo?'':`<label>Motiv</label><div class="chips">${[['spruch','💬 Spruch'],['logo','✒️ F&G-Logo'],['figuren','🥊 Rocco & Mila']].map(([k,l])=>`<button type="button" data-mmotiv="${k}" class="${MK.motiv===k?'on':''}">${l}</button>`).join('')}</div>`}
+   ${istLogo?'':`<label>Motiv</label><div class="chips">${[['spruch','💬 Spruch'],['logo','👑 Euer Logo'],['figuren','🥊 Rocco & Mila']].map(([k,l])=>`<button type="button" data-mmotiv="${k}" class="${MK.motiv===k?'on':''}">${l}</button>`).join('')}</div>`}
    ${!istLogo&&MK.motiv!=='logo'?`<label for="msp">Spruch ${MK.motiv==='figuren'?'(optional)':''}</label><input id="msp" maxlength="60" value="${esc(MK.spruch)}" placeholder="z. B. Er kämpft. Sie glänzt." style="font-weight:700">
    ${SPR&&SPR.length?`<div class="chips" style="margin-top:6px">${SPR.slice(0,8).map((x,n)=>`<button type="button" data-mspr="${n}">${esc(x)}</button>`).join('')}</div>`:''}`:''}
    ${istLogo?'':`<label>Farbe</label><div class="chips">${[['schwarz','⚫ Schwarz'],['weiss','⚪ Weiß'],['rot','🔴 Blutrot']].map(([k,l])=>`<button type="button" data-mfarbe="${k}" class="${MK.farbe===k?'on':''}">${l}</button>`).join('')}</div>`}
@@ -501,7 +501,7 @@ async function viewMarke(){
   const pCheck=`<div class="card"><div style="height:8px;border-radius:4px;background:var(--soft);overflow:hidden"><div style="height:100%;width:${Math.round(fertigN/alle.length*100)}%;background:var(--pet)"></div></div>
    ${M_CHECK.map(([ph,items])=>`<h3 class="sec" style="margin-top:16px">${esc(ph)}</h3>${items.map(([k,l])=>`<label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:8px 0;${check[k]?'color:var(--mute);text-decoration:line-through':''}"><input type="checkbox" data-mchk="${k}" ${check[k]?'checked':''} style="width:22px;height:22px;flex:none;accent-color:var(--pet)"> ${esc(l)}</label>`).join('')}`).join('')}
    <p class="hint">Details zu jedem Punkt stehen im Markenplan.</p></div>`;
-  shell(`<section class="hero" style="min-height:190px"><div class="bg" style="background-image:url(/api/figuren-avatar)"></div><div class="in"><small>Die Marke</small><h1>Faust <b>&amp;</b> Glamour</h1><div class="row"><p>Fan-Artikel · Fightwear · Equipment</p><a class="btn ghost sm" href="${PLAN_URL}" target="_blank" rel="noopener">📄 Markenplan</a></div></div></section>
+  shell(`<section class="hero" style="min-height:190px"><div class="bg" style="background-image:url(/api/figuren-avatar)"></div><div class="in"><small>Die Marke</small><h1 class="sr">Faust &amp; Glamour</h1><img class="herologo" src="/brand/logo-600.webp" alt=""><div class="row"><p>Fan-Artikel · Fightwear · Equipment</p><a class="btn ghost sm" href="${PLAN_URL}" target="_blank" rel="noopener">📄 Markenplan</a></div></div></section>
   <div class="tiles" style="grid-template-columns:repeat(2,1fr)">${T.map(([k,i,l])=>`<button class="tile ${MPANEL===k?'on':''}" data-mpanel="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
   ${MPANEL?`<div class="panel">${MPANEL==='merch'?pMerch:MPANEL==='logo'?pLogo:MPANEL==='sprueche'?pSpr:pCheck}</div>`:''}
   <p class="err" id="err"></p>

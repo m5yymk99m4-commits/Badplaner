@@ -413,12 +413,12 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
   const HOOKFONT = [path.join(__dirname, 'fonts', 'Anton-Regular.ttf'), ...FONTS].find(f => fs.existsSync(f));
   // Fertiges Video mit Knall-Einstieg versehen (bei Fehler bleibt das Video ohne)
   async function mitKnall(outFile, opts, tmp) {
-    if (opts.knall === false) return;
     const ziel = path.join(VDIR, outFile), roh = ziel.replace(/\.mp4$/, '-ohne.mp4');
     fs.renameSync(ziel, roh); tmp.push(roh);
-    if (!(await knallEinstieg(roh, ziel, opts.hook, tmp))) { console.warn('Knall-Einstieg fehlgeschlagen, Video bleibt ohne'); fs.copyFileSync(roh, ziel); }
+    if (!(await knallEinstieg(roh, ziel, opts.knall === false ? '' : opts.hook, tmp, opts.knall !== false))) { console.warn('Knall-Einstieg fehlgeschlagen, Video bleibt ohne'); fs.copyFileSync(roh, ziel); }
   }
-  async function knallEinstieg(inFile, outFile, hook, tmp) {
+  const WM = path.join(__dirname, 'public', 'brand', 'logo-wm.png');
+  async function knallEinstieg(inFile, outFile, hook, tmp, effekte = true) {
     const zeilen = []; let cur = '';
     for (const w of String(hook || '').trim().split(/\s+/).filter(Boolean)) { if ((cur + ' ' + w).trim().length > 17 && cur) { zeilen.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }
     if (cur) zeilen.push(cur);
@@ -426,10 +426,13 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
       const tf = path.join(VDIR, `hook-${Date.now()}-${r}.txt`); fs.writeFileSync(tf, zl); tmp.push(tf);
       return `drawtext=${HOOKFONT ? `fontfile=${HOOKFONT}:` : ''}textfile=${tf}:fontsize=66:fontcolor=white:box=1:boxcolor=0xC3001F@0.96:boxborderw=14:x=(w-tw)/2:y=h*0.47+${r * 100}:enable='between(t,0.05,2.9)':alpha='if(lt(t,0.2),t/0.2,if(gt(t,2.6),(2.9-t)/0.3,1))'`;
     });
-    const v = ['fade=t=in:st=0:d=0.35:color=white', ...txt].join(',');
+    const v = [...(effekte ? ['fade=t=in:st=0:d=0.35:color=white'] : []), ...txt].join(',') || 'null';
+    const mitLogo = fs.existsSync(WM);
     const boom = "aevalsrc='0.95*sin(2*PI*(48+260*exp(-t*16))*t)*exp(-t*4.5)|0.95*sin(2*PI*(48+260*exp(-t*16))*t)*exp(-t*4.5)':s=44100:d=1.1";
     const hit = 'anoisesrc=d=0.18:c=white:a=0.6:r=44100,afade=t=out:st=0:d=0.18,aformat=channel_layouts=stereo';
-    return ffmpeg(['-i', inFile, '-f', 'lavfi', '-i', boom, '-f', 'lavfi', '-i', hit, '-filter_complex', `[0:v]${v}[vo];[0:a]aformat=sample_rates=44100:channel_layouts=stereo[a0];[1:a][2:a]amix=inputs=2:normalize=0,volume=0.6[fx];[a0][fx]amix=inputs=2:normalize=0:duration=first[ao]`, '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', outFile]);
+    const logoF = mitLogo ? `;[3:v]scale=170:-1,format=rgba,colorchannelmixer=aa=0.9[lg];[v1][lg]overlay=W-w-22:26[vo]` : ';[v1]null[vo]';
+    const audio = effekte ? `[0:a]aformat=sample_rates=44100:channel_layouts=stereo[a0];[1:a][2:a]amix=inputs=2:normalize=0,volume=0.6[fx];[a0][fx]amix=inputs=2:normalize=0:duration=first[ao]` : `[0:a]aformat=sample_rates=44100:channel_layouts=stereo[ao]`;
+    return ffmpeg(['-i', inFile, '-f', 'lavfi', '-i', boom, '-f', 'lavfi', '-i', hit, ...(mitLogo ? ['-i', WM] : []), '-filter_complex', `[0:v]${v}[v1]${logoF};${audio}`, '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', outFile]);
   }
 
   const DIALOG_TOOL = { name: 'dialog', description: 'Drei Video-Skripte speichern.', input_schema: { type: 'object', required: ['skripte'], properties: {
@@ -655,11 +658,13 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
     try {
       const figs = db.prepare('SELECT * FROM figuren WHERE file IS NOT NULL ORDER BY id ASC LIMIT 2').all();
       const maskott = d.produkt === 'logo' && ['rocco', 'mila'].includes(d.motiv) ? figs[d.motiv === 'mila' ? 1 : 0] : null;
-      const refs = d.motiv === 'figuren' ? figs.map(f => readFile(f.file)).filter(Boolean) : maskott ? [readFile(maskott.file)].filter(Boolean) : [];
+      const LOGO_REF = path.join(__dirname, 'public', 'brand', 'logo-ref.jpg');
+      const logoRef = d.produkt !== 'logo' && d.motiv === 'logo' && fs.existsSync(LOGO_REF) ? fs.readFileSync(LOGO_REF) : null;
+      const refs = d.motiv === 'figuren' ? figs.map(f => readFile(f.file)).filter(Boolean) : maskott ? [readFile(maskott.file)].filter(Boolean) : logoRef ? [logoRef] : [];
       const maskText = maskott ? ` MASCOT: the character from input image 1 (${parse(maskott.profil_json, {}).name || maskott.name}) as a bold street-art / graffiti mascot – head and shoulders, same face, beard, ears, hair, tattoos and expression style, thick black outlines, flat colours, aggressive but likeable, integrated with the lettering like a sports-team mascot logo.` : '';
       const spruch = d.spruch.replace(/["“”„]/g, '').slice(0, 60);
       const motiv = d.motiv === 'figuren' ? `a bold graphic print of the two cartoon characters from the input images (${figs.map(f => parse(f.profil_json, {}).name || f.name).join(' and ')}), stylised like a fight poster, same faces, tattoos and outfits${spruch ? `, with the words "${spruch}" in big bold condensed letters` : ''}`
-        : d.motiv === 'logo' ? 'the brand logo: a bold monogram "F&G" combined with a clenched fist and a small crown, plus the wordmark "FAUST & GLAMOUR" in a heavy condensed fight-poster typeface'
+        : d.motiv === 'logo' ? (logoRef ? 'EXACTLY the brand logo from input image 1 – the graffiti lettering "FAUST & GLAMOUR" with dripping white letters, black outlines, the crown and the blood-red splatter. Reproduce it faithfully as a printed graphic, same letters, same layout, do not redesign it' : 'the brand logo: a bold monogram "F&G" combined with a clenched fist and a small crown, plus the wordmark "FAUST & GLAMOUR" in a heavy condensed fight-poster typeface')
         : `the words "${spruch || 'FAUST & GLAMOUR'}" in big bold condensed fight-poster letters`;
       const look = 'Brand look: black, white and blood red, a few small blood-splatter accents, raw fight-poster energy, clean and premium – like a modern MMA streetwear brand.';
       const prompt = d.produkt === 'logo'
