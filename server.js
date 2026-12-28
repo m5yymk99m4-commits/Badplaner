@@ -1,4 +1,4 @@
-// KI-Studio – Server (Bildgeschichten und KI-Influencerin)
+// KI-Studio – Server (KI-Influencerin)
 // Läuft mit Node.js 22.13+ ohne zusätzliche Pakete (eingebautes SQLite, HTTP, Krypto).
 'use strict';
 const http = require('node:http');
@@ -15,7 +15,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const COOKIE_SECURE = process.env.COOKIE_SECURE === '1'; // auf 1 setzen, sobald HTTPS läuft
 const TRUST_PROXY = process.env.TRUST_PROXY === '1'; // 1 = hinter Caddy, echte Besucher-IP aus X-Forwarded-For
 const SESSION_DAYS = 30;
-const APP_VERSION = '2026-12-28.1';
+const APP_VERSION = '2026-12-28.2';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new DatabaseSync(path.join(DATA_DIR, 'badplaner.db'));
@@ -234,8 +234,8 @@ route('POST', '/api/settings/test', async (req, res, u) => {
   try { return await ai.test(aiConfig()); } catch (e) { throw new HttpError(e.status || 500, e.message); }
 });
 
-// Bildgeschichten (Instagram-Karussells) – eigener Teil in story.js
-const story = require('./story').register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting });
+// Bildgeschichten sind abgeschaltet – aus story.js wird nur noch die OpenAI-Bildfunktion benutzt
+const story = require('./story').register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting, nurBild: true });
 // KI-Influencerin – eigener Teil in influencer.js, nutzt die Bild-KI aus story.js
 require('./influencer').register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting, image: story.openaiImage });
 

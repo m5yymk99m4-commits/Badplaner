@@ -1655,30 +1655,47 @@ No other text, no watermark, no logos.`;
     fs.createReadStream(f).pipe(res);
   });
 
+  const KLASSIKER = [
+    'Die Gedanken sind frei (Volkslied, um 1800)', 'Am Brunnen vor dem Tore (Wilhelm Müller, 1822)', 'Muss i denn zum Städtele hinaus (Volkslied)',
+    'Kein schöner Land in dieser Zeit (A. W. von Zuccalmaglio, 1840)', 'Der Mond ist aufgegangen (Matthias Claudius, 1779)', 'Ännchen von Tharau (Simon Dach / Herder)',
+    'Heidenröslein – Sah ein Knab ein Röslein stehn (Goethe, 1771)', 'Die Loreley – Ich weiß nicht, was soll es bedeuten (Heinrich Heine, 1824)',
+    'Wenn ich ein Vöglein wär (Volkslied)', 'Hoch auf dem gelben Wagen (Rudolf Baumbach, 1879)', 'An die Freude – Freude, schöner Götterfunken (Schiller, 1785)',
+    'Amazing Grace (John Newton, 1779)', 'Danny Boy (Frederic Weatherly, 1913)', 'Auld Lang Syne (Robert Burns, 1788)', 'Scarborough Fair (traditionelle Ballade, alter Volkstext)',
+    'Stille Nacht, heilige Nacht (Joseph Mohr, 1816)', 'O Tannenbaum (Ernst Anschütz, 1824)',
+  ];
   const SONGS_TOOL = { name: 'songs', description: 'Gesangs-Videos speichern.', input_schema: { type: 'object', required: ['songs'], properties: {
     songs: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', required: ['ort', 'szene_en', 'outfit_en', 'songtext', 'caption', 'hashtags'], properties: {
+      titel: { type: 'string', description: 'Bei „Klassiker neu“: genau ein Titel aus der erlaubten Liste. Bei „Eigener Hit“: ein eigener, neuer Titel.' },
+      hook: { type: 'string', description: 'Text-Hook für die erste Sekunde im Video (Deutsch, max. 8 Wörter, macht neugierig), z. B. „Niemand hat damit gerechnet…“, „POV: Die Bahn hat wieder 20 Min Verspätung“' },
       ort: { type: 'string', description: 'Ort in der Öffentlichkeit auf Deutsch, z. B. „Straßenbahn in Frankfurt“, „U-Bahn-Station“, „Fußgängerzone“, „Supermarkt-Kasse“, „Rolltreppe im Kaufhaus“, „Café“, „Bahnsteig“' },
       szene_en: { type: 'string', description: 'Englisch: der Ort im Detail, mit echten Menschen drumherum (Fahrgäste, Passanten), Tageszeit, Licht; gefilmt von einer Freundin mit dem Handy, vertikal, aus ca. 1–2 Metern, sie ist von der Hüfte aufwärts zu sehen' },
       outfit_en: { type: 'string', description: 'Englisch: was sie trägt – alltagstauglich, stylish, passend zu Ort und Jahreszeit' },
-      songtext: { type: 'string', description: 'EIGENER, neuer deutscher Songtext (kein existierender Song, keine Zeilen aus echten Songs): 4–6 kurze, eingängige, gefühlvolle Zeilen (Refrain), ca. 15–20 Sekunden gesungen, jede Zeile in einer eigenen Zeile, ohne Tags' },
-      caption: { type: 'string', description: 'Bildunterschrift, Deutsch, locker, z. B. „Wenn die Bahn wieder Verspätung hat… 🎤“' },
+      songtext: { type: 'string', description: 'Was sie singt, 4–6 kurze Zeilen (ca. 12–18 Sekunden), jede Zeile in einer eigenen Zeile, ohne Tags. „Eigener Hit“: NEUER, eigener Text (keine Zeilen aus echten Songs), sofort mit dem stärksten, gefühlvollsten Teil – ein Refrain mit einfacher, eingängiger Zeile zum Mitsummen, die zur Situation passt. „Klassiker neu“: der ORIGINALE alte Liedtext (nur der gemeinfreie Originaltext, keine moderne Übersetzung oder Bearbeitung), die bekannteste Strophe bzw. der Refrain.' },
+      caption: { type: 'string', description: 'Bildunterschrift, Deutsch, locker, lädt zum Kommentieren ein (z. B. „Soll ich den ganzen Song aufnehmen? 🎤“)' },
       hashtags: { type: 'array', items: { type: 'string' } } } } } } } };
   route('POST', '/api/personas/:id/songs', async (req, res, u, p) => {
     needUser(u); needKeys(); needFal();
     const ps = getP(Number(p.id)), pr = parse(ps.profil_json, {}), b = await readJson(req), wunsch = str(b.wunsch, 300), l = lebenOf(ps.id), K = l.kapitel;
+    const modus = b.modus === 'klassiker' ? 'klassiker' : 'hit';
     if (!stimmeOf(ps.id).gesang) throw new HttpError(409, 'Zuerst ihre Gesangsstimme wählen.');
     const alt = db.prepare(`SELECT idee_json FROM persona_reels WHERE persona_id = ? AND art = 'gesang' ORDER BY id DESC LIMIT 20`).all(ps.id).map(r => { const x = parse(r.idee_json, {}); return `${x.ort}: ${(x.songtext || '').split('\n')[0]}`; }).filter(Boolean);
     const i = await askToolHttp(aiConfig(), 'Du planst virale „Sie fängt plötzlich in der Öffentlichkeit an zu singen“-Reels für eine erfundene, offen als KI gekennzeichnete Influencerin. Alle Songtexte sind neu und eigen – niemals Texte oder Titel echter Songs, keine Künstlernamen. Speichere mit dem Werkzeug „songs“.',
-      `Heute ist der ${heuteDe()}. Sie: ${pr.name}, ${pr.alter}. Wohnort: ${l.basis?.wohnort || 'Frankfurt am Main'}.${K ? ` Gerade: ${K.titel} (${K.ort}).` : ''}\nIhre Gesangsstimme: ${stimmeOf(ps.id).gesang.kurz}\n${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}${wunsch ? `WUNSCH (hat Vorrang): ${wunsch}\n` : 'Drei verschiedene alltägliche Orte, an denen man nicht mit Gesang rechnet; der Text passt zur Situation (Verspätung, Montagmorgen, Liebeskummer, Fernweh …).\n'}`, SONGS_TOOL, 3000);
+      `Heute ist der ${heuteDe()}. Sie: ${pr.name}, ${pr.alter}. Wohnort: ${l.basis?.wohnort || 'Frankfurt am Main'}.${K ? ` Gerade: ${K.titel} (${K.ort}).` : ''}\nIhre Gesangsstimme: ${stimmeOf(ps.id).gesang.kurz}\n` +
+      'SO GEHT ES VIRAL: Sie fängt in der ERSTEN Sekunde an zu singen (kein Vorspiel), mit dem emotionalsten Teil; Alltagsort, an dem niemand damit rechnet; Situation, die jeder kennt; 12–18 Sekunden; der Hook-Text macht neugierig; die Bildunterschrift lockt Kommentare („Ganzen Song?“, „Welcher Ort als Nächstes?“).\n' +
+      (modus === 'klassiker' ? `MODUS „Klassiker neu“: Wähle NUR Lieder aus dieser Liste gemeinfreier Lieder (Texte frei), drei verschiedene, passend zu Ort und Jahreszeit: ${KLASSIKER.join(' · ')}. Sie singt den Originaltext als moderne, rauchige Soul-/Pop-Neuinterpretation.\n` : 'MODUS „Eigener Hit“: komplett eigene, neue Songs mit Hit-Charakter.\n') + `${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}${wunsch ? `WUNSCH (hat Vorrang): ${wunsch}\n` : 'Drei verschiedene alltägliche Orte, an denen man nicht mit Gesang rechnet; der Text passt zur Situation (Verspätung, Montagmorgen, Liebeskummer, Fernweh …).\n'}`, SONGS_TOOL, 3000);
     const liste = arr(i.songs).slice(0, 3).filter(x => x.songtext && x.ort);
     if (!liste.length) throw new HttpError(502, 'Die KI hat keine Songs geplant. Bitte noch einmal versuchen.');
     db.prepare(`DELETE FROM persona_reels WHERE persona_id = ? AND art = 'gesang' AND state = 'song'`).run(ps.id);
+    let neu = 0;
     const wahl = Date.now(), ins = db.prepare(`INSERT INTO persona_reels (persona_id, post_id, skript, bewegung, state, art, wahl, idee_json) VALUES (?, 0, ?, '', 'song', 'gesang', ?, ?)`);
     for (const x of liste) {
       let tags = arr(x.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
       for (const must of ['#KIgeneriert', '#AIinfluencer', '#singing']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
-      ins.run(ps.id, s(x.songtext, 590), wahl, JSON.stringify({ format: 'Gesang', ort: s(x.ort, 120), beschreibung: `🎤 ${s(x.ort, 120)}`, szene_en: s(x.szene_en, 1200), outfit_en: s(x.outfit_en, 500), songtext: s(x.songtext, 590), caption: s(x.caption, 600), hashtags: tags }));
+      if (modus === 'klassiker' && !KLASSIKER.some(k => k.toLowerCase().includes(String(x.titel || '').toLowerCase().split(/[–(]/)[0].trim()) && String(x.titel || '').trim().length > 3)) { console.warn('Kein Lied aus der Liste, übersprungen:', x.titel); continue; }
+      neu++;
+      ins.run(ps.id, s(x.songtext, 590), wahl, JSON.stringify({ format: 'Gesang', modus, titel: s(x.titel, 120), text_im_video: s(x.hook, 120), ort: s(x.ort, 120), beschreibung: `🎤 ${s(x.titel, 120) ? `„${s(x.titel, 120)}“ · ` : ''}${s(x.ort, 120)}`, szene_en: s(x.szene_en, 1200), outfit_en: s(x.outfit_en, 500), songtext: s(x.songtext, 590), caption: s(x.caption, 600), hashtags: tags }));
     }
+    if (!neu) throw new HttpError(502, 'Die KI hat kein passendes Lied gefunden. Bitte noch einmal versuchen.');
     return out(getP(ps.id));
   });
   route('POST', '/api/persona-reels/:id/song-start', async (req, res, u, p) => {

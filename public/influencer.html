@@ -177,6 +177,7 @@ async function api(path,method='GET',body){
   return d}
 const IC={
   logo:'<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--pet)"/><path d="M16 6.5l2.3 6.2 6.2 2.3-6.2 2.3L16 23.5l-2.3-6.2L7.5 15l6.2-2.3z" fill="#fff"/><path d="M23.5 20.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="#e9c88a"/></svg>',
+  s:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>',
   g:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="13" height="16" rx="2.5"/><path d="M19 6.5v11M21.5 8.5v7"/><path d="M6 14.5l2.5-3 2 2.2 1.5-1.7 2 2.5"/></svg>',
   t:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18.2 14.8c1.7.7 2.8 2.4 3.3 5.2"/></svg>',
   a:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
@@ -184,8 +185,9 @@ const IC={
   k:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c1.2-4 4.3-6 8-6s6.8 2 8 6"/></svg>'};
 let me=null,cur=null,timer=null;
 function shell(inner){
-  const tabs=[['i','/influencer.html','Influencerin'],['g','/geschichten.html','Geschichten'],...(me.role==='admin'?[['t','/#/team','Team'],['a','/#/ki','KI']]:[]),['k','/#/konto','Konto']];
-  const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k==='i'?'on':''}">${IC[k]}<span>${l}</span></a>`).join('');
+  const tabs=[['i','/influencer.html','Influencerin'],['s','/influencer.html#/singen','Singen'],...(me.role==='admin'?[['t','/#/team','Team'],['a','/#/ki','KI']]:[]),['k','/#/konto','Konto']];
+  const aktiv=/\/singen/.test(location.hash)?'s':'i';
+  const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k===aktiv?'on':''}">${IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
   app.innerHTML=`<header class="appbar"><a class="logo" href="/influencer.html">${IC.logo}<span>KI-Studio<small>KI-Influencerin</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav>`}
 const refImg=p=>`/api/persona-ref/${p.id}?v=${p.ref_version}`;
@@ -300,7 +302,7 @@ function reelListe(p,R){const ST={text:'Text prüfen',warten:'Wartet …',laeuft
   return R.map(r=>{const I=r.idee||{};return `<div class="pp" id="r${r.id}">
    ${r.has_video?`<video controls playsinline loop preload="metadata" src="/api/persona-reel-video/${r.id}?v=${encodeURIComponent(r.created_at+r.state)}" style="width:100%;border-radius:12px;background:#000"></video>`:r.state==='laeuft'||r.state==='warten'?`<div class="busy"><span class="spin sm"></span><span>🎬 ${typeof ST[r.state]==='function'?ST[r.state](r):ST[r.state]}</span></div>`:''}
    ${r.art==='bewegt'||r.art==='outfit'?`<div class="small">${I.format?`<span class="tagauto">${esc(I.format)}</span> `:''}${esc(I.beschreibung||'')}</div>${r.has_video&&I.text_im_video?`<p class="small" style="margin:0">✍️ In Instagram als Text: „${esc(I.text_im_video)}“ <button class="btn ghost sm" data-rcopy="${esc(I.text_im_video)}">kopieren</button></p>`:''}${r.has_video&&I.musik?`<p class="small" style="margin:0">🎵 In Instagram Musik wählen: ${esc(I.musik)}</p>`:''}`
-     :(r.art==='gesang'?`<div class="small"><span class="tagauto">🎤 Singen</span> ${esc(I.ort||'')}</div>${r.has_video&&I.caption?`<p class="small" style="margin:0">✍️ ${esc(I.caption)} <button class="btn ghost sm" data-rcopy="${esc(I.caption+' '+(I.hashtags||[]).join(' '))}">Text kopieren</button></p>`:''}`:r.art==='frage'&&I.frage?`<div class="small"><span class="tagauto">❓ Frage-Video</span> „${esc(I.frage)}“</div>${r.has_video&&I.caption?`<p class="small" style="margin:0">✍️ ${esc(I.caption)} <button class="btn ghost sm" data-rcopy="${esc(I.caption+' '+(I.hashtags||[]).join(' '))}">Text kopieren</button></p>`:''}`:'')+(r.state==='text'||r.state==='fehler'||r.state==='fertig'?`<label style="margin:4px 0 0">${r.art==='gesang'?'Songtext':'Was sie sagt'}</label><textarea data-reel="${r.id}" style="min-height:90px">${esc(r.skript)}</textarea>`:`<p class="small" style="margin:0">„${esc(r.skript)}“</p>`)}
+     :(r.art==='gesang'?`<div class="small"><span class="tagauto">🎤 Singen</span> ${I.titel?`„${esc(I.titel)}“ · `:''}${esc(I.ort||'')}</div>${r.has_video&&I.text_im_video?`<p class="small" style="margin:0">✍️ Als Text in die erste Sekunde: „${esc(I.text_im_video)}“ <button class="btn ghost sm" data-rcopy="${esc(I.text_im_video)}">kopieren</button></p>`:''}${r.has_video&&I.caption?`<p class="small" style="margin:0">✍️ ${esc(I.caption)} <button class="btn ghost sm" data-rcopy="${esc(I.caption+' '+(I.hashtags||[]).join(' '))}">Text kopieren</button></p>`:''}`:r.art==='frage'&&I.frage?`<div class="small"><span class="tagauto">❓ Frage-Video</span> „${esc(I.frage)}“</div>${r.has_video&&I.caption?`<p class="small" style="margin:0">✍️ ${esc(I.caption)} <button class="btn ghost sm" data-rcopy="${esc(I.caption+' '+(I.hashtags||[]).join(' '))}">Text kopieren</button></p>`:''}`:'')+(r.state==='text'||r.state==='fehler'||r.state==='fertig'?`<label style="margin:4px 0 0">${r.art==='gesang'?'Songtext':'Was sie sagt'}</label><textarea data-reel="${r.id}" style="min-height:90px">${esc(r.skript)}</textarea>`:`<p class="small" style="margin:0">„${esc(r.skript)}“</p>`)}
    ${r.note?`<div class="note ${r.state==='fehler'?'bad':''}">${esc(r.note)}</div>`:''}
    ${r.state==='laeuft'||r.state==='warten'?'':`<div class="acts" style="margin-top:0">${r.state==='text'?`<button class="btn sm" data-rstart="${r.id}">🎬 Reel erstellen</button>`:''}
     ${r.has_video?`<button class="btn sm" data-rshare="${r.id}">📤 Video teilen / speichern</button>`:''}
@@ -395,16 +397,27 @@ let AKTION='';let zimmerV=Date.now();let REELART='frage';let setV=Date.now();
 function gesangWahl(p,working){const S=p.stimme||{},K=S.gesang_kandidaten||[];
   const kand=K.length?`<p style="margin:8px 0 6px"><b>Hör rein und nimm die beste:</b></p>${K.map((k,i)=>`<div class="vk" style="margin-bottom:8px"><p class="vk-o" style="margin:0 0 6px">🎤 ${esc(k.kurz||('Stimme '+(i+1)))}</p><audio controls preload="none" src="/api/persona-gesang/${p.id}?k=${i}&v=${encodeURIComponent(S.gesang_kandidat_at||'')}" style="width:100%"></audio><div class="acts" style="margin:6px 0 0"><button class="btn sm" data-gswahl="${i}" ${working?'disabled':''}>✓ Diese Gesangsstimme nehmen</button></div></div>`).join('')}`:'';
   return `${kand}<details ${S.gesang||K.length?'':'open'}><summary>${K.length?'Andere Gesangsstimmen erstellen':S.gesang?'Andere Gesangsstimme suchen':'Gesangsstimme aussuchen'}</summary><input id="gsw" placeholder="Wie soll sie singen? (optional) z. B. rauchiger Soul, kraftvoll" style="margin-top:8px"><div class="acts"><button class="btn ${S.gesang?'ghost ':''}sm" id="gsgo" ${working?'disabled':''}>🎤 3 Gesangsstimmen zum Anhören</button></div><p class="hint">Je eine kurze, eigene Song-Probe (ca. 30 Sek.). Die gewählte wird bei jedem Video als Vorlage benutzt, damit sie immer gleich klingt. Ca. 0,20 $ für alle drei.</p></details>`}
+let SINGMODUS='hit';
+function tabSingen(p,working){const S=p.stimme||{};
+  const R=(p.reels||[]).filter(r=>r.art==='gesang'&&r.state!=='song');
+  const lauf=R.filter(r=>r.state==='warten'||r.state==='laeuft'),fertig=R.filter(r=>!(r.state==='warten'||r.state==='laeuft'));
+  return `<h2 style="margin-top:4px">🎤 Singen</h2><p class="muted" style="margin-top:-6px">Sie fängt mitten im Alltag plötzlich an zu singen – mit ihrer eigenen, rauchigen Stimme.</p>
+  <div class="card">${singenSektion(p,working)}</div>
+  ${songIdeen(p)}
+  ${lauf.length?`<h3 class="sec">⏳ Entsteht gerade</h3><div class="strip">${lauf.map(r=>thumbReel(p,r)).join('')}</div>`:''}
+  ${fertig.length?`<h3 class="sec">Ihre Gesangs-Videos</h3><div class="grid3 vt">${fertig.map(r=>thumbReel(p,r)).join('')}</div><p class="hint">Antippen zum Ansehen, Teilen oder Neu-Erstellen.</p>`:''}
+  <details class="small" style="margin-top:14px"><summary>Was ist erlaubt?</summary><p class="hint">Eigene Songs gehören dir. „Klassiker neu“ nimmt nur gemeinfreie Lieder (Volkslieder, alte Klassiker), deren Texte frei sind; die Melodie ist eine neue, moderne Version. Bekannte aktuelle Songs nachzusingen ist nicht erlaubt – für die legst du in Instagram die Original-Musik aus der Musikbibliothek unter ein Trend-Reel.</p></details>`}
 function singenSektion(p,working){const S=p.stimme||{};
   if(!S.gesang)return `<p style="margin:0"><b>🎤 Singen</b> – sie fängt in der Öffentlichkeit plötzlich an zu singen, mit einer Wahnsinnsstimme.</p><p style="margin:8px 0 0"><b>Schritt 1:</b> Such ihre Gesangsstimme aus.</p>${gesangWahl(p,working)}`;
-  return `<p style="margin:0 0 8px"><b>🎤 Singen</b> <span class="muted">– sie singt plötzlich in der Öffentlichkeit</span></p>
-  <input id="swunsch2" maxlength="300" placeholder="Ort oder Idee (optional), z. B. Straßenbahn am Montagmorgen"><div class="acts" style="margin-top:8px"><button class="btn sm" id="songplan" ${working?'disabled':''}>3 Vorschläge holen</button></div>
-  <p class="hint">Du bekommst 3 Orte mit eigenem Songtext und kannst den Text vorher ändern. Ca. 15–20 Sek., ca. 2,50 $ pro Video, Dauer ca. 5–15 Min.</p>
+  return `<div class="seg" style="grid-template-columns:repeat(2,1fr);margin-bottom:10px">${[['hit','✨ Eigener Hit'],['klassiker','📜 Klassiker neu']].map(([k,l])=>`<a href="#" data-singmodus="${k}" class="${SINGMODUS===k?'on':''}">${l}</a>`).join('')}</div>
+  <p class="hint" style="margin-top:0">${SINGMODUS==='hit'?'Neue, eingängige Songs mit Hit-Charakter, passend zur Situation – gehören komplett dir.':'Bekannte alte Lieder (Volkslieder, Klassiker wie „Die Gedanken sind frei“, „Amazing Grace“) als rauchige moderne Version – die Texte sind gemeinfrei.'}</p>
+  <input id="swunsch2" maxlength="300" placeholder="${SINGMODUS==='hit'?'Ort oder Idee (optional), z. B. Straßenbahn am Montagmorgen':'Lied oder Ort (optional), z. B. Die Gedanken sind frei, U-Bahn'}"><div class="acts" style="margin-top:8px"><button class="btn sm" id="songplan" ${working?'disabled':''}>3 Vorschläge holen</button></div>
+  <p class="hint">3 Vorschläge mit Ort, Hook und Text – alles vorher änderbar. Ca. 12–18 Sek., ca. 2–2,50 $ pro Video, Dauer ca. 5–15 Min.</p>
   <details class="small"><summary>🎤 Gesangsstimme: ${esc(S.gesang.kurz||'ihre Stimme')}</summary><audio controls preload="none" src="/api/persona-gesang/${p.id}?v=${encodeURIComponent(S.gesang.at||'')}" style="width:100%;margin-top:8px"></audio>${gesangWahl(p,working)}</details>`}
 function songIdeen(p){const F=(p.reels||[]).filter(r=>r.art==='gesang'&&r.state==='song').sort((a,b)=>a.id-b.id);if(!F.length)return '';
   return `<h3 class="sec">🎤 Wähle einen Song</h3>${F.map(r=>{const I=r.idee||{};return `<div class="vk">
-   <p class="vk-o" style="margin:0 0 6px">📍 <b>${esc(I.ort||'')}</b></p>
-   <label class="small" style="margin:0">Songtext (eigener Text, bearbeitbar)</label><textarea data-songtext="${r.id}" style="min-height:120px">${esc(r.skript||'')}</textarea>
+   <p class="vk-o" style="margin:0 0 4px">${I.titel?`🎵 <b>${esc(I.titel)}</b> · `:''}📍 ${esc(I.ort||'')}</p>${I.text_im_video?`<p class="small" style="margin:0 0 6px">✍️ Hook: „${esc(I.text_im_video)}“</p>`:''}
+   <label class="small" style="margin:0">Songtext (bearbeitbar)</label><textarea data-songtext="${r.id}" style="min-height:120px">${esc(r.skript||'')}</textarea>
    <div class="acts" style="margin:6px 0 0"><button class="btn sm" data-songstart="${r.id}">🎤 Dieses Video erstellen</button></div></div>`}).join('')}`}
 function frageSektion(p,working){const S=p.stimme||{};
   if(!S.hat)return `<p style="margin:0"><b>❓ Frage-Video</b> – sie sitzt im Sessel, hält eine Karte mit einer Follower-Frage, liest sie vor und antwortet mit ihrer Stimme.</p><p style="margin:8px 0 0"><b>Schritt 1:</b> Such ihre Stimme aus.</p>${stimmenWahl(p,working)}`;
@@ -426,8 +439,8 @@ function tabHeute(p,working){
   const panel=AKTION==='bild'?`<div class="card panel"><label for="idee" style="margin-top:0">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><input id="idee" placeholder="z. B. abends beim Essen, Selfie im Spiegel"><div class="acts"><button class="btn" id="mk" ${working?'disabled':''}>3 Vorschläge holen</button></div><p class="hint">Passend zu ihrem Leben und den aktuellen Trends – du wählst einen, dann entsteht das Bild.</p></div>`
    :AKTION==='story'?`<div class="card panel"><label for="swunsch" style="margin-top:0">Wunsch <span class="muted" style="font-weight:500">(optional)</span></label><input id="swunsch" placeholder="z. B. gemütlicher Abend auf der Couch"><div class="acts"><button class="btn" id="splan" ${working?'disabled':''}>Storys für heute planen</button></div><p class="hint">Alltags-Momente des Tages, mit ihr und aus ihrer Sicht. Ca. 5–10 Cent pro Story.</p></div>`
    :AKTION==='reel'?`<div class="card panel">
-    <div class="seg s4" style="margin-bottom:12px">${[['frage','❓ Frage'],['singen','🎤 Singen'],['grwm','👗 GRWM'],['trend','🎬 Trend']].map(([k,l])=>`<a href="#" data-reelart="${k}" class="${REELART===k?'on':''}">${l}</a>`).join('')}</div>
-    ${REELART==='frage'?frageSektion(p,working):REELART==='singen'?singenSektion(p,working):REELART==='grwm'?`<p style="margin:0 0 6px"><b>👗 Get-Ready-Reel</b> <span class="muted">– im Schlafzimmer vom Dessous-Set zum fertigen Outfit</span></p>
+    <div class="seg" style="margin-bottom:12px">${[['frage','❓ Frage'],['grwm','👗 Get-Ready'],['trend','🎬 Trend']].map(([k,l])=>`<a href="#" data-reelart="${k}" class="${REELART===k?'on':''}">${l}</a>`).join('')}</div>
+    ${REELART==='frage'?frageSektion(p,working):REELART==='grwm'?`<p style="margin:0 0 6px"><b>👗 Get-Ready-Reel</b> <span class="muted">– im Schlafzimmer vom Dessous-Set zum fertigen Outfit</span></p>
     <div style="display:flex;gap:10px;align-items:flex-start">${p.has_zimmer?`<button class="th3" id="zimmerpic" style="flex:none;width:64px;background-image:url(/api/persona-zimmer/${p.id}?v=${zimmerV})" aria-label="Ihr Schlafzimmer ansehen"></button>`:''}
      <div style="flex:1;min-width:0"><input id="grwunsch" placeholder="Outfit (optional), z. B. Date-Night: schwarzes Satin-Slipdress"><div class="acts" style="margin-top:8px"><button class="btn sm" id="grplan" ${working?'disabled':''}>1. Outfit-Bild erstellen</button>${p.has_zimmer?'<button class="btn ghost sm" id="zimmerneu">↻ anderes Schlafzimmer</button>':''}</div></div></div>
     <p class="hint">Erst entsteht ein Foto mit dem fertigen Outfit${p.has_zimmer?' in ihrem Schlafzimmer':' (ihr Schlafzimmer wird beim ersten Mal angelegt und bleibt dann immer gleich)'}. Gefällt es dir, tippst du auf „2. Get-Ready-Video“. Video: 15 Sek., ca. 1,90 $, Dauer ca. 10–20 Min.</p>
@@ -439,7 +452,7 @@ function tabHeute(p,working){
    <button class="tile ${AKTION==='story'?'on':''}" data-tile="story"><span>📱</span>Storys</button>
    <button class="tile ${AKTION==='reel'?'on':''}" data-tile="reel" ${p.has_fal?'':'disabled'}><span>🎬</span>Reel</button></div>
   ${panel}
-  ${grOffen(p)}${fragenIdeen(p)}${songIdeen(p)}${vorschlaege(p,working)}${reelIdeen(p)}${storyVorschlaege(p)}
+  ${grOffen(p)}${fragenIdeen(p)}${(p.reels||[]).some(r=>r.state==='song')?`<a class="kap" href="#/i/${p.id}/singen"><b>🎤 Song-Vorschläge warten</b><span>Zum Singen-Bereich →</span></a>`:''}${vorschlaege(p,working)}${reelIdeen(p)}${storyVorschlaege(p)}
   ${inArbeit.length?`<h3 class="sec">⏳ Entsteht gerade</h3><div class="strip">${inArbeit.join('')}</div>`:''}
   ${fertig.length?`<h3 class="sec">Zuletzt fertig <a class="small" style="font-weight:500;float:right" href="#/i/${p.id}/posts">alle ansehen →</a></h3><div class="strip">${fertig.map(f=>f.h).join('')}</div>`:''}`}
 
@@ -515,7 +528,7 @@ function tabEinst(p){const a=p.auto,st=p.autoState||{};
 function render(){
   const p=cur,P=p.profil||{},busy=busyNow();
   const working=p.phase&&p.phase!=='fehler';
-  const tab=TABS.some(t=>t[0]===TAB)?TAB:(p.has_ref?'heute':'profil');
+  const tab=TAB==='singen'?'singen':TABS.some(t=>t[0]===TAB)?TAB:(p.has_ref?'heute':'profil');
   const nV=p.posts.filter(q=>q.state==='vorschlag').length+(p.reels||[]).filter(r=>r.state==='idee'||r.state==='frage'||r.state==='song').length+(p.storys||[]).filter(x=>x.state==='vorschlag').length;
   const nP=p.posts.filter(q=>q.state!=='vorschlag'&&q.has_image&&!(q.plan&&q.plan.frage)).length+(p.reels||[]).filter(r=>r.has_video).length+(p.storys||[]).filter(x=>x.has_image).length;
   shell(`<a class="back" href="#/">‹ Alle Influencerinnen</a>
@@ -525,7 +538,7 @@ function render(){
   ${p.phase==='fehler'?`<div class="card about"><p class="err" style="margin-top:0">${esc(p.phase_note||'Es hat nicht geklappt.')}</p><div class="acts"><button class="btn" id="retry">Noch einmal versuchen</button></div></div>`:''}
   ${p.phase_note&&p.phase!=='fehler'?`<div class="note bad">${esc(p.phase_note)}</div>`:''}
   <p class="err" id="err"></p>
-  ${tab==='heute'?tabHeute(p,working):tab==='posts'?tabPosts(p):tab==='leben'?tabLeben(p,working):tab==='profil'?tabProfil(p,working,busy):tabEinst(p)}
+  ${tab==='singen'?tabSingen(p,working):tab==='heute'?tabHeute(p,working):tab==='posts'?tabPosts(p):tab==='leben'?tabLeben(p,working):tab==='profil'?tabProfil(p,working,busy):tabEinst(p)}
   ${sheet(p)}`);
   document.body.style.overflow=OPEN?'hidden':'';
   bind()}
@@ -576,7 +589,8 @@ function bind(){
   app.querySelectorAll('[data-stwahl]').forEach(b=>b.onclick=()=>{app.querySelectorAll('[data-stwahl]').forEach(x=>x.disabled=true);b.textContent='Wird übernommen …';act(()=>api(`/api/personas/${cur.id}/stimme-waehlen`,'POST',{nr:Number(b.dataset.stwahl)}))});
   $('gsgo')&&($('gsgo').onclick=e=>{e.target.disabled=true;act(()=>api(`/api/personas/${cur.id}/gesangsstimmen`,'POST',{wunsch:$('gsw').value.trim()}))});
   app.querySelectorAll('[data-gswahl]').forEach(b=>b.onclick=()=>act(()=>api(`/api/personas/${cur.id}/gesangsstimme-waehlen`,'POST',{nr:Number(b.dataset.gswahl)})));
-  $('songplan')&&($('songplan').onclick=e=>{e.target.disabled=true;e.target.textContent='Claude schreibt …';const w=$('swunsch2').value.trim();act(async()=>{const r=await api(`/api/personas/${cur.id}/songs`,'POST',{wunsch:w});AKTION='';return r})});
+  $('songplan')&&($('songplan').onclick=e=>{e.target.disabled=true;e.target.textContent='Claude schreibt …';const w=$('swunsch2').value.trim();act(async()=>{const r=await api(`/api/personas/${cur.id}/songs`,'POST',{wunsch:w,modus:SINGMODUS});AKTION='';return r})});
+  app.querySelectorAll('[data-singmodus]').forEach(a=>a.onclick=e=>{e.preventDefault();SINGMODUS=a.dataset.singmodus;render()});
   app.querySelectorAll('[data-songstart]').forEach(b=>b.onclick=()=>{const id=b.dataset.songstart,ta=app.querySelector(`[data-songtext="${id}"]`);b.disabled=true;b.textContent='Startet …';act(()=>api(`/api/persona-reels/${id}/song-start`,'POST',{songtext:ta?ta.value.trim():''}))});
   app.querySelectorAll('[data-reelart]').forEach(a=>a.onclick=e=>{e.preventDefault();REELART=a.dataset.reelart;render()});
   $('fplan')&&($('fplan').onclick=e=>{e.target.disabled=true;e.target.textContent='Claude schreibt …';const f=$('fwunsch').value.trim();act(async()=>{const r=await api(`/api/personas/${cur.id}/fragen`,'POST',{frage:f});AKTION='';return r})});
@@ -651,6 +665,7 @@ function poll(){stopPoll();if(!busyNow())return;timer=setTimeout(async()=>{
 document.getElementById('dclose').onclick=()=>document.getElementById('dlg').close();
 document.getElementById('dlg').onclick=e=>{if(e.target.id==='dlg')e.target.close()};
 async function route(){
+  if(/^#\/singen/.test(location.hash)){try{const l=await api('/api/personas');if(l.length){location.replace(`#/i/${l[0].id}/singen`);return}}catch(e){}location.replace('#/');return}
   const m=location.hash.match(/^#\/i\/(\d+)(?:\/(\w+))?(?:\/(\w+))?/);TAB=m&&m[2]||'';SUB=m&&m[3]||'';OPEN='';
   if(m&&cur&&cur.id===+m[1]){render();scrollTo(0,0);poll();return} // nur Reiter gewechselt: ohne neu laden
   try{if(m)await viewPersona(+m[1]);else{cur=null;await viewList()}}

@@ -164,7 +164,7 @@ const LEKTOR_TOOL = {
     probleme: { type: 'array', items: { type: 'string' }, description: 'Konkrete Probleme mit Bildnummer und Verbesserungsvorschlag' } } },
 };
 
-function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting }) {
+function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DATA_DIR, getSetting, setSetting, nurBild = false }) {
   db.exec(`
 CREATE TABLE IF NOT EXISTS stories (
   id INTEGER PRIMARY KEY,
@@ -455,6 +455,8 @@ No other text anywhere, no names, no page numbers, no watermark, no signature, n
       fixes: { type: 'array', items: { type: 'string' }, description: 'Dieselben Punkte als kurze englische Anweisung an die Bild-KI' } } },
   };
   const imgBlock = buf => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: buf.toString('base64') } });
+  // Geschichten sind abgeschaltet: nur die OpenAI-Bildfunktion wird noch gebraucht (keine Routen, keine Automatik)
+  if (nurBild) return { STYLES, openaiImage };
   async function askCheck(cfg, content) {
     const messages = [{ role: 'user', content }];
     for (let attempt = 0; attempt < 2; attempt++) {
