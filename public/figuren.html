@@ -228,6 +228,19 @@ function bindBau(onGo){
   app.querySelectorAll('[data-bau]').forEach(i=>i.oninput=()=>{BAU=leseBau();app.querySelectorAll(`[data-chip="${i.dataset.bau}"]`).forEach(x=>x.classList.toggle('on',x.dataset.v===i.value))});
   const bl=document.getElementById('bleer');bl&&(bl.onclick=()=>{BAU={};app.querySelectorAll('[data-bau]').forEach(i=>i.value='');app.querySelectorAll('[data-chip]').forEach(x=>x.classList.remove('on'))});
   const go=document.getElementById('bmach');go&&(go.onclick=async()=>{go.disabled=true;go.textContent='Wird gestartet …';try{await onGo(leseBau())}catch(x){go.disabled=false;go.textContent='Noch einmal versuchen';fehler(x)}})}
+async function teilen(btn,url,name,text){
+  const alt=btn.textContent;btn.disabled=true;btn.textContent='Wird geladen …';
+  try{
+    if(text){try{await navigator.clipboard.writeText(text)}catch(e){}}
+    const r=await fetch(url,{credentials:'same-origin'});if(!r.ok)throw new Error('Datei konnte nicht geladen werden');
+    const blob=await r.blob(),file=new File([blob],name,{type:blob.type||(name.endsWith('.mp4')?'video/mp4':'image/jpeg')});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file]});btn.textContent=text?'Geteilt ✓ – Text ist kopiert':'Geteilt ✓'}catch(e){btn.textContent=e.name==='AbortError'?alt:'Teilen ging nicht'}
+    }else{
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);btn.textContent='Gespeichert ✓'}
+  }catch(e){btn.textContent='Fehler: '+e.message}
+  btn.disabled=false;setTimeout(()=>{if(btn.isConnected)btn.textContent=alt},4000)}
+function bindTeilen(){app.querySelectorAll('[data-teilen]').forEach(b=>b.onclick=()=>teilen(b,b.dataset.teilen,b.dataset.name||'datei',b.dataset.text||''))}
 function fehler(x){const e=document.getElementById('err');if(e){e.textContent=x.message;e.scrollIntoView({block:'center'})}}
 
 const DUOS={
@@ -257,7 +270,7 @@ function teamBilder(list,bilder){const fertig=list.filter(f=>f.has_image);if(!fe
   <div class="acts"><button class="btn" id="tbgo">🖼️ Bild erstellen</button></div><p class="hint">Ca. 1–2 Minuten. Die Figuren-Blätter dienen als Vorlage, damit beide genau gleich aussehen.</p></div>
   ${bilder.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px">${bilder.map(b=>`<div class="vk" style="padding:0;overflow:hidden;gap:0">
    ${b.has_image?`<a href="/api/figur-team-bild/${b.id}?v=${b.version}" target="_blank" rel="noopener" style="display:block;aspect-ratio:${b.format.replace(':','/')};background:var(--soft) center/cover url(/api/figur-team-bild/${b.id}?v=${b.version})" aria-label="Bild groß öffnen"></a>`:`<div style="aspect-ratio:${b.format.replace(':','/')};display:grid;place-items:center;background:var(--soft)">${b.state==='laeuft'?'<span class="spin"></span>':'<b class="err">!</b>'}</div>`}
-   <div style="padding:8px 10px">${b.note?`<p class="small err" style="margin:0 0 6px">${esc(b.note)}</p>`:''}<p class="small muted" style="margin:0 0 6px">${esc(b.wunsch||'Standard-Szene')}</p><div class="acts" style="margin:0;gap:6px">${b.state!=='laeuft'?`<button class="btn ghost sm" data-tbneu="${b.id}">↻ Neu</button>`:''}<button class="btn warn sm" data-tbdel="${b.id}">Löschen</button></div></div></div>`).join('')}</div><p class="hint">Antippen öffnet das Bild groß – dort lange drücken zum Speichern.</p>`:''}`}
+   <div style="padding:8px 10px">${b.note?`<p class="small err" style="margin:0 0 6px">${esc(b.note)}</p>`:''}<p class="small muted" style="margin:0 0 6px">${esc(b.wunsch||'Standard-Szene')}</p><div class="acts" style="margin:0;gap:6px">${b.has_image?`<button class="btn sm" data-teilen="/api/figur-team-bild/${b.id}?v=${b.version}" data-name="team-bild-${b.id}.jpg">📤 Teilen / Speichern</button>`:''}${b.state!=='laeuft'?`<button class="btn ghost sm" data-tbneu="${b.id}">↻ Neu</button>`:''}<button class="btn warn sm" data-tbdel="${b.id}">Löschen</button></div></div></div>`).join('')}</div><p class="hint">„📤 Teilen / Speichern“ öffnet das Teilen-Menü: „Bild sichern“ legt es in deine Fotos, oder direkt an Instagram, TikTok, WhatsApp schicken.</p>`:''}`}
 let VD={ids:null,art:'vorstellung',thema:'',dauer:20};
 const preis=sek=>(Math.round((sek*0.115+sek*0.004)*20)/20).toFixed(2).replace('.',',');
 const sekVon=z=>Math.max(3,Math.round(z.reduce((n,x)=>n+x.text.split(/\s+/).filter(Boolean).length,0)/2.5));
@@ -285,7 +298,7 @@ function duoVideos(list,videos){const fertig=list.filter(f=>f.has_image);if(!fer
    ${v.note?`<div class="note ${v.state==='fehler'?'bad':''}">${esc(v.note)}</div>`:''}
    <details><summary class="small">Skript</summary>${v.zeilen.map(z=>`<p class="small" style="margin:4px 0"><b>${esc(name(z.wer))}:</b> ${esc(z.text)}</p>`).join('')}</details>
    ${v.has_video?`<p class="small" style="margin:6px 0 0">✍️ ${esc(v.caption+' '+v.hashtags.join(' '))}</p>`:''}
-   <div class="acts" style="margin:6px 0 0">${v.has_video?`<a class="btn sm" href="/api/figur-video/${v.id}?v=${v.version}" download="duo-video-${v.id}.mp4">⬇︎ Speichern</a><button class="btn ghost sm" data-vcopy="${esc(v.caption+' '+v.hashtags.join(' '))}">Text kopieren</button>`:''}${v.state==='fertig'||v.state==='fehler'?`<button class="btn ghost sm" data-vneu="${v.id}">↻ Neu erstellen</button>`:''}<button class="btn warn sm" data-vdel="${v.id}">Löschen</button></div></div>`).join('')}<p class="hint">Beim Posten auf Instagram „KI-Info“ einschalten, bei TikTok „KI-generiert“.</p>`:''}`}
+   <div class="acts" style="margin:6px 0 0">${v.has_video?`<button class="btn sm" data-teilen="/api/figur-video/${v.id}?v=${v.version}" data-name="duo-video-${v.id}.mp4" data-text="${esc(v.caption+' '+v.hashtags.join(' '))}">📤 Teilen / Speichern</button><button class="btn ghost sm" data-vcopy="${esc(v.caption+' '+v.hashtags.join(' '))}">Text kopieren</button>`:''}${v.state==='fertig'||v.state==='fehler'?`<button class="btn ghost sm" data-vneu="${v.id}">↻ Neu erstellen</button>`:''}<button class="btn warn sm" data-vdel="${v.id}">Löschen</button></div></div>`).join('')}<p class="hint">„📤 Teilen / Speichern“: „Video sichern“ legt es in deine Fotos, oder direkt an Instagram/TikTok schicken – der Text ist dann schon kopiert, einfach einfügen. Bei TikTok „KI-generiert“ einschalten.</p>`:''}`}
 async function viewListe(){
   stopPoll();
   const [list,bilder,videos]=await Promise.all([api('/api/figuren'),api('/api/figuren-bilder'),api('/api/figuren-videos')]);
@@ -300,7 +313,7 @@ async function viewListe(){
   <h2 id="bk">Eigene Fitness-Person bauen</h2>${bauForm(BAU,'✨ Person erstellen')}
   <p class="err" id="err"></p>`);
   const neu=async b=>{const f=await api('/api/figuren','POST',b);BAU={};location.hash='#/f/'+f.id};
-  bindBau(neu);
+  bindBau(neu);bindTeilen();
   const vdt=document.getElementById('vdt');vdt&&(vdt.oninput=()=>{VD.thema=vdt.value});
   app.querySelectorAll('[data-vdf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.vdf;VD.ids=VD.ids.includes(i)?VD.ids.filter(x=>x!==i):[...VD.ids,i].slice(-3);viewListe()});
   app.querySelectorAll('[data-vdart]').forEach(b=>b.onclick=()=>{VD.art=b.dataset.vdart;viewListe()});
@@ -341,6 +354,7 @@ async function viewFigur(id,umbau){
   <div class="card" style="padding:0;overflow:hidden">${f.has_image?`<button id="gross" style="border:0;padding:0;display:block;width:100%;background:none;cursor:zoom-in"><img src="${img(f)}" alt="Figuren-Blatt von ${esc(P.name||f.name)}" style="display:block;width:100%"></button>`:''}
    ${lauf?`<div style="padding:16px" class="busy"><span class="spin sm"></span> ${f.has_image?'Wird angepasst':'Entsteht gerade'} – ca. 1–3 Minuten. Du kannst die Seite schließen.</div>`:''}
    ${f.note?`<div class="note ${f.state==='fehler'?'bad':''}" style="margin:12px">${esc(f.note)}</div>`:''}</div>
+  ${f.has_image?`<div class="acts"><button class="btn ghost sm" data-teilen="${img(f)}" data-name="${esc((P.name||f.name).replace(/[^\wäöüÄÖÜß-]+/g,'-'))}-figurenblatt.jpg">📤 Figuren-Blatt teilen / speichern</button></div>`:''}
   ${P.persoenlichkeit||P.catchphrase?`<div class="card" style="margin-top:12px">${P.persoenlichkeit?`<p style="margin:0">${esc(P.persoenlichkeit)}</p>`:''}${P.catchphrase?`<p style="margin:8px 0 0"><b>Spruch:</b> „${esc(P.catchphrase)}“</p>`:''}</div>`:''}
   ${f.has_image&&!lauf?`<h2>✏️ Anpassen</h2><div class="card"><input id="aw" maxlength="500" placeholder="Was soll anders sein? z. B. mehr Tattoos am linken Arm, Bart kürzer, Shirt in Schwarz"><div class="acts"><button class="btn" id="ago">Ändern</button><button class="btn ghost" id="nblatt">↻ Neues Blatt</button><button class="btn ghost" id="umbau">Im Baukasten ändern</button></div><p class="hint">„Ändern“ ändert nur das, was du schreibst – der Rest bleibt gleich.</p></div>`:''}
   ${f.state==='fehler'&&!lauf?`<div class="acts"><button class="btn" id="nochmal">Noch einmal versuchen</button></div>`:''}
@@ -355,6 +369,7 @@ async function viewFigur(id,umbau){
   ${f.verlauf.length?`<h3 class="sec">Frühere Versionen</h3><div class="strip">${f.verlauf.map((v,n)=>`<button class="th3" data-ver="${n}" title="${esc(v.notiz)}" style="width:120px;aspect-ratio:3/2;background-image:url(/api/figur-bild/${f.id}?h=${n}&v=${f.version})" aria-label="Version zurückholen"></button>`).join('')}</div><p class="hint">Antippen, um eine frühere Version zurückzuholen.</p>`:''}
   <div class="acts" style="margin-top:24px"><button class="btn warn sm" id="del">Figur löschen</button></div><p class="err" id="err"></p>`);
   const $=i=>document.getElementById(i),act=async p=>{try{await p;viewFigur(id)}catch(x){fehler(x)}};
+  bindTeilen();
   $('gross')&&($('gross').onclick=()=>{$('dimg').src=img(f);$('dlg').showModal()});
   $('ago')&&($('ago').onclick=e=>{const w=$('aw').value.trim();if(!w){$('aw').focus();return}e.target.disabled=true;act(api(`/api/figuren/${id}/anpassen`,'POST',{wunsch:w}))});
   $('stgo')&&($('stgo').onclick=e=>{e.target.disabled=true;act(api(`/api/figuren/${id}/stimmen`,'POST',{wunsch:$('stw').value.trim()}))});
