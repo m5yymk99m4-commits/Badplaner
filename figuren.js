@@ -413,12 +413,18 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
 1) Die NEUESTEN Themen der deutschsprachigen MMA-Szene der letzten 2–3 Wochen: Oktagon MMA (letzte Events mit Ergebnissen, nächste Events mit Datum/Ort und Hauptkämpfen, Titelkämpfe), deutsche, österreichische und Schweizer Kämpfer in UFC/PFL/Oktagon, große Schlagzeilen. Nur belegte Fakten mit Datum.
 2) Welche Reel-/TikTok-Formate gerade im Kampfsport- und Fitness-Bereich viral gehen (vor allem Paar-/Duo-Formate, Fragen-Formate, Reaktionen).
 Schreib eine kompakte Liste auf Deutsch, jeweils mit Datum und Quelle. Keine Gerüchte.`;
+  const heuteDe = () => new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
   async function mmaRecherche(cfg) {
     const alt = kvGet('recherche');
     if (alt && Date.now() - new Date(alt.at + 'Z').getTime() < 20 * 3600 * 1000) return JSON.parse(alt.v);
-    const heute = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
-    const messages = [{ role: 'user', content: RECHERCHE(heute) }];
-    const tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 8, user_location: { type: 'approximate', country: 'DE', timezone: 'Europe/Berlin' } }];
+    const heute = heuteDe();
+    const r = { heute, ...(await webSuche(cfg, RECHERCHE(heute), 8)) };
+    kvSet('recherche', JSON.stringify(r));
+    return r;
+  }
+  async function webSuche(cfg, prompt, maxUses) {
+    const messages = [{ role: 'user', content: prompt }];
+    const tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: maxUses, user_location: { type: 'approximate', country: 'DE', timezone: 'Europe/Berlin' } }];
     let content = [];
     for (let round = 0; round < 6; round++) {
       const data = await ai.request(cfg, { max_tokens: 6000, tools, messages }, 300000, 'Die MMA-Recherche hat zu lange gedauert. Bitte noch einmal versuchen.');
@@ -431,10 +437,41 @@ Schreib eine kompakte Liste auf Deutsch, jeweils mit Datum und Quelle. Keine Ger
     const seen = new Map();
     texts.forEach(c => (c.citations || []).forEach(x => { if (x.url && !seen.has(x.url)) seen.set(x.url, { url: x.url, titel: x.title || x.url }); }));
     if (!seen.size) content.filter(c => c.type === 'web_search_tool_result' && Array.isArray(c.content)).forEach(c => c.content.forEach(x => { if (x.url && !seen.has(x.url)) seen.set(x.url, { url: x.url, titel: x.title || x.url }); }));
-    const r = { heute, text: text.slice(0, 14000), quellen: [...seen.values()].slice(0, 12) };
-    kvSet('recherche', JSON.stringify(r));
-    return r;
+    return { text: text.slice(0, 16000), quellen: [...seen.values()].slice(0, 20) };
   }
+
+  // ---------- MMA-Radar: die neuesten News, Highlights und Geschichten aus dem Netz ----------
+  const RADAR = heute => `Heute ist ${heute}. Durchsuche das Netz gründlich nach den NEUESTEN Themen aus der MMA- und Kampfsport-Welt (vor allem der letzten 7–14 Tage), für einen deutschen Kampfsport-Kanal:
+- Oktagon MMA: letzte Events mit Ergebnissen und Highlights (Knockouts, Submissions, Überraschungen), nächste Events mit Datum, Ort und Hauptkämpfen
+- deutsche, österreichische und Schweizer Kämpfer in UFC, PFL, Oktagon, Bellator, GMC, NFC
+- UFC: große Kämpfe, Titel, Ergebnisse, anstehende Events
+- Geschichten: Comebacks, Rekorde, kuriose Momente, Kämpfer-Storys, virale Clips, Training/Ernährung von Kämpfern
+Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert ist, das Datum und die Quelle (Webseite). Nur belegte Fakten, keine Gerüchte, keine Spekulationen über Verletzungen oder Privatleben.`;
+  const RADAR_TOOL = { name: 'radar', description: 'Die gefundenen Themen strukturiert speichern.', input_schema: { type: 'object', required: ['themen'], properties: {
+    themen: { type: 'array', minItems: 4, maxItems: 16, description: 'Neueste zuerst', items: { type: 'object', required: ['titel', 'kurz', 'art'], properties: {
+      titel: { type: 'string', description: 'Kurze Schlagzeile auf Deutsch' },
+      kurz: { type: 'string', description: '2–3 Sätze mit den Fakten aus der Recherche (Wer, Was, Wann, Ergebnis)' },
+      datum: { type: 'string', description: 'z. B. 13. Dez. 2026' },
+      art: { type: 'string', enum: ['news', 'highlight', 'ergebnis', 'termin', 'geschichte'] },
+      quelle: { type: 'string', description: 'Name der Webseite' },
+      url: { type: 'string' },
+      video_idee: { type: 'string', description: 'Ein Satz: wie Rocco und Mila daraus ein Reel machen könnten' } } } } } } };
+  let radarLaeuft = false, radarFehler = '';
+  async function radarSuchen() {
+    if (radarLaeuft) return; radarLaeuft = true; radarFehler = '';
+    try {
+      const cfg = aiConfig(), heute = heuteDe(), r = await webSuche(cfg, RADAR(heute), 14);
+      const t = await askTool(cfg, 'Fasse die Recherche strukturiert zusammen. Übernimm NUR, was in der Recherche steht – nichts erfinden. Nimm zu jedem Punkt die passende Quelle (URL) aus der Liste. Speichere mit „radar“.',
+        `Recherche vom ${heute}:\n${r.text}\n\nQuellen:\n${r.quellen.map(q => `${q.titel}: ${q.url}`).join('\n')}`, RADAR_TOOL, 6000);
+      const themen = arr(t.themen).map(x => ({ titel: s(x.titel, 160), kurz: s(x.kurz, 700), datum: s(x.datum, 40), art: ['news', 'highlight', 'ergebnis', 'termin', 'geschichte'].includes(x.art) ? x.art : 'news', quelle: s(x.quelle, 80), url: /^https?:\/\//.test(x.url || '') ? s(x.url, 400) : '', video_idee: s(x.video_idee, 300) })).filter(x => x.titel && x.kurz);
+      if (!themen.length) throw new AiError(502, 'Die Suche hat keine Themen geliefert.');
+      kvSet('radar', JSON.stringify({ heute, themen }));
+      kvSet('recherche', JSON.stringify({ heute, text: r.text, quellen: r.quellen }));
+    } catch (e) { radarFehler = String(e.message || 'Fehler').slice(0, 300); console.warn('MMA-Radar:', e.message); }
+    radarLaeuft = false;
+  }
+  route('GET', '/api/mma-radar', (req, res, u) => { needUser(u); const k = kvGet('radar'); return { ...(k ? JSON.parse(k.v) : { themen: [] }), at: k ? k.at + 'Z' : null, laeuft: radarLaeuft, fehler: radarFehler }; });
+  route('POST', '/api/mma-radar', async (req, res, u) => { needUser(u); needKeys(); radarSuchen(); return { laeuft: true }; });
   const vOut = v => { const { figur_ids, zeilen_json, hashtags, file, opts_json, ...rest } = v; return { ...rest, opts: parse(opts_json, {}), figuren: parse(figur_ids, []), zeilen: parse(zeilen_json, []), hashtags: parse(hashtags, []), has_video: !!file }; };
   const getV = id => { const v = db.prepare('SELECT * FROM figur_videos WHERE id = ?').get(id); if (!v) throw new HttpError(404, 'Video nicht gefunden'); return v; };
   const videoBusy = new Set();
@@ -570,11 +607,12 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}. No text, no
     const info = figs.map(f => { const pr = parse(f.profil_json, {}); return `${pr.name || f.name}: ${pr.kurz || ''} Persönlichkeit: ${pr.persoenlichkeit || ''} Spruch: „${pr.catchphrase || ''}“`; }).join('\n');
     const alt = db.prepare(`SELECT thema, titel, zeilen_json FROM figur_videos ORDER BY id DESC LIMIT 20`).all().map(r => r.titel || r.thema || (parse(r.zeilen_json, [])[0]?.text || '').slice(0, 60)).filter(Boolean);
     let rech = null;
+    const radar = b.radar && typeof b.radar === 'object' ? { titel: str(b.radar.titel, 160), kurz: str(b.radar.kurz, 700), datum: str(b.radar.datum, 40), quelle: str(b.radar.quelle, 80), url: str(b.radar.url, 400) } : null;
     if (art === 'news' || art === 'trend') rech = await mmaRecherche(aiConfig()).catch(e => { throw new HttpError(e.status && e.status < 600 ? e.status : 502, e.message); });
     const i = await askToolHttp(aiConfig(), `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren des Kampfsport- und Fitness-Kanals „Faust & Glamour“ (Instagram/TikTok: @faustundglamour). Den Kanalnamen nur nennen, wo es natürlich passt (Vorstellung, Abschluss „Folgt Faust & Glamour“), nicht in jedem Skript.
 SZENE: Beide stehen zusammen im Bild (meist im MMA-Käfig) und unterhalten sich wie ein eingespieltes Paar – ein echtes, flüssiges Gespräch, kein Abwechseln von Monologen: kurze Zeilen (meist 4–15 Wörter), die eine fragt nach, die andere antwortet, man reagiert aufeinander („Ach komm.“, „Echt jetzt?“, Lachen), unterbricht sich auch mal. Oft stellt die Frau die Fragen und er erklärt – drehe das aber gern mal um.
 Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende eine Pointe oder eine Frage an die Zuschauer. Halte die vorgegebene Länge genau ein. Jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt, professionell. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`,
-      `Figuren:\n${info}\n${ARTEN[art]}\n${rech ? `\nRECHERCHE vom ${rech.heute} (nur daraus Fakten nehmen):\n${rech.text}\n\n` : ''}LÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(3, Math.min(14, Math.round(dauer / 3.2)))} Zeilen (±2).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`, DIALOG_TOOL, 3000);
+      `Figuren:\n${info}\n${ARTEN[art]}\n${radar ? `\nALLE 3 VARIANTEN DREHEN SICH UM DIESES THEMA (verschiedene Blickwinkel, nur diese Fakten): ${radar.titel} (${radar.datum}) – ${radar.kurz} [Quelle: ${radar.quelle}]\n` : ''}${rech ? `\nRECHERCHE vom ${rech.heute} (nur daraus Fakten nehmen):\n${rech.text}\n\n` : ''}LÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(3, Math.min(14, Math.round(dauer / 3.2)))} Zeilen (±2).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`, DIALOG_TOOL, 3000);
     const gruppe = Date.now(), neu = [];
     db.prepare(`DELETE FROM figur_videos WHERE state = 'vorschlag'`).run();
     for (const sk of arr(i.skripte).slice(0, 3)) {
@@ -585,7 +623,8 @@ Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende e
       const r = db.prepare(`INSERT INTO figur_videos (figur_ids, art, thema, zeilen_json, caption, hashtags, state, version, gruppe, titel, dauer) VALUES (?, ?, ?, ?, ?, ?, 'vorschlag', ?, ?, ?, ?)`)
         .run(JSON.stringify(ids), art, thema, JSON.stringify(zeilen), s(sk.caption, 600), JSON.stringify(tags), Math.floor(Date.now() / 1000), gruppe, s(sk.titel, 120), dauer);
       neu.push(Number(r.lastInsertRowid));
-      if (rech) db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify({ quellen: (arr(i.quellen).filter(q => /^https?:\/\//.test(q.url || '')).length ? arr(i.quellen) : rech.quellen).slice(0, 6).map(q => ({ titel: s(q.titel || q.url, 160), url: s(q.url, 400) })) }), r.lastInsertRowid);
+      if (radar && radar.url) db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify({ quellen: [{ titel: radar.quelle || radar.titel, url: radar.url }] }), r.lastInsertRowid);
+      else if (rech) db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify({ quellen: (arr(i.quellen).filter(q => /^https?:\/\//.test(q.url || '')).length ? arr(i.quellen) : rech.quellen).slice(0, 6).map(q => ({ titel: s(q.titel || q.url, 160), url: s(q.url, 400) })) }), r.lastInsertRowid);
     }
     if (!neu.length) throw new HttpError(502, 'Die KI hat keinen Dialog geschrieben. Bitte noch einmal versuchen.');
     return neu.map(id => vOut(getV(id)));
