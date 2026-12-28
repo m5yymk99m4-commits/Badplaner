@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ai = require('./ai');
-const { falImage } = require('./fal');
+const { falImage, falVoiceDesign, falSpeech, falTalkingVideo } = require('./fal');
+const { spawn } = require('node:child_process');
 const { AiError } = ai;
 
 const FELDER = ['art', 'stil', 'name', 'thema', 'persoenlichkeit', 'markenzeichen', 'kopf', 'augen', 'haare', 'kopfbedeckung', 'statur', 'tattoos', 'oberteil', 'unterteil', 'schuhe', 'accessoires', 'farben', 'extra'];
@@ -60,6 +61,22 @@ function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DAT
     version INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   db.prepare(`UPDATE figur_bilder SET state = 'fehler', note = 'Unterbrochen (Server-Neustart). Bitte neu erstellen.' WHERE state = 'laeuft'`).run();
+  try { db.exec("ALTER TABLE figuren ADD COLUMN stimme_json TEXT NOT NULL DEFAULT '{}'"); } catch { /* existiert schon */ }
+  try { db.exec('ALTER TABLE figuren ADD COLUMN sprech_file TEXT'); } catch { /* existiert schon */ }
+  db.exec(`CREATE TABLE IF NOT EXISTS figur_videos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    figur_ids TEXT NOT NULL DEFAULT '[]',
+    art TEXT NOT NULL DEFAULT '',
+    thema TEXT NOT NULL DEFAULT '',
+    zeilen_json TEXT NOT NULL DEFAULT '[]',
+    caption TEXT NOT NULL DEFAULT '',
+    hashtags TEXT NOT NULL DEFAULT '[]',
+    file TEXT,
+    state TEXT NOT NULL DEFAULT 'vorschlag',
+    note TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+  db.prepare(`UPDATE figur_videos SET state = 'fehler', note = 'Unterbrochen (Server-Neustart). Bitte neu starten.' WHERE state IN ('warten','laeuft')`).run();
   const DIR = path.join(DATA_DIR, 'figuren');
   fs.mkdirSync(DIR, { recursive: true });
   db.prepare(`UPDATE figuren SET state = 'fehler', note = 'Unterbrochen (Server-Neustart). Bitte noch einmal versuchen.' WHERE state = 'laeuft'`).run();
@@ -73,8 +90,9 @@ function register({ route, db, HttpError, readJson, needUser, str, aiConfig, DAT
   const newName = id => `f${id}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
   const imgBlock = buf => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: buf.toString('base64') } });
   const getF = id => { const f = db.prepare('SELECT * FROM figuren WHERE id = ?').get(id); if (!f) throw new HttpError(404, 'Figur nicht gefunden'); return f; };
-  const out = f => { const { bau_json, profil_json, verlauf_json, file, ...rest } = f; const v = parse(verlauf_json, []);
-    return { ...rest, bau: parse(bau_json, {}), profil: parse(profil_json, {}), has_image: !!file, verlauf: v.map(x => ({ notiz: x.notiz || '', at: x.at })) }; };
+  const out = f => { const { bau_json, profil_json, verlauf_json, file, stimme_json, sprech_file, ...rest } = f; const v = parse(verlauf_json, []), st = parse(stimme_json, {});
+    return { ...rest, bau: parse(bau_json, {}), profil: parse(profil_json, {}), has_image: !!file, has_sprech: !!sprech_file, verlauf: v.map(x => ({ notiz: x.notiz || '', at: x.at })),
+      stimme: { hat: !!st.voiceId, kurz: st.kurz || '', at: st.at || '', laeuft: !!st.laeuft, fehler: st.fehler || '', kandidaten: arr(st.kandidaten).map(k => ({ kurz: k.kurz })), kandidat_at: st.kandidat_at || 0 } }; };
   const needKeys = () => { const c = aiConfig();
     if (!c.key) throw new HttpError(400, 'Es ist noch kein KI-Schlüssel (Anthropic) hinterlegt. Ein Admin kann ihn unter „KI“ eintragen.');
     if (!c.falKey && !c.openaiKey) throw new HttpError(400, 'Für die Bilder fehlt noch ein Schlüssel (fal.ai oder OpenAI). Ein Admin kann ihn unter „KI“ eintragen.'); };
@@ -186,7 +204,7 @@ It is an original design and must not resemble any existing character, mascot or
 ${info.join('\n')}
 Style: ${stil}
 Format: ${FORMATE[b.format] || FORMATE['1:1']}.
-Scene: ${b.wunsch || 'both side by side, confident and friendly, looking into the camera, strong simple background in black and red, dramatic but clean studio lighting'}
+Scene: ${b.wunsch || 'both side by side, confident and friendly, looking into the camera; ' + MARKE}
 Only these characters, no other people. No text, no letters, no logos, no watermark. Not a character sheet – one single picture.`;
       const buf = cfg.falKey ? await falImage(cfg, prompt, refs, 'high', 2, b.format) : await image(cfg, prompt, refs, 'high');
       const file = `t${id}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
@@ -227,6 +245,212 @@ Only these characters, no other people. No text, no letters, no logos, no waterm
     if (!file || !fs.existsSync(file)) throw new HttpError(404, 'Bild nicht gefunden');
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
     fs.createReadStream(file).pipe(res);
+  });
+
+  // ---------- Stimmen, Sprech-Bilder und Duo-Videos ----------
+  const MARKE = 'brand look: a clean studio with a deep black background and a red neon accent light from the side, subtle red rim light – always the same';
+  const VDIR = path.join(DIR, 'videos'); fs.mkdirSync(VDIR, { recursive: true });
+  const stOf = f => parse(f.stimme_json, {});
+  const setSt = (id, st) => db.prepare('UPDATE figuren SET stimme_json = ? WHERE id = ?').run(JSON.stringify(st), id);
+  const HOCHDEUTSCH = 'A native German speaker from Germany speaking natural, accent-free standard German (Hochdeutsch) with natural German pronunciation and intonation. No American or English accent. ';
+  const STIMMEN_TOOL = { name: 'stimmen', description: 'Drei Stimmen beschreiben.', input_schema: { type: 'object', required: ['stimmen'], properties: {
+    stimmen: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', required: ['prompt_en', 'probe_de', 'kurz_de'], properties: {
+      prompt_en: { type: 'string', description: 'Englische Beschreibung der Stimme für eine Stimm-KI: Geschlecht, Alter, Klangfarbe, Tonhöhe, Tempo, Ausstrahlung, Sprechweise – passend zu Figur und Persönlichkeit. Keine echte, bekannte Person nachahmen.' },
+      probe_de: { type: 'string', description: 'Deutscher Probetext, 150–250 Zeichen, so wie die Figur in einem Video sprechen würde' },
+      kurz_de: { type: 'string', description: 'Kurz, wie die Stimme klingt' } } } } } } };
+  async function stimmenMachen(id, wunsch) {
+    const cfg = aiConfig(), f = getF(id), pr = parse(f.profil_json, {});
+    try {
+      const sheet = readFile(f.file);
+      const text = `Figur: ${pr.name || f.name}. ${pr.kurz || ''}\nPersönlichkeit: ${pr.persoenlichkeit || ''}\nAussehen: ${(pr.look_en || '').slice(0, 600)}\n${wunsch ? `Wunsch für die Stimme: ${wunsch}\n` : ''}${sheet ? 'Das Bild oben ist ihr Figuren-Blatt: Schau dir Gesicht, Alter, Statur, Kleidung und Ausstrahlung genau an – die Stimme muss zu 100 % zu diesem Aussehen passen, so dass man beim ersten Hören denkt: genau so klingt die/der.\n' : ''}Natürlich und echt, wie jemand, der locker in eine Handykamera spricht – kein Sprecher, kein Werbespot. Die Stimme hört man in jedem Video, sie muss unverwechselbar und angenehm sein.`;
+      const i = await askTool(cfg, 'Du bist Casting-Direktorin für Stimmen und entwirfst Stimmen für erfundene, als KI gekennzeichnete Figuren eines deutschen Kanals. Keine Stimme darf eine echte, bekannte Person nachahmen. Drei deutlich verschiedene Varianten, jede passt zur Figur, die erste ist dein Favorit. Speichere mit „stimmen“.',
+        sheet ? [imgBlock(sheet), { type: 'text', text }] : text, STIMMEN_TOOL, 3000);
+      const liste = arr(i.stimmen).slice(0, 3);
+      const erg = await Promise.allSettled(liste.map(x => falVoiceDesign(cfg, HOCHDEUTSCH + s(x.prompt_en, 1200), s(x.probe_de, 400))));
+      const st = stOf(getF(id));
+      for (const k of arr(st.kandidaten)) if (k.probe) fs.rm(path.join(VDIR, k.probe), () => {});
+      st.kandidaten = [];
+      erg.forEach((e, k) => {
+        if (e.status !== 'fulfilled') { console.warn('Figur-Stimme', k + 1, e.reason?.message); return; }
+        const file = `f${id}-vk${k}-${Date.now()}.mp3`;
+        if (e.value.preview) fs.writeFileSync(path.join(VDIR, file), e.value.preview);
+        st.kandidaten.push({ voiceId: e.value.voiceId, kurz: s(liste[k].kurz_de, 200), probe_de: s(liste[k].probe_de, 400), probe: e.value.preview ? file : null });
+      });
+      st.laeuft = false; st.fehler = st.kandidaten.length ? '' : String(erg[0]?.reason?.message || 'Keine Stimme erstellt.').slice(0, 300); st.kandidat_at = Date.now();
+      setSt(id, st);
+    } catch (e) { const st = stOf(getF(id)); st.laeuft = false; st.fehler = String(e.message).slice(0, 300); setSt(id, st); }
+  }
+  async function sprechBild(cfg, f, neu = false) {
+    const alt = !neu && readFile(f.sprech_file);
+    if (alt) return alt;
+    const sheet = readFile(f.file), pr = parse(f.profil_json, {});
+    if (!sheet) throw new AiError(409, `${pr.name || f.name} hat noch kein Figuren-Blatt.`);
+    const prompt = `Input image 1 is the character sheet of ${pr.name || f.name}. Create ONE single vertical image (9:16) of exactly this character – identical face, hair, body, tattoos, clothes, accessories and colours.
+Framing: medium shot from the hips up, centred, facing the camera, relaxed friendly expression, mouth closed, ready to talk; hands visible at the sides or slightly in front.
+Background: ${MARKE}.
+Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a character sheet – one single picture. No text, no letters, no logos, no watermark.`;
+    const buf = cfg.falKey ? await falImage(cfg, prompt, [sheet], 'high', 2, '9:16') : await image(cfg, prompt, [sheet], 'high');
+    const file = `s${f.id}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
+    fs.writeFileSync(path.join(DIR, file), buf);
+    if (f.sprech_file) fs.rm(path.join(DIR, path.basename(f.sprech_file)), () => {});
+    db.prepare('UPDATE figuren SET sprech_file = ? WHERE id = ?').run(file, f.id);
+    f.sprech_file = file;
+    return buf;
+  }
+
+  const FONTS = ['/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/ttf-dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'];
+  const ffmpeg = args => new Promise(resolve => { const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', ...args]); let err = ''; ff.stderr.on('data', d => { err += d; }); ff.on('error', () => resolve(false)); ff.on('close', code => { if (code !== 0) console.warn('ffmpeg:', err.slice(0, 300)); resolve(code === 0); }); });
+  // Clips (mit Ton) aneinanderhängen, auf 720×1280, und das KI-Label einbrennen
+  async function clipsZuVideo(files, outFile) {
+    const font = FONTS.find(f => fs.existsSync(f));
+    const label = `drawtext=${font ? `fontfile=${font}:` : ''}text='KI-generiert':fontsize=h*0.019:fontcolor=white@0.9:box=1:boxcolor=black@0.32:boxborderw=8:x=w-tw-28:y=h-th-28`;
+    const n = files.length, v = files.map((_, k) => `[${k}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30[v${k}];[${k}:a]aresample=44100,aformat=channel_layouts=stereo[a${k}]`).join(';');
+    return ffmpeg([...files.flatMap(x => ['-i', x]), '-filter_complex', `${v};${files.map((_, k) => `[v${k}][a${k}]`).join('')}concat=n=${n}:v=1:a=1[vv][aa];[vv]${label}[vo]`, '-map', '[vo]', '-map', '[aa]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', outFile]);
+  }
+
+  const DIALOG_TOOL = { name: 'dialog', description: 'Das Video-Skript speichern.', input_schema: { type: 'object', required: ['zeilen', 'caption', 'hashtags'], properties: {
+    zeilen: { type: 'array', minItems: 2, maxItems: 10, items: { type: 'object', required: ['wer', 'text'], properties: {
+      wer: { type: 'string', description: 'Genau der Name einer der Figuren' },
+      text: { type: 'string', description: 'Was sie sagt: gesprochene, lockere deutsche Umgangssprache, kurze Sätze, keine Emojis, Zahlen ausgeschrieben, höchstens 30 Wörter pro Zeile' } } } },
+    caption: { type: 'string', description: 'Instagram/TikTok-Bildunterschrift auf Deutsch, 1–2 Sätze, lädt zum Kommentieren ein' },
+    hashtags: { type: 'array', items: { type: 'string' } } } } };
+  const ARTEN = {
+    vorstellung: 'VORSTELLUNGS-REEL: Die Figuren stellen sich und den Kanal vor – wer sie sind, was man hier bekommt (Kampfsport, Fitness, Mythen, Rekorde), wie sie ticken. Eine Zeile sagt offen und mit Humor, dass sie KI-Figuren sind (z. B. „Ja, wir sind KI – aber das Training ist echt.“). Endet mit einer Frage an die Zuschauer, worüber sie zuerst reden sollen.',
+    mythos: 'MYTHOS-CHECK: Eine Figur bringt einen verbreiteten Fitness- oder Kampfsport-Mythos, die andere klärt auf – nur mit gesichertem Wissen, keine Heilversprechen, keine Diät-Zahlen für jedermann.',
+    rekord: 'REKORD-STORY: eine spannende, WAHRE Geschichte über einen Rekord oder einen legendären Kampf – nur Fakten, die du sicher weißt; im Zweifel allgemein bleiben statt Zahlen zu erfinden. Echte Personen nur sachlich erwähnen.',
+    frei: 'FREIES THEMA nach Wunsch.' };
+  const vOut = v => { const { figur_ids, zeilen_json, hashtags, file, ...rest } = v; return { ...rest, figuren: parse(figur_ids, []), zeilen: parse(zeilen_json, []), hashtags: parse(hashtags, []), has_video: !!file }; };
+  const getV = id => { const v = db.prepare('SELECT * FROM figur_videos WHERE id = ?').get(id); if (!v) throw new HttpError(404, 'Video nicht gefunden'); return v; };
+  const videoBusy = new Set();
+  async function videoMachen(id) {
+    if (videoBusy.has(id)) return; videoBusy.add(id);
+    const cfg = aiConfig();
+    db.prepare(`UPDATE figur_videos SET state = 'laeuft', note = '' WHERE id = ?`).run(id);
+    const tmp = [];
+    try {
+      const v = getV(id), zeilen = parse(v.zeilen_json, []).filter(z => z.text);
+      const figs = Object.fromEntries(parse(v.figur_ids, []).map(i => [i, getF(i)]));
+      for (const f of Object.values(figs)) { if (!stOf(f).voiceId) throw new AiError(409, `${parse(f.profil_json, {}).name || f.name} hat noch keine Stimme. Bitte zuerst eine Stimme wählen.`); }
+      const bilder = {};
+      for (const [i, f] of Object.entries(figs)) bilder[i] = await sprechBild(cfg, f);
+      // Zeilen parallel sprechen und animieren (höchstens 3 gleichzeitig)
+      const clips = new Array(zeilen.length);
+      let next = 0;
+      const worker = async () => { while (next < zeilen.length) { const k = next++, z = zeilen[k], f = figs[z.wer];
+        if (!f) throw new AiError(400, `Zeile ${k + 1}: unbekannte Figur.`);
+        const sp = await falSpeech(cfg, stOf(f).voiceId, z.text);
+        const vid = await falTalkingVideo(cfg, bilder[z.wer], sp.url, 'The character talks naturally and expressively straight into the camera like in a lively social media video: real facial expressions, eyebrows, small head movements and natural hand gestures, smiling and reacting to what is said. Perfectly realistic lip sync. Keep the exact look of the character and the black studio with red accent light. The camera stays still.');
+        const file = path.join(VDIR, `v${id}-z${k}-${Date.now()}.mp4`); fs.writeFileSync(file, vid.buf); tmp.push(file); clips[k] = file; } };
+      await Promise.all([worker(), worker(), worker()].slice(0, Math.min(3, zeilen.length)));
+      const outFile = `v${id}-${Date.now()}.mp4`;
+      const ok = await clipsZuVideo(clips, path.join(VDIR, outFile));
+      if (!ok) throw new AiError(502, 'Die Clips konnten nicht zusammengeschnitten werden (ffmpeg).');
+      if (v.file) fs.rm(path.join(VDIR, path.basename(v.file)), () => {});
+      db.prepare(`UPDATE figur_videos SET file = ?, state = 'fertig', note = '', version = version + 1 WHERE id = ?`).run(outFile, id);
+    } catch (e) { console.warn(`Duo-Video ${id}:`, e.message); db.prepare(`UPDATE figur_videos SET state = 'fehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 500), id); }
+    finally { tmp.forEach(f => fs.rm(f, () => {})); videoBusy.delete(id); }
+  }
+
+  route('POST', '/api/figuren/:id/stimmen', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    if (!aiConfig().falKey) throw new HttpError(400, 'Für Stimmen braucht es den fal.ai-Schlüssel (unter „KI“).');
+    const f = getF(Number(p.id)), b = await readJson(req), st = stOf(f);
+    if (st.laeuft) throw new HttpError(409, 'Die Stimmen werden gerade schon erstellt.');
+    st.laeuft = true; st.fehler = ''; setSt(f.id, st);
+    stimmenMachen(f.id, str(b.wunsch, 300));
+    return out(getF(f.id));
+  });
+  route('POST', '/api/figuren/:id/stimme-waehlen', async (req, res, u, p) => {
+    needUser(u);
+    const f = getF(Number(p.id)), b = await readJson(req), st = stOf(f), k = arr(st.kandidaten)[Number(b.nr)];
+    if (!k) throw new HttpError(404, 'Diese Stimme gibt es nicht mehr. Bitte neu erstellen.');
+    let probe;
+    try { probe = (await falSpeech(aiConfig(), k.voiceId, k.probe_de || 'Hallo, ich bin es.')).buf; }
+    catch (e) { throw new HttpError(e.status === 402 ? 402 : 502, 'Die Stimme konnte nicht übernommen werden: ' + e.message); }
+    const file = `f${f.id}-voice-${Date.now()}.mp3`;
+    fs.writeFileSync(path.join(VDIR, file), probe);
+    if (st.probe) fs.rm(path.join(VDIR, st.probe), () => {});
+    for (const x of arr(st.kandidaten)) if (x.probe) fs.rm(path.join(VDIR, x.probe), () => {});
+    setSt(f.id, { voiceId: k.voiceId, kurz: k.kurz, probe: file, at: new Date().toISOString() });
+    return out(getF(f.id));
+  });
+  route('GET', '/api/figur-stimme/:id', (req, res, u, p) => {
+    needUser(u);
+    const st = stOf(getF(Number(p.id))), nr = new URL(req.url, 'http://x').searchParams.get('k');
+    const name = nr !== null ? arr(st.kandidaten)[Number(nr)]?.probe : st.probe, file = name && path.join(VDIR, path.basename(name));
+    if (!file || !fs.existsSync(file)) throw new HttpError(404, 'Keine Stimmprobe');
+    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'private, max-age=31536000, immutable' });
+    fs.createReadStream(file).pipe(res);
+  });
+  route('POST', '/api/figuren/:id/sprechbild', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const f = getF(Number(p.id));
+    await sprechBild(aiConfig(), f, true).catch(e => { throw new HttpError(e.status && e.status < 600 ? e.status : 502, e.message); });
+    return out(getF(f.id));
+  });
+  route('GET', '/api/figur-sprechbild/:id', (req, res, u, p) => {
+    needUser(u);
+    const f = getF(Number(p.id)), file = f.sprech_file && path.join(DIR, path.basename(f.sprech_file));
+    if (!file || !fs.existsSync(file)) throw new HttpError(404, 'Bild nicht gefunden');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
+    fs.createReadStream(file).pipe(res);
+  });
+
+  route('GET', '/api/figuren-videos', (req, res, u) => { needUser(u); return db.prepare('SELECT * FROM figur_videos ORDER BY id DESC LIMIT 60').all().map(vOut); });
+  route('POST', '/api/figuren-videos', async (req, res, u) => {
+    needUser(u); needKeys();
+    const b = await readJson(req), ids = arr(b.ids).map(Number).filter(Boolean).slice(0, 3), art = ARTEN[b.art] ? b.art : 'vorstellung', thema = str(b.thema, 400);
+    if (!ids.length) throw new HttpError(400, 'Bitte mindestens eine Figur auswählen.');
+    const figs = ids.map(getF), namen = figs.map(f => parse(f.profil_json, {}).name || f.name);
+    const info = figs.map(f => { const pr = parse(f.profil_json, {}); return `${pr.name || f.name}: ${pr.kurz || ''} Persönlichkeit: ${pr.persoenlichkeit || ''} Spruch: „${pr.catchphrase || ''}“`; }).join('\n');
+    const alt = db.prepare(`SELECT thema, zeilen_json FROM figur_videos ORDER BY id DESC LIMIT 15`).all().map(r => r.thema || (parse(r.zeilen_json, [])[0]?.text || '').slice(0, 60)).filter(Boolean);
+    const i = await askToolHttp(aiConfig(), `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren eines Kampfsport- und Fitness-Kanals. Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen). Insgesamt 60–90 Wörter (ca. 25–35 Sekunden), Zeilen abwechselnd, jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt. Keine Heilversprechen, keine erfundenen Fakten. Speichere mit „dialog“.`,
+      `Figuren:\n${info}\n${ARTEN[art]}\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`, DIALOG_TOOL, 3000);
+    const zeilen = arr(i.zeilen).map(z => { const n = namen.findIndex(x => x.toLowerCase() === String(z.wer || '').toLowerCase().trim()); return { wer: ids[n >= 0 ? n : 0], text: s(z.text, 300) }; }).filter(z => z.text).slice(0, 10);
+    if (!zeilen.length) throw new HttpError(502, 'Die KI hat keinen Dialog geschrieben. Bitte noch einmal versuchen.');
+    let tags = arr(i.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
+    for (const must of ['#KIgeneriert', '#AIcharacters']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
+    const r = db.prepare(`INSERT INTO figur_videos (figur_ids, art, thema, zeilen_json, caption, hashtags, state, version) VALUES (?, ?, ?, ?, ?, ?, 'vorschlag', ?)`)
+      .run(JSON.stringify(ids), art, thema, JSON.stringify(zeilen), s(i.caption, 600), JSON.stringify(tags), Math.floor(Date.now() / 1000));
+    return vOut(getV(Number(r.lastInsertRowid)));
+  });
+  route('PUT', '/api/figuren-videos/:id', async (req, res, u, p) => {
+    needUser(u);
+    const v = getV(Number(p.id)), b = await readJson(req), ids = parse(v.figur_ids, []);
+    if (Array.isArray(b.zeilen)) { const z = b.zeilen.map(x => ({ wer: ids.includes(Number(x.wer)) ? Number(x.wer) : ids[0], text: s(String(x.text || ''), 300) })).filter(x => x.text).slice(0, 10); if (z.length) db.prepare('UPDATE figur_videos SET zeilen_json = ? WHERE id = ?').run(JSON.stringify(z), v.id); }
+    if (typeof b.caption === 'string') db.prepare('UPDATE figur_videos SET caption = ? WHERE id = ?').run(s(b.caption, 600), v.id);
+    return vOut(getV(v.id));
+  });
+  route('POST', '/api/figuren-videos/:id/start', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    if (!aiConfig().falKey) throw new HttpError(400, 'Für Videos braucht es den fal.ai-Schlüssel (unter „KI“).');
+    const v = getV(Number(p.id));
+    if (v.state === 'laeuft' || videoBusy.has(v.id)) throw new HttpError(409, 'Das Video entsteht gerade schon.');
+    for (const i of parse(v.figur_ids, [])) { const f = getF(i); if (!stOf(f).voiceId) throw new HttpError(409, `${parse(f.profil_json, {}).name || f.name} hat noch keine Stimme. Bitte zuerst bei der Figur eine Stimme wählen.`); }
+    db.prepare(`UPDATE figur_videos SET state = 'warten', note = '' WHERE id = ?`).run(v.id);
+    videoMachen(v.id);
+    return vOut(getV(v.id));
+  });
+  route('DELETE', '/api/figuren-videos/:id', (req, res, u, p) => {
+    needUser(u);
+    const v = getV(Number(p.id));
+    if (v.file) fs.rm(path.join(VDIR, path.basename(v.file)), () => {});
+    db.prepare('DELETE FROM figur_videos WHERE id = ?').run(v.id);
+    return { ok: true };
+  });
+  route('GET', '/api/figur-video/:id', (req, res, u, p) => {
+    needUser(u);
+    const v = getV(Number(p.id)), f = v.file && path.join(VDIR, path.basename(v.file));
+    if (!f || !fs.existsSync(f)) throw new HttpError(404, 'Video nicht gefunden');
+    const size = fs.statSync(f).size, m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    if (m) {
+      const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      res.writeHead(206, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+      fs.createReadStream(f, { start, end }).pipe(res);
+    } else {
+      res.writeHead(200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': size });
+      fs.createReadStream(f).pipe(res);
+    }
   });
 
   // ---------- Routen ----------
