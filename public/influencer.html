@@ -190,7 +190,7 @@ function shell(inner){
   const aktiv=/\/singen/.test(location.hash)?'s':'i';
   const links=()=>tabs.map(([k,h,l])=>`<a href="${h}" class="${k===aktiv?'on':''}">${IC[k]}<span>${l}</span></a>`).join('');
   document.body.classList.add('hastabs');
-  app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html">${IC.logo}<span>KI-Studio<small>KI-Influencerin</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div>`}
+  app.innerHTML=`<header class="appbar"><a class="logo" href="/figuren.html">${IC.logo}<span>Faust &amp; Glamour<small>KI-Studio</small></span></a><nav class="topnav2">${links()}</nav></header>${inner}<nav class="tabbar">${links()}</nav><div class="bgfig" aria-hidden="true"></div>`}
 const refImg=p=>`/api/persona-ref/${p.id}?v=${p.ref_version}`;
 const postImg=q=>`/api/persona-post-images/${q.id}?v=${q.version}`;
 const LEGAL=`<div class="legal"><b>Kennzeichnung ist Pflicht.</b> Realistische KI-Bilder von Menschen müssen als KI erkennbar sein (EU AI Act, Instagram-Regeln). Die App setzt beim Speichern automatisch ein dezentes „KI-generiert“ unten rechts ins Bild, die Bio enthält „KI-generiert“. Beim Posten zusätzlich bei Instagram „KI-Info“ einschalten.</div>`;

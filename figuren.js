@@ -571,7 +571,7 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}. No text, no
     const alt = db.prepare(`SELECT thema, titel, zeilen_json FROM figur_videos ORDER BY id DESC LIMIT 20`).all().map(r => r.titel || r.thema || (parse(r.zeilen_json, [])[0]?.text || '').slice(0, 60)).filter(Boolean);
     let rech = null;
     if (art === 'news' || art === 'trend') rech = await mmaRecherche(aiConfig()).catch(e => { throw new HttpError(e.status && e.status < 600 ? e.status : 502, e.message); });
-    const i = await askToolHttp(aiConfig(), `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren eines Kampfsport- und Fitness-Kanals.
+    const i = await askToolHttp(aiConfig(), `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren des Kampfsport- und Fitness-Kanals „Faust & Glamour“ (Instagram/TikTok: @faustundglamour). Den Kanalnamen nur nennen, wo es natürlich passt (Vorstellung, Abschluss „Folgt Faust & Glamour“), nicht in jedem Skript.
 SZENE: Beide stehen zusammen im Bild (meist im MMA-Käfig) und unterhalten sich wie ein eingespieltes Paar – ein echtes, flüssiges Gespräch, kein Abwechseln von Monologen: kurze Zeilen (meist 4–15 Wörter), die eine fragt nach, die andere antwortet, man reagiert aufeinander („Ach komm.“, „Echt jetzt?“, Lachen), unterbricht sich auch mal. Oft stellt die Frau die Fragen und er erklärt – drehe das aber gern mal um.
 Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende eine Pointe oder eine Frage an die Zuschauer. Halte die vorgegebene Länge genau ein. Jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt, professionell. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`,
       `Figuren:\n${info}\n${ARTEN[art]}\n${rech ? `\nRECHERCHE vom ${rech.heute} (nur daraus Fakten nehmen):\n${rech.text}\n\n` : ''}LÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(3, Math.min(14, Math.round(dauer / 3.2)))} Zeilen (±2).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`, DIALOG_TOOL, 3000);
@@ -581,7 +581,7 @@ Die erste Zeile ist ein starker Hook (in 2 Sekunden neugierig machen), am Ende e
       const zeilen = arr(sk.zeilen).map(z => { const n = namen.findIndex(x => x.toLowerCase() === String(z.wer || '').toLowerCase().trim()); return { wer: ids[n >= 0 ? n : 0], text: s(z.text, 300) }; }).filter(z => z.text).slice(0, 14);
       if (!zeilen.length) continue;
       let tags = arr(sk.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
-      for (const must of ['#KIfiguren']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
+      for (const must of ['#faustundglamour', '#KIfiguren']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
       const r = db.prepare(`INSERT INTO figur_videos (figur_ids, art, thema, zeilen_json, caption, hashtags, state, version, gruppe, titel, dauer) VALUES (?, ?, ?, ?, ?, ?, 'vorschlag', ?, ?, ?, ?)`)
         .run(JSON.stringify(ids), art, thema, JSON.stringify(zeilen), s(sk.caption, 600), JSON.stringify(tags), Math.floor(Date.now() / 1000), gruppe, s(sk.titel, 120), dauer);
       neu.push(Number(r.lastInsertRowid));
