@@ -307,14 +307,14 @@ Style: ${pr.stil_en || 'high-end 3D animated feature film look'}. Not a characte
   }
 
   async function sprechBildOrt(cfg, f, ort) {
-    if (ort !== 'kaefig') return sprechBild(cfg, f);
-    const key = `sprech:${f.id}v${f.version}:kaefig`, alt = kvGet(key);
+    if (ort !== 'kaefig' && ort !== 'gruen') return sprechBild(cfg, f);
+    const key = `sprech:${f.id}v${f.version}:${ort}`, alt = kvGet(key);
     if (alt) { const b = readFile(alt.v); if (b) return b; }
     const sheet = readFile(f.file), pr = parse(f.profil_json, {});
     if (!sheet) throw new AiError(409, `${pr.name || f.name} hat noch kein Figuren-Blatt.`);
     const prompt = `Input image 1 is the character sheet of ${pr.name || f.name}. Create ONE single vertical image (9:16) of exactly this character – identical face, hair, body, tattoos, clothes, accessories and colours.
 Framing: medium shot from the hips up, centred, facing the camera, relaxed friendly expression, mouth closed, ready to talk; hands visible.
-Location: ${ORTE.kaefig}.
+${ort === 'gruen' ? 'Background: a completely flat, evenly lit, pure bright chroma-key green (#00FF00) background, no shadows, no floor, no objects, no green on the character (no green clothes or props). Crisp clean edges around hair and body. Soft front light on the character.' : `Location: ${ORTE.kaefig}.`}
 Style: ${pr.stil_en || 'high-end 3D animated feature film look'}, cinematic lighting. Not a character sheet – one single picture. No text, no letters, no logos, no watermark.`;
     const buf = cfg.falKey ? await falImage(cfg, prompt, [sheet], 'high', 2, '9:16') : await image(cfg, prompt, [sheet], 'high');
     const file = `sk${f.id}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
@@ -435,11 +435,39 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
     return ffmpeg(['-i', inFile, '-f', 'lavfi', '-i', boom, '-f', 'lavfi', '-i', hit, ...(mitLogo ? ['-i', WM] : []), '-filter_complex', `[0:v]${v}[v1]${logoF};${audio}`, '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', outFile]);
   }
 
+  // ---------- Dynamische Videos: Figur vorn (Green Screen), dahinter schnelle Bildwechsel zum Gesagten ----------
+  const BG_STIL = 'Cinematic, dramatic, high contrast, deep blacks with blood-red accent light, shallow depth of field, rich detail, vertical 9:16 frame, centre and upper third most interesting (a person will stand in front of the lower half). Photorealistic B-roll look. No people in the foreground, no recognizable real people, no logos, no brand names, no text, no letters, no numbers unless named, no watermark.';
+  const BG_TOOL = { name: 'bilder', description: 'Hintergrundbilder je Zeile speichern.', input_schema: { type: 'object', required: ['zeilen'], properties: { zeilen: { type: 'array', items: { type: 'array', items: { type: 'string' } } } } } };
+  async function bilderErgaenzen(cfg, zeilen) {
+    if (zeilen.every(z => arr(z.bilder).length)) return zeilen;
+    const i = await askTool(cfg, 'Du planst B-Roll für ein Kampfsport-Reel. Für jede Zeile 1–3 Hintergrundbilder (je ca. 1,5 Sekunden Text ein Bild), AUF ENGLISCH, je ein Satz, zeigt genau das Gesagte, konkret und filmisch. Keine echten erkennbaren Menschen, keine Logos, kein Text im Bild. Speichere mit „bilder“ – eine Liste pro Zeile in derselben Reihenfolge.',
+      zeilen.map((z, k) => `${k + 1}. ${z.text}`).join('\n'), BG_TOOL, 3000);
+    const l = arr(i.zeilen);
+    return zeilen.map((z, k) => arr(z.bilder).length ? z : { ...z, bilder: arr(l[k]).map(x => s(String(x), 300)).filter(Boolean).slice(0, 3) });
+  }
+  async function bgBild(cfg, idee, tmp, tag) {
+    try {
+      const buf = await falImage(cfg, `${idee}. ${BG_STIL}`, [], 'medium', 2, '9:16');
+      const file = path.join(VDIR, `bg-${tag}-${Date.now()}-${crypto.randomBytes(2).toString('hex')}.jpg`); fs.writeFileSync(file, buf); tmp.push(file); return file;
+    } catch (e) { console.warn('Hintergrundbild:', e.message); return null; }
+  }
+  // Eine Zeile: Hintergrundbilder mit langsamem Zoom und harten Schnitten, davor die freigestellte Figur, Ton ohne Pause am Ende
+  async function dynZeile(clip, sprechDauer, bilder, outFile) {
+    const clipDauer = (await dauerVon(clip)) || sprechDauer || 3;
+    const dur = Math.max(0.8, Math.min(clipDauer, (sprechDauer || clipDauer) + 0.12));
+    const n = Math.max(1, bilder.length), seg = dur / n;
+    const ins = bilder.flatMap(b => ['-loop', '1', '-framerate', '30', '-t', (seg + 0.2).toFixed(2), '-i', b]);
+    const bg = bilder.map((_, k) => `[${k + 1}:v]scale=900:1600:force_original_aspect_ratio=increase,crop=900:1600,zoompan=z='min(1+0.0022*on,1.25)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=720x1280:fps=30,eq=brightness=-0.06:contrast=1.06,trim=duration=${seg.toFixed(3)},setpts=PTS-STARTPTS[b${k}]`).join(';');
+    const kette = `${bg};${bilder.map((_, k) => `[b${k}]`).join('')}concat=n=${n}:v=1:a=0[bg];[0:v]chromakey=0x00FF00:0.22:0.06,despill=type=green,scale=660:-2[fg];[bg][fg]overlay=(W-w)/2:H-h:shortest=1,trim=duration=${dur.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p[vo];[0:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS[ao]`;
+    return ffmpeg(['-i', clip, ...ins, '-filter_complex', kette, '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-r', '30', '-c:a', 'aac', '-b:a', '192k', outFile]);
+  }
+
   const DIALOG_TOOL = { name: 'dialog', description: 'Drei Video-Skripte speichern.', input_schema: { type: 'object', required: ['skripte'], properties: {
    skripte: { type: 'array', minItems: 3, maxItems: 3, description: 'Drei deutlich verschiedene Skripte (anderer Ansatz, anderer Hook, anderer Witz)', items: { type: 'object', required: ['hook_text', 'titel', 'zeilen', 'caption', 'hashtags'], properties: {
     hook_text: { type: 'string', description: 'Schlagzeile, die in den ersten 3 Sekunden groß im Bild steht: 2–6 Wörter, GROSSBUCHSTABEN, macht sofort neugierig (Zahl, Konflikt, Überraschung) – ehrlich, kein falsches Versprechen' },
     titel: { type: 'string', description: 'Kurz, worum es in dieser Variante geht (z. B. „Mila verhört Rocco“)' },
-    zeilen: { type: 'array', minItems: 2, maxItems: 14, items: { type: 'object', required: ['wer', 'text'], properties: {
+    zeilen: { type: 'array', minItems: 2, maxItems: 14, items: { type: 'object', required: ['wer', 'text', 'bilder'], properties: {
+      bilder: { type: 'array', minItems: 1, maxItems: 3, description: 'Hintergrundbilder für schnelle Schnitte hinter der sprechenden Figur – je ca. 1,5 Sekunden Text ein Bild. AUF ENGLISCH, je ein Satz, zeigt GENAU das, was in dieser Zeile gesagt wird, konkret und filmisch (z. B. „close-up of a digital scale at an MMA weigh-in, display shows 77.6, dramatic red light“). Keine Personen im Vordergrund, keine echten erkennbaren Menschen, keine Logos, kein Text/keine Schrift im Bild.', items: { type: 'string' } },
       wer: { type: 'string', description: 'Genau der Name einer der Figuren' },
       text: { type: 'string', description: 'Was sie sagt: gesprochene, lockere deutsche Umgangssprache, kurze Sätze, keine Emojis, Zahlen ausgeschrieben, höchstens 30 Wörter pro Zeile' } } } },
     caption: { type: 'string', description: 'Instagram/TikTok-Bildunterschrift auf Deutsch, 1–2 Sätze, lädt zum Kommentieren ein' },
@@ -528,7 +556,10 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
       const figs = Object.fromEntries(parse(v.figur_ids, []).map(i => [i, getF(i)]));
       for (const f of Object.values(figs)) { if (!stOf(f).voiceId) throw new AiError(409, `${parse(f.profil_json, {}).name || f.name} hat noch keine Stimme. Bitte zuerst eine Stimme wählen.`); }
       const opts = parse(v.opts_json, {}), ids = parse(v.figur_ids, []);
-      const modus = opts.modus || (opts.ort === 'einzeln' ? 'einzeln' : 'zusammen'), ort = opts.ort === 'studio' || opts.ort === 'einzeln' ? 'studio' : 'kaefig';
+      const modus = opts.modus || (opts.ort === 'einzeln' ? 'einzeln' : 'zusammen'), dyn = modus === 'dynamisch';
+      const ort = dyn ? 'gruen' : opts.ort === 'studio' || opts.ort === 'einzeln' ? 'studio' : 'kaefig';
+      let zeilenB = zeilen;
+      if (dyn) { zeilenB = await bilderErgaenzen(cfg, zeilen).catch(() => zeilen); }
       if (ids.length === 2 && modus === 'zusammen') {
         try {
           const outFile = await duoSzene(cfg, v, zeilen, ids.map(i => figs[i]), opts, tmp);
@@ -545,15 +576,36 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
       }
       const bilder = {};
       for (const [i, f] of Object.entries(figs)) bilder[i] = await sprechBildOrt(cfg, f, ort);
-      // Zeilen parallel sprechen und animieren (höchstens 3 gleichzeitig)
+      // Hintergrundbilder schon mal parallel erzeugen (höchstens 4 gleichzeitig)
+      const bgListen = zeilenB.map(() => []);
+      const bgJobs = dyn ? zeilenB.flatMap((z, k) => arr(z.bilder).slice(0, 3).map(idee => ({ k, idee }))) : [];
+      let bgNext = 0;
+      const bgWorker = async () => { while (bgNext < bgJobs.length) { const j = bgJobs[bgNext++]; const f = await bgBild(cfg, j.idee, tmp, `v${id}z${j.k}`); if (f) bgListen[j.k].push(f); } };
+      const bgFertig = Promise.all(Array.from({ length: Math.min(4, bgJobs.length) }, bgWorker));
+      const sprechDauer = new Array(zeilen.length).fill(0);
+      // Zeilen parallel sprechen und animieren (alle gleichzeitig, höchstens 8)
       const clips = new Array(zeilen.length);
       let next = 0;
       const worker = async () => { while (next < zeilen.length) { const k = next++, z = zeilen[k], f = figs[z.wer];
         if (!f) throw new AiError(400, `Zeile ${k + 1}: unbekannte Figur.`);
         const sp = await falSpeech(cfg, stOf(f).voiceId, z.text);
-        const vid = await falTalkingVideo(cfg, bilder[z.wer], sp.url, `The character talks naturally and expressively straight into the camera like in a lively social media video: real facial expressions, eyebrows, small head movements and natural hand gestures, smiling and reacting to what is said. Perfectly realistic lip sync. Keep the exact look of the character and the ${ort === 'kaefig' ? 'MMA cage with red and white spotlights' : 'black studio with red accent light'}. The camera stays still.`);
+        if (dyn) { const mp = path.join(VDIR, `v${id}-s${k}-${Date.now()}.mp3`); fs.writeFileSync(mp, sp.buf); tmp.push(mp); sprechDauer[k] = (await dauerVon(mp)) || sp.sekunden || 0; }
+        const vid = await falTalkingVideo(cfg, bilder[z.wer], sp.url, `The character talks naturally and expressively straight into the camera like in a lively social media video: real facial expressions, eyebrows, small head movements and natural hand gestures, smiling and reacting to what is said. Perfectly realistic lip sync. Keep the exact look of the character and the ${ort === 'gruen' ? 'plain flat bright green background (it must stay pure green, nothing appears on it)' : ort === 'kaefig' ? 'MMA cage with red and white spotlights' : 'black studio with red accent light'}. The camera stays still.`);
         const file = path.join(VDIR, `v${id}-z${k}-${Date.now()}.mp4`); fs.writeFileSync(file, vid.buf); tmp.push(file); clips[k] = file; } };
-      await Promise.all([worker(), worker(), worker()].slice(0, Math.min(3, zeilen.length)));
+      await Promise.all(Array.from({ length: Math.min(8, zeilen.length) }, worker));
+      await bgFertig;
+      if (dyn) {
+        // Zeilen mit Hintergründen zusammensetzen; ohne Bild bleibt nur das Käfig-Licht als Ersatz (Farbfläche)
+        for (let k = 0; k < clips.length; k++) {
+          let liste = bgListen[k];
+          if (!liste.length) liste = bgListen.flat().slice(0, 1);
+          if (!liste.length) continue; // kein einziges Bild: Zeile bleibt Green Screen – unten wird darum ein Hinweis gesetzt
+          const out = path.join(VDIR, `v${id}-d${k}-${Date.now()}.mp4`);
+          if (await dynZeile(clips[k], sprechDauer[k], liste, out)) { tmp.push(out); clips[k] = out; }
+          else console.warn(`Zeile ${k + 1}: Zusammensetzen fehlgeschlagen`);
+        }
+        if (!bgListen.flat().length) var hinweis = 'Die Hintergrundbilder konnten nicht erstellt werden – bitte „Neu erstellen“ tippen.';
+      }
       const outFile = `v${id}-${Date.now()}.mp4`;
       let ut = 'null';
       if (opts.untertitel !== false) {
@@ -778,7 +830,7 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}. No text, no
     const radar = b.radar && typeof b.radar === 'object' ? { titel: str(b.radar.titel, 160), kurz: str(b.radar.kurz, 700), datum: str(b.radar.datum, 40), quelle: str(b.radar.quelle, 80), url: str(b.radar.url, 400) } : null;
     if (art === 'news' || art === 'trend') rech = await mmaRecherche(aiConfig());
     const USER_SYS = `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren des Kampfsport- und Fitness-Kanals „Faust & Glamour“ (Instagram/TikTok: @faustundglamour). Den Kanalnamen nur nennen, wo es natürlich passt (Vorstellung, Abschluss „Folgt Faust & Glamour“), nicht in jedem Skript.
-SZENE: Beide stehen zusammen im Bild (meist im MMA-Käfig) und unterhalten sich wie ein eingespieltes Paar – ein echtes, flüssiges Gespräch, kein Abwechseln von Monologen: kurze Zeilen (meist 4–15 Wörter), die eine fragt nach, die andere antwortet, man reagiert aufeinander („Ach komm.“, „Echt jetzt?“, Lachen), unterbricht sich auch mal. Oft stellt die Frau die Fragen und er erklärt – drehe das aber gern mal um.
+FORMAT: Infotainment, KEIN Talk. Die beiden stehen vorne, hinter ihnen laufen im Sekundentakt Bilder zu genau dem, was gesagt wird. Darum: jede Zeile liefert eine harte, konkrete Info – eine Zahl, ein Name, eine Technik, ein Ergebnis, ein Vorher-Nachher, ein Insider-Fakt. Keine Smalltalk-Zeilen, kein „Ach komm“, kein Lachen als Füller, keine Wiederholungen. Mila stellt kurze, knackige Fragen oder Überleitungen (höchstens 8 Wörter: „Und dann?“, „Wie viel genau?“, „Warum ist das so krass?“), Rocco liefert die Fakten in kurzen, dichten Sätzen – gern auch mal umgedreht. Spannungsbogen: Hook → Fakten, die sich steigern → Auflösung oder Pointe. Schreibe so, dass zu jedem Satz ein konkretes Bild passt (für das Feld „bilder“).
 HOOK – das Wichtigste: Das Video muss ab Sekunde 1 knallen, sonst wischen die Leute weg. Die ERSTE Zeile: höchstens 8 Wörter, sofort mitten rein – keine Begrüßung, kein „Hey Leute“, kein „Heute reden wir über“. Nutze eines davon: eine steile Behauptung („Das war der dreckigste Sieg des Jahres.“), eine Zahl, die schockt, einen Streit zwischen den beiden („Sag das nochmal, Schatz.“), eine Frage, die man beantworten MUSS, oder ein offenes Rätsel, das erst am Ende aufgelöst wird. Danach Tempo: jede Zeile bringt etwas Neues, keine Füllsätze. Am Ende eine Pointe oder eine Frage, die zum Kommentieren zwingt („Wer hat recht? Schreibt’s in die Kommentare.“). Halte die vorgegebene Länge genau ein. Jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt, professionell. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`;
     const USER_TXT = `Figuren:\n${info}\n${ARTEN[art]}\n${radar ? `\nALLE 3 VARIANTEN DREHEN SICH UM DIESES THEMA (verschiedene Blickwinkel, nur diese Fakten): ${radar.titel} (${radar.datum}) – ${radar.kurz} [Quelle: ${radar.quelle}]\n` : ''}${rech ? `\nRECHERCHE vom ${rech.heute} (nur daraus Fakten nehmen):\n${rech.text}\n\n` : ''}LÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(3, Math.min(14, Math.round(dauer / 3.2)))} Zeilen (±2).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`;
     const jsonOder = x => { if (typeof x !== 'string') return x; try { return JSON.parse(x); } catch { return []; } };
@@ -792,7 +844,7 @@ HOOK – das Wichtigste: Das Video muss ab Sekunde 1 knallen, sonst wischen die 
     const gruppe = Date.now(), neu = [];
     db.prepare(`DELETE FROM figur_videos WHERE state = 'vorschlag'`).run();
     for (const sk of skripte.slice(0, 3)) {
-      const zeilen = arr(sk.zeilen).map(z => { const w = String(z.wer || '').toLowerCase().trim(); let n = namen.findIndex(x => x.toLowerCase() === w); if (n < 0) n = namen.findIndex(x => w && (x.toLowerCase().split(/\s+/)[0] === w.split(/\s+/)[0] || x.toLowerCase().includes(w))); return { wer: ids[n >= 0 ? n : 0], text: s(z.text, 300) }; }).filter(z => z.text).slice(0, 14);
+      const zeilen = arr(sk.zeilen).map(z => { const w = String(z.wer || '').toLowerCase().trim(); let n = namen.findIndex(x => x.toLowerCase() === w); if (n < 0) n = namen.findIndex(x => w && (x.toLowerCase().split(/\s+/)[0] === w.split(/\s+/)[0] || x.toLowerCase().includes(w))); return { wer: ids[n >= 0 ? n : 0], text: s(z.text, 300), bilder: arr(jsonOder(z.bilder)).map(b => s(String(b), 300)).filter(Boolean).slice(0, 3) }; }).filter(z => z.text).slice(0, 14);
       if (!zeilen.length) continue;
       let tags = arr(sk.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
       for (const must of ['#faustundglamour', '#KIfiguren']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
@@ -809,7 +861,7 @@ HOOK – das Wichtigste: Das Video muss ab Sekunde 1 knallen, sonst wischen die 
   route('PUT', '/api/figuren-videos/:id', async (req, res, u, p) => {
     needUser(u);
     const v = getV(Number(p.id)), b = await readJson(req), ids = parse(v.figur_ids, []);
-    if (Array.isArray(b.zeilen)) { const z = b.zeilen.map(x => ({ wer: ids.includes(Number(x.wer)) ? Number(x.wer) : ids[0], text: s(String(x.text || ''), 300) })).filter(x => x.text).slice(0, 14); if (z.length) db.prepare('UPDATE figur_videos SET zeilen_json = ? WHERE id = ?').run(JSON.stringify(z), v.id); }
+    if (Array.isArray(b.zeilen)) { const alt = parse(v.zeilen_json, []); const z = b.zeilen.map((x, k) => ({ wer: ids.includes(Number(x.wer)) ? Number(x.wer) : ids[0], text: s(String(x.text || ''), 300), bilder: (alt[k] && alt[k].text === s(String(x.text || ''), 300) ? arr(alt[k].bilder) : []) })).filter(x => x.text).slice(0, 14); if (z.length) db.prepare('UPDATE figur_videos SET zeilen_json = ? WHERE id = ?').run(JSON.stringify(z), v.id); }
     if (typeof b.caption === 'string') db.prepare('UPDATE figur_videos SET caption = ? WHERE id = ?').run(s(b.caption, 600), v.id);
     if (typeof b.hook === 'string') { const o = parse(v.opts_json, {}); o.hook = s(b.hook, 60).toUpperCase(); db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify(o), v.id); }
     return vOut(getV(v.id));
@@ -822,7 +874,7 @@ HOOK – das Wichtigste: Das Video muss ab Sekunde 1 knallen, sonst wischen die 
     for (const i of parse(v.figur_ids, [])) { const f = getF(i); if (!stOf(f).voiceId) throw new HttpError(409, `${parse(f.profil_json, {}).name || f.name} hat noch keine Stimme. Bitte zuerst bei der Figur eine Stimme wählen.`); }
     const b = await readJson(req).catch(() => ({})), opts = parse(v.opts_json, {});
     if (['kaefig', 'studio'].includes(b.ort)) opts.ort = b.ort;
-    if (['zusammen', 'einzeln'].includes(b.modus)) opts.modus = b.modus;
+    if (['zusammen', 'einzeln', 'dynamisch'].includes(b.modus)) opts.modus = b.modus;
     if (['top', 'günstig'].includes(b.qualitaet)) opts.qualitaet = b.qualitaet;
     if (typeof b.untertitel === 'boolean') opts.untertitel = b.untertitel;
     if (typeof b.knall === 'boolean') opts.knall = b.knall;
