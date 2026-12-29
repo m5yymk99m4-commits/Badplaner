@@ -481,7 +481,7 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
     } catch (e) { console.warn('Hintergrundbild:', e.message); return null; }
   }
   // Eine Zeile: Hintergrundbilder mit langsamem Zoom und harten Schnitten, davor die freigestellte Figur, Ton ohne Pause am Ende
-  async function dynZeile(clip, sprechDauer, bilder, outFile) {
+  async function dynZeile(clip, sprechDauer, bilder, outFile, nah = false) {
     const clipDauer = (await dauerVon(clip)) || sprechDauer || 3;
     const dur = Math.max(0.8, Math.min(clipDauer, (sprechDauer || clipDauer) + 0.12));
     const n = Math.max(1, bilder.length), seg = dur / n;
@@ -490,7 +490,7 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
     const bg = it.map((b, k) => b.video
       ? `[${k + 1}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,setsar=1,eq=brightness=-0.05:contrast=1.08:saturation=1.05,trim=duration=${seg.toFixed(3)},setpts=PTS-STARTPTS[b${k}]`
       : `[${k + 1}:v]scale=900:1600:force_original_aspect_ratio=increase,crop=900:1600,zoompan=z='min(1+0.0022*on,1.25)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=720x1280:fps=30,setsar=1,eq=brightness=-0.06:contrast=1.06,trim=duration=${seg.toFixed(3)},setpts=PTS-STARTPTS[b${k}]`).join(';');
-    const kette = `${bg};${bilder.map((_, k) => `[b${k}]`).join('')}concat=n=${n}:v=1:a=0[bg];[0:v]chromakey=0x00FF00:0.22:0.06,despill=type=green,scale=660:-2[fg];[bg][fg]overlay=(W-w)/2:H-h:shortest=1,trim=duration=${dur.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p[vo];[0:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS[ao]`;
+    const kette = `${bg};${bilder.map((_, k) => `[b${k}]`).join('')}concat=n=${n}:v=1:a=0[bg];[0:v]chromakey=0x00FF00:0.22:0.06,despill=type=green,scale=${nah ? 800 : 640}:-2[fg];[bg][fg]overlay=(W-w)/2:${nah ? '20' : 'H-h'}:shortest=1,trim=duration=${dur.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p[vo];[0:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS[ao]`;
     return ffmpeg(['-i', clip, ...ins, '-filter_complex', kette, '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-r', '30', '-c:a', 'aac', '-b:a', '192k', outFile]);
   }
 
@@ -631,6 +631,12 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
         const file = path.join(VDIR, `v${id}-z${k}-${Date.now()}.mp4`); fs.writeFileSync(file, vid.buf); tmp.push(file); clips[k] = file; } };
       await Promise.all(Array.from({ length: Math.min(8, zeilen.length) }, worker));
       await bgFertig;
+      if (!dyn) {
+        for (let k = 1; k < clips.length; k += 2) {
+          const out = path.join(VDIR, `v${id}-n${k}-${Date.now()}.mp4`);
+          if (await ffmpeg(['-i', clips[k], '-vf', 'crop=iw*0.84:ih*0.84:(iw-iw*0.84)/2:ih*0.06,scale=720:1280,setsar=1', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'copy', out])) { tmp.push(out); clips[k] = out; }
+        }
+      }
       if (dyn) {
         // Zeilen mit Hintergründen zusammensetzen; ohne Bild bleibt nur das Käfig-Licht als Ersatz (Farbfläche)
         for (let k = 0; k < clips.length; k++) {
@@ -638,7 +644,7 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
           if (!liste.length) liste = bgListen.flat().slice(0, 1);
           if (!liste.length) continue; // kein einziges Bild: Zeile bleibt Green Screen – unten wird darum ein Hinweis gesetzt
           const out = path.join(VDIR, `v${id}-d${k}-${Date.now()}.mp4`);
-          if (await dynZeile(clips[k], sprechDauer[k], liste, out)) { tmp.push(out); clips[k] = out; }
+          if (await dynZeile(clips[k], sprechDauer[k], liste, out, k % 2 === 1)) { tmp.push(out); clips[k] = out; }
           else console.warn(`Zeile ${k + 1}: Zusammensetzen fehlgeschlagen`);
         }
         if (!bgListen.flat().length) var hinweis = 'Die Hintergrundbilder konnten nicht erstellt werden – bitte „Neu erstellen“ tippen.';
@@ -856,9 +862,57 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}. No text, no
       .catch(e => { console.warn('Skripte:', e.message); db.prepare(`UPDATE figur_videos SET state = 'schreibfehler', note = ? WHERE id = ?`).run(String(e.message || 'Fehler').slice(0, 400), phId); });
     return vOut(getV(phId));
   });
+  // ---------- Viral-Check: Skript bewerten und gezielt verbessern ----------
+  const CHECK_TOOL = { name: 'check', description: 'Bewertung speichern.', input_schema: { type: 'object', required: ['hook', 'spannung', 'tempo', 'ende', 'schwaeche', 'tipp'], properties: {
+    hook: { type: 'integer', minimum: 0, maximum: 10, description: 'Packt die erste Zeile in 2 Sekunden? (kurz, steil, Rätsel/Zahl/Konflikt)' },
+    spannung: { type: 'integer', minimum: 0, maximum: 10, description: 'Offenes Rätsel, das erst am Ende aufgelöst wird; steigende Fakten' },
+    tempo: { type: 'integer', minimum: 0, maximum: 10, description: 'Jede Zeile neue harte Info, keine Füllsätze, kurze Sätze' },
+    ende: { type: 'integer', minimum: 0, maximum: 10, description: 'Auflösung + Pointe, Loop zurück zum Anfang, reizt zum Kommentieren' },
+    staerke: { type: 'string', description: 'Ein Satz: was am besten ist' },
+    schwaeche: { type: 'string', description: 'Ein Satz: die größte Schwachstelle, konkret mit Zeilennummer' },
+    tipp: { type: 'string', description: 'Ein Satz: die eine Änderung, die am meisten bringt' } } } };
+  const VERB_TOOL = { name: 'skript', description: 'Verbessertes Skript speichern.', input_schema: { type: 'object', required: ['zeilen'], properties: {
+    hook_text: { type: 'string' }, zeilen: { type: 'array', items: { type: 'object', required: ['wer', 'text'], properties: { wer: { type: 'string' }, text: { type: 'string' }, bilder: { type: 'array', items: { type: 'string' } }, clips: { type: 'array', items: { type: 'string' } } } } } } } };
+  const CHECK_SYS = 'Du bist ein strenger Short-Video-Stratege für TikTok/Instagram Reels (deutsche Kampfsport-Nische). Bewerte das Skript ehrlich und streng – 10 nur, wenn es wirklich nicht besser geht. Kriterien: Hook in den ersten 2 Sekunden, offenes Rätsel mit Auflösung am Ende, harte Fakten ohne Füllsätze, Pointe aus der Reibung Mila (frech) / Rocco (trocken), Loop-Ende, das zurück zum Anfang führt. Speichere mit „check“.';
+  const skriptText = (v, namen) => parse(v.zeilen_json, []).map((z, k) => `${k + 1}. ${namen[z.wer] || '?'}: ${z.text}`).join('\n');
+  const namenVon = v => Object.fromEntries(parse(v.figur_ids, []).map(i => { const f = getF(i); return [i, parse(f.profil_json, {}).name || f.name]; }));
+  async function viralCheck(id) {
+    const v = getV(id), namen = namenVon(v), o = parse(v.opts_json, {});
+    const c = await askTool(aiConfig(), CHECK_SYS, `Schlagzeile: ${o.hook || '-'}\nSkript:\n${skriptText(v, namen)}`, CHECK_TOOL, 1200);
+    const n = x => Math.max(0, Math.min(10, Math.round(Number(x) || 0)));
+    const check = { hook: n(c.hook), spannung: n(c.spannung), tempo: n(c.tempo), ende: n(c.ende), staerke: s(c.staerke, 300), schwaeche: s(c.schwaeche, 300), tipp: s(c.tipp, 300) };
+    check.gesamt = Math.round((check.hook * 1.5 + check.spannung + check.tempo + check.ende) / 4.5 * 10) / 10;
+    const o2 = parse(getV(id).opts_json, {}); o2.check = check;
+    db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify(o2), id);
+    return check;
+  }
+  route('POST', '/api/figuren-videos/:id/check', async (req, res, u, p) => {
+    needUser(u); needKeys(); const v = getV(Number(p.id));
+    try { await viralCheck(v.id); } catch (e) { throw new HttpError(e.status && e.status < 600 ? e.status : 502, e.message); }
+    return vOut(getV(v.id));
+  });
+  route('POST', '/api/figuren-videos/:id/verbessern', async (req, res, u, p) => {
+    needUser(u); needKeys();
+    const v = getV(Number(p.id)), ids = parse(v.figur_ids, []), namen = namenVon(v), o = parse(v.opts_json, {});
+    if (v.state !== 'vorschlag') throw new HttpError(409, 'Nur Vorschläge können verbessert werden.');
+    try {
+      const check = o.check || await viralCheck(v.id);
+      const i = await askTool(aiConfig(), `${CHECK_SYS.replace('Speichere mit „check“.', '')} Jetzt verbesserst du das Skript: behebe vor allem die genannte Schwachstelle, setze den Tipp um, behalte Thema, Fakten, Länge (±10 %) und die Sprecher-Verteilung. Erfinde keine neuen Fakten. Liefere je Zeile auch 1–3 „bilder“ (Englisch, je ein Satz) und 1–3 „clips“ (Stock-Suchbegriffe, Englisch, 2–4 Wörter). Bei „wer“ genau einen dieser Namen: ${Object.values(namen).join(', ')}. Speichere mit „skript“.`,
+        `Schlagzeile: ${o.hook || '-'}\nSkript:\n${skriptText(v, namen)}\n\nBewertung: Hook ${check.hook}, Spannung ${check.spannung}, Tempo ${check.tempo}, Ende ${check.ende}.\nSchwachstelle: ${check.schwaeche}\nTipp: ${check.tipp}`, VERB_TOOL, 6000);
+      const nl = Object.entries(namen);
+      const zeilen = arr(i.zeilen).map(z => { const w = String(z.wer || '').toLowerCase().trim(); const t = nl.find(([, n]) => n.toLowerCase() === w) || nl.find(([, n]) => w && n.toLowerCase().split(/\s+/)[0] === w.split(/\s+/)[0]) || nl[0];
+        return { wer: Number(t[0]), text: s(z.text, 300), bilder: arr(z.bilder).map(x => s(String(x), 300)).filter(Boolean).slice(0, 3), clips: arr(z.clips).map(x => s(String(x), 60)).filter(Boolean).slice(0, 3) }; }).filter(z => z.text).slice(0, 14);
+      if (zeilen.length < 2) throw new AiError(502, 'Die KI hat kein verbessertes Skript geliefert. Bitte noch einmal.');
+      const o2 = parse(getV(v.id).opts_json, {}); if (i.hook_text) o2.hook = s(i.hook_text, 60).toUpperCase(); delete o2.check; o2.verbessert = (o2.verbessert || 0) + 1;
+      db.prepare('UPDATE figur_videos SET zeilen_json = ?, opts_json = ? WHERE id = ?').run(JSON.stringify(zeilen), JSON.stringify(o2), v.id);
+      await viralCheck(v.id).catch(() => {});
+    } catch (e) { throw new HttpError(e.status && e.status < 600 ? e.status : 502, e.message); }
+    return vOut(getV(v.id));
+  });
+
   async function skripteSchreiben(b) {
     const ids = arr(b.ids).map(Number).filter(Boolean).slice(0, 3), art = ARTEN[b.art] ? b.art : 'vorstellung', thema = str(b.thema, 400);
-    const dauer = [10, 15, 20, 30, 45].includes(Number(b.dauer)) ? Number(b.dauer) : 30, woerter = Math.round(dauer * 2.5);
+    const dauer = [10, 15, 20, 30, 45].includes(Number(b.dauer)) ? Number(b.dauer) : 15, woerter = Math.round(dauer * 2.5);
     if (!ids.length) throw new HttpError(400, 'Bitte mindestens eine Figur auswählen.');
     const figs = ids.map(getF), namen = figs.map(f => parse(f.profil_json, {}).name || f.name);
     const info = figs.map(f => { const pr = parse(f.profil_json, {}); return `${pr.name || f.name}: ${pr.kurz || ''} Persönlichkeit: ${pr.persoenlichkeit || ''} Spruch: „${pr.catchphrase || ''}“`; }).join('\n');
@@ -868,6 +922,9 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}. No text, no
     if (art === 'news' || art === 'trend') rech = await mmaRecherche(aiConfig());
     const USER_SYS = `Du schreibst kurze, virale Dialog-Reels (TikTok/Instagram) auf Deutsch für erfundene, offen als KI gekennzeichnete Figuren des Kampfsport- und Fitness-Kanals „Faust & Glamour“ (Instagram/TikTok: @faustundglamour). Den Kanalnamen nur nennen, wo es natürlich passt (Vorstellung, Abschluss „Folgt Faust & Glamour“), nicht in jedem Skript.
 FORMAT: Infotainment, KEIN Talk. Die beiden stehen vorne, hinter ihnen laufen im Sekundentakt Bilder zu genau dem, was gesagt wird. Darum: jede Zeile liefert eine harte, konkrete Info – eine Zahl, ein Name, eine Technik, ein Ergebnis, ein Vorher-Nachher, ein Insider-Fakt. Keine Smalltalk-Zeilen, kein „Ach komm“, kein Lachen als Füller, keine Wiederholungen. Mila stellt kurze, knackige Fragen oder Überleitungen (höchstens 8 Wörter: „Und dann?“, „Wie viel genau?“, „Warum ist das so krass?“), Rocco liefert die Fakten in kurzen, dichten Sätzen – gern auch mal umgedreht. Spannungsbogen: Hook → Fakten, die sich steigern → Auflösung oder Pointe. Schreibe so, dass zu jedem Satz ein konkretes Bild passt (für das Feld „bilder“).
+RÄTSEL: In den ersten 2 Sekunden wird eine offene Frage oder ein Rätsel aufgemacht („Warum hat er 4 Kilo in 24 Stunden verloren?“), das ERST in der letzten oder vorletzten Zeile aufgelöst wird – vorher Spannung aufbauen, nicht vorher verraten.
+LOOP: Der letzte Satz führt nahtlos zurück zum ersten (z. B. endet mit einem Satzanfang oder einer Frage, auf die die erste Zeile passt), damit das Video beim Wiederholen wie ein Kreis wirkt.
+ROLLEN: Mila ist frech, neugierig und schlagfertig, Rocco trocken, knallhart und wortkarg. Mindestens eine Pointe pro Video entsteht aus genau dieser Reibung – kurz, nicht albern.
 HOOK – das Wichtigste: Das Video muss ab Sekunde 1 knallen, sonst wischen die Leute weg. Die ERSTE Zeile: höchstens 8 Wörter, sofort mitten rein – keine Begrüßung, kein „Hey Leute“, kein „Heute reden wir über“. Nutze eines davon: eine steile Behauptung („Das war der dreckigste Sieg des Jahres.“), eine Zahl, die schockt, einen Streit zwischen den beiden („Sag das nochmal, Schatz.“), eine Frage, die man beantworten MUSS, oder ein offenes Rätsel, das erst am Ende aufgelöst wird. Danach Tempo: jede Zeile bringt etwas Neues, keine Füllsätze. Am Ende eine Pointe oder eine Frage, die zum Kommentieren zwingt („Wer hat recht? Schreibt’s in die Kommentare.“). Halte die vorgegebene Länge genau ein. Jede Figur bleibt in ihrem Charakter und nutzt ihren Spruch, wenn es passt. Witzig, schnell, echt, professionell. Keine Heilversprechen, keine erfundenen Fakten. Speichere drei verschiedene Varianten mit „dialog“.`;
     const USER_TXT = `Figuren:\n${info}\n${ARTEN[art]}\n${radar ? `\nALLE 3 VARIANTEN DREHEN SICH UM DIESES THEMA (verschiedene Blickwinkel, nur diese Fakten): ${radar.titel} (${radar.datum}) – ${radar.kurz} [Quelle: ${radar.quelle}]\n` : ''}${rech ? `\nRECHERCHE vom ${rech.heute} (nur daraus Fakten nehmen):\n${rech.text}\n\n` : ''}LÄNGE: ca. ${dauer} Sekunden = insgesamt ${woerter - 5}–${woerter + 5} Wörter pro Skript, ${Math.max(3, Math.min(14, Math.round(dauer / 3.2)))} Zeilen (±2).\n${thema ? `Thema/Wunsch: ${thema}\n` : ''}${alt.length ? `Schon gemacht (nicht wiederholen): ${alt.join(' | ')}\n` : ''}Bei „wer“ genau einen dieser Namen: ${namen.join(', ')}.`;
     const jsonOder = x => { if (typeof x !== 'string') return x; try { return JSON.parse(x); } catch { return []; } };
@@ -893,6 +950,8 @@ HOOK – das Wichtigste: Das Video muss ab Sekunde 1 knallen, sonst wischen die 
       else if (rech) db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify({ hook, quellen: (arr(i.quellen).filter(q => /^https?:\/\//.test(q.url || '')).length ? arr(i.quellen) : rech.quellen).slice(0, 6).map(q => ({ titel: s(q.titel || q.url, 160), url: s(q.url, 400) })) }), r.lastInsertRowid);
     }
     if (!neu.length) throw new AiError(502, 'Die KI hat keinen Dialog geschrieben. Bitte noch einmal versuchen.');
+    // Gleich bewerten (parallel, Fehler egal)
+    await Promise.all(neu.map(nid => viralCheck(nid).catch(e => console.warn('Viral-Check:', e.message))));
     return neu;
   }
   route('PUT', '/api/figuren-videos/:id', async (req, res, u, p) => {
