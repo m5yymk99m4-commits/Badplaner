@@ -436,7 +436,7 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
   }
 
   // ---------- Dynamische Videos: Figur vorn (Green Screen), dahinter schnelle Bildwechsel zum Gesagten ----------
-  const BG_STIL = 'Cinematic, dramatic, high contrast, deep blacks with blood-red accent light, shallow depth of field, rich detail, vertical 9:16 frame, centre and upper third most interesting (a person will stand in front of the lower half). Photorealistic B-roll look. No people in the foreground, no recognizable real people, no logos, no brand names, no text, no letters, no numbers unless named, no watermark.';
+  const BG_STIL = 'Award-winning cinematic still, like a frame from a high-end sports documentary or Netflix fight film: dramatic volumetric light, deep blacks, blood-red and warm accent light, haze, shallow depth of field, crisp detail, rich texture, professional colour grading, 35mm lens. Vertical 9:16 frame; the subject sits in the upper two thirds (a presenter will stand in front of the lower part). No people in the foreground, no recognizable real people, no logos, no brand names, no text, no letters, no watermark.';
   const BG_TOOL = { name: 'bilder', description: 'B-Roll je Zeile speichern.', input_schema: { type: 'object', required: ['zeilen'], properties: { zeilen: { type: 'array', items: { type: 'object', properties: {
     bilder: { type: 'array', items: { type: 'string' }, description: '1–3 Bildbeschreibungen, Englisch, je ein Satz' },
     clips: { type: 'array', items: { type: 'string' }, description: '1–3 Stock-Video-Suchbegriffe, Englisch, 2–4 Wörter' } } } } } } };
@@ -476,12 +476,12 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
   }
   async function bgBild(cfg, idee, tmp, tag) {
     try {
-      const buf = await falImage(cfg, `${idee}. ${BG_STIL}`, [], 'medium', 2, '9:16');
+      const buf = await falImage(cfg, `${idee}. ${BG_STIL}`, [], 'high', 2, '9:16');
       const file = path.join(VDIR, `bg-${tag}-${Date.now()}-${crypto.randomBytes(2).toString('hex')}.jpg`); fs.writeFileSync(file, buf); tmp.push(file); return file;
     } catch (e) { console.warn('Hintergrundbild:', e.message); return null; }
   }
   // Eine Zeile: Hintergrundbilder mit langsamem Zoom und harten Schnitten, davor die freigestellte Figur, Ton ohne Pause am Ende
-  async function dynZeile(clip, sprechDauer, bilder, outFile, nah = false) {
+  async function dynZeile(clip, sprechDauer, bilder, outFile, nah = false, k0 = 0) {
     const clipDauer = (await dauerVon(clip)) || sprechDauer || 3;
     const dur = Math.max(0.8, Math.min(clipDauer, (sprechDauer || clipDauer) + 0.12));
     const n = Math.max(1, bilder.length), seg = dur / n;
@@ -489,8 +489,8 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
     const ins = it.flatMap(b => b.video ? ['-stream_loop', '-1', '-t', (seg + 0.3).toFixed(2), '-i', b.file] : ['-loop', '1', '-framerate', '30', '-t', (seg + 0.2).toFixed(2), '-i', b.file]);
     const bg = it.map((b, k) => b.video
       ? `[${k + 1}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,setsar=1,eq=brightness=-0.05:contrast=1.08:saturation=1.05,trim=duration=${seg.toFixed(3)},setpts=PTS-STARTPTS[b${k}]`
-      : `[${k + 1}:v]scale=900:1600:force_original_aspect_ratio=increase,crop=900:1600,zoompan=z='min(1+0.0022*on,1.25)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=720x1280:fps=30,setsar=1,eq=brightness=-0.06:contrast=1.06,trim=duration=${seg.toFixed(3)},setpts=PTS-STARTPTS[b${k}]`).join(';');
-    const kette = `${bg};${bilder.map((_, k) => `[b${k}]`).join('')}concat=n=${n}:v=1:a=0[bg];[0:v]chromakey=0x00FF00:0.22:0.06,despill=type=green,scale=${nah ? 800 : 640}:-2[fg];[bg][fg]overlay=(W-w)/2:${nah ? '20' : 'H-h'}:shortest=1,trim=duration=${dur.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p[vo];[0:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS[ao]`;
+      : `[${k + 1}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='${(k0 + k) % 2 ? 'max(1.28-0.0045*on,1.04)' : 'min(1.04+0.0045*on,1.28)'}':x='${(k0 + k) % 3 === 0 ? 'iw/2-(iw/zoom/2)' : (k0 + k) % 3 === 1 ? '(iw-iw/zoom)*on/90' : '(iw-iw/zoom)*(1-on/90)'}':y='ih*0.42-(ih/zoom/2)':d=1:s=720x1280:fps=30,setsar=1,eq=brightness=-0.03:contrast=1.08:saturation=1.08,vignette=PI/5,trim=duration=${seg.toFixed(3)},setpts=PTS-STARTPTS[b${k}]`).join(';');
+    const kette = `${bg};${bilder.map((_, k) => `[b${k}]`).join('')}concat=n=${n}:v=1:a=0[bg];[0:v]chromakey=0x00FF00:0.22:0.06,despill=type=green,scale=${nah ? 590 : 500}:-2[fg];[bg][fg]overlay=${nah ? '-40' : 'W-w+40'}:H-h:shortest=1,trim=duration=${dur.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p[vo];[0:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS[ao]`;
     return ffmpeg(['-i', clip, ...ins, '-filter_complex', kette, '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-r', '30', '-c:a', 'aac', '-b:a', '192k', outFile]);
   }
 
@@ -611,8 +611,11 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
       for (const [i, f] of Object.entries(figs)) bilder[i] = await sprechBildOrt(cfg, f, ort);
       // Hintergrundbilder schon mal parallel erzeugen (höchstens 4 gleichzeitig)
       const bgListen = zeilenB.map(() => []);
-      const mitClips = dyn && !!cfg.pexelsKey, genutzt = new Set();
-      const bgJobs = dyn ? zeilenB.flatMap((z, k) => (mitClips && arr(z.clips).length ? arr(z.clips) : arr(z.bilder)).slice(0, 3).map((idee, n) => ({ k, idee, clip: mitClips && arr(z.clips).length > 0, bild: arr(z.bilder)[n] || arr(z.bilder)[0] || idee }))) : [];
+      const quelle = ['ki', 'clips', 'mix'].includes(opts.quelle) ? opts.quelle : 'ki';
+      const mitClips = dyn && !!cfg.pexelsKey && quelle !== 'ki', genutzt = new Set();
+      const bgJobs = dyn ? zeilenB.flatMap((z, k) => { const bl = arr(z.bilder), cl = arr(z.clips), n = Math.max(1, Math.min(3, Math.max(bl.length, cl.length)));
+        return Array.from({ length: n }, (_, i) => { const clip = mitClips && cl.length > 0 && (quelle === 'clips' || (k + i) % 2 === 1);
+          return { k, idee: clip ? cl[i % cl.length] : (bl[i % Math.max(1, bl.length)] || cl[i % Math.max(1, cl.length)] || z.text), clip, bild: bl[i % Math.max(1, bl.length)] || z.text }; }); }) : [];
       let bgNext = 0;
       const bgWorker = async () => { while (bgNext < bgJobs.length) { const j = bgJobs[bgNext++];
         let f = j.clip ? await pexelsClip(cfg, j.idee, genutzt, tmp, `v${id}z${j.k}`) : null;
@@ -644,7 +647,7 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
           if (!liste.length) liste = bgListen.flat().slice(0, 1);
           if (!liste.length) continue; // kein einziges Bild: Zeile bleibt Green Screen – unten wird darum ein Hinweis gesetzt
           const out = path.join(VDIR, `v${id}-d${k}-${Date.now()}.mp4`);
-          if (await dynZeile(clips[k], sprechDauer[k], liste, out, k % 2 === 1)) { tmp.push(out); clips[k] = out; }
+          if (await dynZeile(clips[k], sprechDauer[k], liste, out, k % 2 === 1, k)) { tmp.push(out); clips[k] = out; }
           else console.warn(`Zeile ${k + 1}: Zusammensetzen fehlgeschlagen`);
         }
         if (!bgListen.flat().length) var hinweis = 'Die Hintergrundbilder konnten nicht erstellt werden – bitte „Neu erstellen“ tippen.';
@@ -971,6 +974,7 @@ HOOK – das Wichtigste: Das Video muss ab Sekunde 1 knallen, sonst wischen die 
     const b = await readJson(req).catch(() => ({})), opts = parse(v.opts_json, {});
     if (['kaefig', 'studio'].includes(b.ort)) opts.ort = b.ort;
     if (['zusammen', 'einzeln', 'dynamisch'].includes(b.modus)) opts.modus = b.modus;
+    if (['ki', 'clips', 'mix'].includes(b.quelle)) opts.quelle = b.quelle;
     if (['top', 'günstig'].includes(b.qualitaet)) opts.qualitaet = b.qualitaet;
     if (typeof b.untertitel === 'boolean') opts.untertitel = b.untertitel;
     if (typeof b.knall === 'boolean') opts.knall = b.knall;
