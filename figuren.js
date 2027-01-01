@@ -436,13 +436,13 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
   }
 
   // ---------- Dynamische Videos: Figur vorn (Green Screen), dahinter schnelle Bildwechsel zum Gesagten ----------
-  const BG_STIL = 'Award-winning cinematic still, like a frame from a high-end sports documentary or Netflix fight film: dramatic volumetric light, deep blacks, blood-red and warm accent light, haze, shallow depth of field, crisp detail, rich texture, professional colour grading, 35mm lens. Vertical 9:16 frame; the subject sits in the upper two thirds (a presenter will stand in front of the lower part). No people in the foreground, no recognizable real people, no logos, no brand names, no text, no letters, no watermark.';
+  const BG_STIL = 'Stylised 3D animated feature-film environment in the SAME look as a modern high-end animated movie (like the 3D characters that will stand in front of it): cinematic volumetric light, haze, deep blacks, blood-red and warm accent light, rich textures, shallow depth of field, professional colour grading. Vertical 9:16; the main subject sits in the upper two thirds and is big, clear and readable at a glance (two presenters will stand in front of the lower part). ABSOLUTELY NO people, no humans, no faces, no hands, no body parts, no silhouettes of people – only places, objects, symbols and atmosphere. No logos, no brand names, no text, no letters, no watermark.';
   const BG_TOOL = { name: 'bilder', description: 'B-Roll je Zeile speichern.', input_schema: { type: 'object', required: ['zeilen'], properties: { zeilen: { type: 'array', items: { type: 'object', properties: {
     bilder: { type: 'array', items: { type: 'string' }, description: '1–3 Bildbeschreibungen, Englisch, je ein Satz' },
     clips: { type: 'array', items: { type: 'string' }, description: '1–3 Stock-Video-Suchbegriffe, Englisch, 2–4 Wörter' } } } } } } };
   async function bilderErgaenzen(cfg, zeilen) {
     if (zeilen.every(z => arr(z.bilder).length && arr(z.clips).length)) return zeilen;
-    const i = await askTool(cfg, 'Du planst B-Roll für ein Kampfsport-Reel. Für jede Zeile: 1–3 Hintergrundbilder (je ca. 1,5 Sekunden Text eins; Englisch, je ein Satz, zeigt genau das Gesagte, konkret und filmisch, keine echten erkennbaren Menschen, keine Logos, kein Text) UND 1–3 Suchbegriffe für echte Stock-Videos (Englisch, 2–4 Wörter, wie in einer Stock-Suche). Speichere mit „bilder“ – ein Eintrag pro Zeile in derselben Reihenfolge.',
+    const i = await askTool(cfg, 'Du planst B-Roll für ein Kampfsport-Reel. Für jede Zeile: 1–3 Hintergrundbilder (je ca. 1,5 Sekunden Text eins; Englisch, je ein Satz, zeigt genau das Gesagte als Ort, Objekt oder Symbol – NIEMALS Menschen, Gesichter, Hände oder Körper; groß und sofort erkennbar, filmisch; keine Logos, kein Text) UND 1–3 Suchbegriffe für echte Stock-Videos (Englisch, 2–4 Wörter, wie in einer Stock-Suche). Speichere mit „bilder“ – ein Eintrag pro Zeile in derselben Reihenfolge.',
       zeilen.map((z, k) => `${k + 1}. ${z.text}`).join('\n'), BG_TOOL, 4000);
     const l = arr(i.zeilen);
     return zeilen.map((z, k) => ({ ...z,
@@ -481,7 +481,10 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
     } catch (e) { console.warn('Hintergrundbild:', e.message); return null; }
   }
   // Eine Zeile: Hintergrundbilder mit langsamem Zoom und harten Schnitten, davor die freigestellte Figur, Ton ohne Pause am Ende
-  async function dynZeile(clip, sprechDauer, bilder, outFile, nah = false, k0 = 0) {
+  // Eine Zeile: wechselnde Hintergründe; die sprechende Figur groß auf ihrer festen Seite, die zuhörende kleiner und etwas dunkler
+  // auf der anderen Seite (wirkt wie ein Gespräch); Schatten und Farblook verbinden Figur und Hintergrund; große Einblendung oben
+  async function dynZeile(clip, sprechDauer, bilder, outFile, o = {}) {
+    const { nah = false, k0 = 0, rechts = true, zuhoerer = null, einblendung = '', tmp = [] } = o;
     const clipDauer = (await dauerVon(clip)) || sprechDauer || 3;
     const dur = Math.max(0.8, Math.min(clipDauer, (sprechDauer || clipDauer) + 0.12));
     const n = Math.max(1, bilder.length), seg = dur / n;
@@ -490,8 +493,26 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
     const bg = it.map((b, k) => b.video
       ? `[${k + 1}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,setsar=1,eq=brightness=-0.05:contrast=1.08:saturation=1.05,trim=duration=${seg.toFixed(3)},setpts=PTS-STARTPTS[b${k}]`
       : `[${k + 1}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='${(k0 + k) % 2 ? 'max(1.28-0.0045*on,1.04)' : 'min(1.04+0.0045*on,1.28)'}':x='${(k0 + k) % 3 === 0 ? 'iw/2-(iw/zoom/2)' : (k0 + k) % 3 === 1 ? '(iw-iw/zoom)*on/90' : '(iw-iw/zoom)*(1-on/90)'}':y='ih*0.42-(ih/zoom/2)':d=1:s=720x1280:fps=30,setsar=1,eq=brightness=-0.03:contrast=1.08:saturation=1.08,vignette=PI/5,trim=duration=${seg.toFixed(3)},setpts=PTS-STARTPTS[b${k}]`).join(';');
-    const kette = `${bg};${bilder.map((_, k) => `[b${k}]`).join('')}concat=n=${n}:v=1:a=0[bg];[0:v]chromakey=0x00FF00:0.22:0.06,despill=type=green,scale=${nah ? 590 : 500}:-2[fg];[bg][fg]overlay=${nah ? '-40' : 'W-w+40'}:H-h:shortest=1,trim=duration=${dur.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p[vo];[0:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS[ao]`;
-    return ffmpeg(['-i', clip, ...ins, '-filter_complex', kette, '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-r', '30', '-c:a', 'aac', '-b:a', '192k', outFile]);
+    let f = `${bg};${it.map((_, k) => `[b${k}]`).join('')}concat=n=${n}:v=1:a=0[bg0]`, last = 'bg0', idx = it.length + 1;
+    const extra = [];
+    const schatten = (src, name) => `[${src}]split[${name}a][${name}b];[${name}b]colorchannelmixer=rr=0:gg=0:bb=0:aa=0.55,boxblur=16:2[${name}s]`;
+    if (zuhoerer) {
+      extra.push('-loop', '1', '-framerate', '30', '-t', (dur + 0.2).toFixed(2), '-i', zuhoerer);
+      const zw = 400, zx = rechts ? -30 : 720 - zw + 30;
+      f += `;[${idx}:v]chromakey=0x00FF00:0.22:0.06,despill=type=green,scale=${zw}:-2,eq=brightness=-0.10:saturation=0.9,trim=duration=${dur.toFixed(3)},setpts=PTS-STARTPTS[zh];${schatten('zh', 'z')};[${last}][zs]overlay=${zx + 10}:H-h+8[bz1];[bz1][za]overlay=${zx}:H-h[bz]`;
+      last = 'bz'; idx++;
+    }
+    const sw = nah ? 590 : 530, sx = rechts ? 720 - sw + 40 : -40;
+    f += `;[0:v]chromakey=0x00FF00:0.22:0.06,despill=type=green,scale=${sw}:-2,eq=contrast=1.05:saturation=1.05,colorbalance=rs=0.04:bs=-0.03[fg];${schatten('fg', 'f')};[${last}][fs]overlay=${sx + 14}:H-h+10[bs1];[bs1][fa]overlay=${sx}:H-h:shortest=1`;
+    const eb = String(einblendung || '').trim();
+    const font = typeof HOOKFONT === 'string' ? HOOKFONT : null;
+    if (eb) {
+      const tf = path.join(VDIR, `eb-${Date.now()}-${crypto.randomBytes(2).toString('hex')}.txt`); fs.writeFileSync(tf, eb); tmp.push(tf);
+      const fs_ = eb.length <= 6 ? 118 : eb.length <= 12 ? 88 : 66;
+      f += `,drawtext=${font ? `fontfile=${font}:` : ''}textfile=${tf}:fontsize=${fs_}:fontcolor=white:box=1:boxcolor=0xC3001F@0.95:boxborderw=18:x=(w-tw)/2:y='h*0.15+max(0,40-t*320)':alpha='min(1,t/0.12)':enable='gte(t,0.05)'`;
+    }
+    f += `,trim=duration=${dur.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p[vo];[0:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS[ao]`;
+    return ffmpeg(['-i', clip, ...ins, ...extra, '-filter_complex', f, '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-r', '30', '-c:a', 'aac', '-b:a', '192k', outFile]);
   }
 
   const DIALOG_TOOL = { name: 'dialog', description: 'Drei Video-Skripte speichern.', input_schema: { type: 'object', required: ['skripte'], properties: {
@@ -500,7 +521,8 @@ Style: ${pr[0].stil_en || 'high-end 3D animated feature film look'}, cinematic l
     titel: { type: 'string', description: 'Kurz, worum es in dieser Variante geht (z. B. „Mila verhört Rocco“)' },
     zeilen: { type: 'array', minItems: 2, maxItems: 14, items: { type: 'object', required: ['wer', 'text', 'bilder', 'clips'], properties: {
       clips: { type: 'array', minItems: 1, maxItems: 3, description: 'Suchbegriffe für ECHTE Stock-Videoclips (Pexels) hinter der sprechenden Figur – je ca. 1,5 Sekunden Text ein Clip. AUF ENGLISCH, 2–4 Wörter, so wie man in einer Stock-Video-Suche sucht, passend zum Gesagten (z. B. „boxer weigh in scale“, „mma gloves closeup“, „fighter training slow motion“, „stadium lights crowd“).', items: { type: 'string' } },
-      bilder: { type: 'array', minItems: 1, maxItems: 3, description: 'Hintergrundbilder für schnelle Schnitte hinter der sprechenden Figur – je ca. 1,5 Sekunden Text ein Bild. AUF ENGLISCH, je ein Satz, zeigt GENAU das, was in dieser Zeile gesagt wird, konkret und filmisch (z. B. „close-up of a digital scale at an MMA weigh-in, display shows 77.6, dramatic red light“). Keine Personen im Vordergrund, keine echten erkennbaren Menschen, keine Logos, kein Text/keine Schrift im Bild.', items: { type: 'string' } },
+      bilder: { type: 'array', minItems: 1, maxItems: 3, description: 'Hintergrundbilder für schnelle Schnitte hinter den Figuren – je ca. 1,5 Sekunden Text ein Bild. AUF ENGLISCH, je ein Satz, zeigt GENAU das Gesagte als ORT, OBJEKT oder SYMBOL – NIEMALS Menschen, Gesichter, Hände oder Körper (die Figuren stehen schon davor). Groß und sofort erkennbar, filmisch (z. B. „a digital scale at an MMA weigh-in glowing red, display shows 77.6“, „a pair of worn boxing gloves hanging on a cage fence under a spotlight“, „a giant stopwatch frozen at 0:07 in an empty arena“). Keine Logos, kein Text im Bild.', items: { type: 'string' } },
+      einblendung: { type: 'string', description: 'Die EINE Kernaussage dieser Zeile als große Einblendung: 1–3 Wörter oder eine Zahl, GROSSBUCHSTABEN (z. B. „29:0“, „–4 KG“, „7 SEKUNDEN“, „RÜCKWÄRTS-FAUST“). Leer lassen, wenn die Zeile nur eine kurze Frage ist.' },
       wer: { type: 'string', description: 'Genau der Name einer der Figuren' },
       text: { type: 'string', description: 'Was sie sagt: gesprochene, lockere deutsche Umgangssprache, kurze Sätze, keine Emojis, Zahlen ausgeschrieben, höchstens 30 Wörter pro Zeile' } } } },
     caption: { type: 'string', description: 'Instagram/TikTok-Bildunterschrift auf Deutsch, 1–2 Sätze, lädt zum Kommentieren ein' },
@@ -609,6 +631,8 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
       }
       const bilder = {};
       for (const [i, f] of Object.entries(figs)) bilder[i] = await sprechBildOrt(cfg, f, ort);
+      const gruenDatei = {};
+      if (dyn) for (const [i, b] of Object.entries(bilder)) { const fp = path.join(VDIR, `v${id}-g${i}-${Date.now()}.jpg`); fs.writeFileSync(fp, b); tmp.push(fp); gruenDatei[i] = fp; }
       // Hintergrundbilder schon mal parallel erzeugen (höchstens 4 gleichzeitig)
       const bgListen = zeilenB.map(() => []);
       const quelle = ['ki', 'clips', 'mix'].includes(opts.quelle) ? opts.quelle : 'ki';
@@ -647,7 +671,8 @@ Schreib eine Liste mit mindestens 12 Punkten auf Deutsch: jeweils was passiert i
           if (!liste.length) liste = bgListen.flat().slice(0, 1);
           if (!liste.length) continue; // kein einziges Bild: Zeile bleibt Green Screen – unten wird darum ein Hinweis gesetzt
           const out = path.join(VDIR, `v${id}-d${k}-${Date.now()}.mp4`);
-          if (await dynZeile(clips[k], sprechDauer[k], liste, out, k % 2 === 1, k)) { tmp.push(out); clips[k] = out; }
+          const sprecher = zeilen[k].wer, anderer = ids.find(i => i !== sprecher);
+          if (await dynZeile(clips[k], sprechDauer[k], liste, out, { nah: k % 2 === 1, k0: k, rechts: sprecher === ids[0], zuhoerer: anderer && gruenDatei[anderer] ? gruenDatei[anderer] : null, einblendung: zeilenB[k].einblendung || '', tmp })) { tmp.push(out); clips[k] = out; }
           else console.warn(`Zeile ${k + 1}: Zusammensetzen fehlgeschlagen`);
         }
         if (!bgListen.flat().length) var hinweis = 'Die Hintergrundbilder konnten nicht erstellt werden – bitte „Neu erstellen“ tippen.';
@@ -941,7 +966,7 @@ HOOK – das Wichtigste: Das Video muss ab Sekunde 1 knallen, sonst wischen die 
     const gruppe = Date.now(), neu = [];
     db.prepare(`DELETE FROM figur_videos WHERE state = 'vorschlag'`).run();
     for (const sk of skripte.slice(0, 3)) {
-      const zeilen = arr(sk.zeilen).map(z => { const w = String(z.wer || '').toLowerCase().trim(); let n = namen.findIndex(x => x.toLowerCase() === w); if (n < 0) n = namen.findIndex(x => w && (x.toLowerCase().split(/\s+/)[0] === w.split(/\s+/)[0] || x.toLowerCase().includes(w))); return { wer: ids[n >= 0 ? n : 0], text: s(z.text, 300), bilder: arr(jsonOder(z.bilder)).map(b => s(String(b), 300)).filter(Boolean).slice(0, 3), clips: arr(jsonOder(z.clips)).map(b => s(String(b), 60)).filter(Boolean).slice(0, 3) }; }).filter(z => z.text).slice(0, 14);
+      const zeilen = arr(sk.zeilen).map(z => { const w = String(z.wer || '').toLowerCase().trim(); let n = namen.findIndex(x => x.toLowerCase() === w); if (n < 0) n = namen.findIndex(x => w && (x.toLowerCase().split(/\s+/)[0] === w.split(/\s+/)[0] || x.toLowerCase().includes(w))); return { wer: ids[n >= 0 ? n : 0], text: s(z.text, 300), bilder: arr(jsonOder(z.bilder)).map(b => s(String(b), 300)).filter(Boolean).slice(0, 3), clips: arr(jsonOder(z.clips)).map(b => s(String(b), 60)).filter(Boolean).slice(0, 3), einblendung: s(String(z.einblendung || ''), 24).toUpperCase() }; }).filter(z => z.text).slice(0, 14);
       if (!zeilen.length) continue;
       let tags = arr(sk.hashtags).map(h => s(String(h), 40).replace(/^#?/, '#').replace(/\s+/g, '')).filter(h => h.length > 1).slice(0, 10);
       for (const must of ['#faustundglamour', '#KIfiguren']) if (!tags.some(t => t.toLowerCase() === must.toLowerCase())) tags.push(must);
@@ -960,7 +985,7 @@ HOOK – das Wichtigste: Das Video muss ab Sekunde 1 knallen, sonst wischen die 
   route('PUT', '/api/figuren-videos/:id', async (req, res, u, p) => {
     needUser(u);
     const v = getV(Number(p.id)), b = await readJson(req), ids = parse(v.figur_ids, []);
-    if (Array.isArray(b.zeilen)) { const alt = parse(v.zeilen_json, []); const z = b.zeilen.map((x, k) => ({ wer: ids.includes(Number(x.wer)) ? Number(x.wer) : ids[0], text: s(String(x.text || ''), 300), bilder: (alt[k] && alt[k].text === s(String(x.text || ''), 300) ? arr(alt[k].bilder) : []), clips: (alt[k] && alt[k].text === s(String(x.text || ''), 300) ? arr(alt[k].clips) : []) })).filter(x => x.text).slice(0, 14); if (z.length) db.prepare('UPDATE figur_videos SET zeilen_json = ? WHERE id = ?').run(JSON.stringify(z), v.id); }
+    if (Array.isArray(b.zeilen)) { const alt = parse(v.zeilen_json, []); const z = b.zeilen.map((x, k) => ({ wer: ids.includes(Number(x.wer)) ? Number(x.wer) : ids[0], text: s(String(x.text || ''), 300), bilder: (alt[k] && alt[k].text === s(String(x.text || ''), 300) ? arr(alt[k].bilder) : []), clips: (alt[k] && alt[k].text === s(String(x.text || ''), 300) ? arr(alt[k].clips) : []), einblendung: typeof x.einblendung === 'string' ? s(x.einblendung, 24).toUpperCase() : (alt[k] && alt[k].text === s(String(x.text || ''), 300) ? alt[k].einblendung || '' : '') })).filter(x => x.text).slice(0, 14); if (z.length) db.prepare('UPDATE figur_videos SET zeilen_json = ? WHERE id = ?').run(JSON.stringify(z), v.id); }
     if (typeof b.caption === 'string') db.prepare('UPDATE figur_videos SET caption = ? WHERE id = ?').run(s(b.caption, 600), v.id);
     if (typeof b.hook === 'string') { const o = parse(v.opts_json, {}); o.hook = s(b.hook, 60).toUpperCase(); db.prepare('UPDATE figur_videos SET opts_json = ? WHERE id = ?').run(JSON.stringify(o), v.id); }
     return vOut(getV(v.id));
